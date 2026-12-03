@@ -35,3 +35,9 @@ pub use settings::{
     Settings, SettingsError, SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings,
 };
 pub use supervisor::{Ownership, Supervisor, SupervisorError};
+pub use sysproxy::{
+    Command, CommandRunner, DesktopProxy, DesktopSnapshot, GnomeProxy, GnomeSetting, GnomeSnapshot,
+    KdeEntry, KdeProxy, KdeSnapshot, MacosProxy, MacosProxyEntry, MacosServiceSnapshot,
+    MacosSnapshot, ManualProxy, PROXY_HOST, ProcessRunner, Restoration, SnapshotSaved,
+    SysProxyError, SystemProxy, disable_system_proxy, enable_system_proxy, recover_system_proxy,
+};

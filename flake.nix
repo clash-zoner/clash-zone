@@ -65,6 +65,8 @@
             // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
               # Software Vulkan for headless GUI runs; real sessions use the system driver.
               CLASH_ZONE_E2E_VK_ICD = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.${pkgs.stdenv.hostPlatform.uname.processor}.json";
+              # The system-proxy tests read GNOME's proxy schema from here, whatever XDG_DATA_DIRS holds.
+              GSETTINGS_SCHEMA_DIR = "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}/glib-2.0/schemas";
               LD_LIBRARY_PATH = lib.makeLibraryPath [
                 pkgs.wayland
                 pkgs.vulkan-loader
