@@ -53,3 +53,9 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
+
+# A desktop app ships one binary: smaller and faster beats build time here.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
