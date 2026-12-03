@@ -1,0 +1,145 @@
+use std::collections::HashSet;
+
+use serde_yaml_ng::{Mapping, Value};
+
+use super::{Insertions, Overlay, OverlayError};
+
+/// The top-level lists an overlay can add entries to.
+#[derive(Debug, Clone, Copy)]
+enum Section {
+    Rules,
+    Proxies,
+    ProxyGroups,
+}
+
+impl Section {
+    const ALL: [Self; 3] = [Self::Rules, Self::Proxies, Self::ProxyGroups];
+
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Rules => "rules",
+            Self::Proxies => "proxies",
+            Self::ProxyGroups => "proxy-groups",
+        }
+    }
+
+    fn entries(self, insertions: &Insertions) -> &[Value] {
+        match self {
+            Self::Rules => &insertions.rules,
+            Self::Proxies => &insertions.proxies,
+            Self::ProxyGroups => &insertions.proxy_groups,
+        }
+    }
+
+    /// What makes two entries "the same": the `name` of a proxy or group. Rules have no identity
+    /// and are never replaced, and neither are entries that carry no `name`.
+    fn identity(self, entry: &Value) -> Option<&Value> {
+        match self {
+            Self::Rules => None,
+            Self::Proxies | Self::ProxyGroups => entry.get("name"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Placement {
+    Front,
+    Back,
+}
+
+/// Apply `overlay` to a copy of `profile`.
+///
+/// In order: `remove` drops top-level keys, `override` deep-merges values (mappings merge
+/// recursively, anything else replaces), then `prepend` / `append` add entries to `rules`,
+/// `proxies` and `proxy-groups`.
+///
+/// A list is only touched when the overlay has entries for it, so an empty overlay returns the
+/// profile unchanged, even one with an odd `rules` value. When it is touched, a missing or `null`
+/// list starts empty and any other non-sequence is [`OverlayError::NotASequence`].
+///
+/// Entries of `proxies` and `proxy-groups` replace existing ones of the same `name`; the original
+/// is dropped so names stay unique. When the overlay itself names one twice, the later entry wins:
+/// within a list the one further down, and across lists `append` over `prepend`.
+pub fn compose(profile: &Mapping, overlay: &Overlay) -> Result<Mapping, OverlayError> {
+    let mut config = profile.clone();
+    overlay.remove.iter().for_each(|key| {
+        config.shift_remove(key.as_str());
+    });
+    deep_merge(&mut config, &overlay.overrides);
+    Section::ALL
+        .into_iter()
+        .try_for_each(|section| splice(&mut config, section, overlay))?;
+    Ok(config)
+}
+
+/// Merge `patch` into `base`: mappings on both sides merge recursively, every other value in
+/// `patch` replaces what `base` has. Keys already in `base` keep their position.
+fn deep_merge(base: &mut Mapping, patch: &Mapping) {
+    patch
+        .iter()
+        .for_each(|(key, value)| match (base.get_mut(key), value) {
+            (Some(Value::Mapping(existing)), Value::Mapping(incoming)) => {
+                deep_merge(existing, incoming);
+            }
+            _ => {
+                base.insert(key.clone(), value.clone());
+            }
+        });
+}
+
+/// Add the overlay's entries for `section` to `config`, creating the list when it is missing.
+fn splice(config: &mut Mapping, section: Section, overlay: &Overlay) -> Result<(), OverlayError> {
+    let prepend = section.entries(&overlay.prepend);
+    let append = section.entries(&overlay.append);
+    match (prepend.is_empty(), append.is_empty()) {
+        (true, true) => Ok(()),
+        (false, _) | (_, false) => {
+            let existing = match config.get(section.key()) {
+                None | Some(Value::Null) => Vec::new(),
+                Some(Value::Sequence(items)) => items.clone(),
+                Some(Value::Bool(_) | Value::Number(_) | Value::String(_))
+                | Some(Value::Mapping(_) | Value::Tagged(_)) => {
+                    return Err(OverlayError::NotASequence { key: section.key() });
+                }
+            };
+            let existing = insert_entries(section, existing, prepend, Placement::Front);
+            let merged = insert_entries(section, existing, append, Placement::Back);
+            config.insert(Value::from(section.key()), Value::Sequence(merged));
+            Ok(())
+        }
+    }
+}
+
+/// Put `entries` at the `placement` end of `existing`, dropping the existing entries they replace.
+fn insert_entries(
+    section: Section,
+    existing: Vec<Value>,
+    entries: &[Value],
+    placement: Placement,
+) -> Vec<Value> {
+    let mut seen = HashSet::new();
+    let mut fresh = entries
+        .iter()
+        .rev()
+        .filter(|entry| {
+            section
+                .identity(entry)
+                .is_none_or(|identity| seen.insert(identity))
+        })
+        .collect::<Vec<_>>();
+    fresh.reverse();
+    let replaced = fresh
+        .iter()
+        .filter_map(|entry| section.identity(entry))
+        .collect::<HashSet<_>>();
+    let kept = existing.into_iter().filter(|entry| {
+        section
+            .identity(entry)
+            .is_none_or(|identity| !replaced.contains(identity))
+    });
+    let fresh = fresh.into_iter().cloned();
+    match placement {
+        Placement::Front => fresh.chain(kept).collect(),
+        Placement::Back => kept.chain(fresh).collect(),
+    }
+}

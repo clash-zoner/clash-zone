@@ -1,1 +1,113 @@
-//! Builds, writes, and validates the runtime config mihomo actually runs.
+//! The config mihomo actually runs: the active profile, its overlay and the keys the app owns.
+//!
+//! [`build`] composes them into `runtime.yaml` text, [`write`] stores it atomically, and
+//! [`validate`] asks mihomo itself whether it accepts the file (`mihomo -t`). The supervisor applies
+//! the result; when mihomo refuses a config, [`restore_last_good`] puts the previous working one
+//! back, and [`promote_last_good`] records one once it is known to work.
+
+mod enforce;
+#[cfg(test)]
+mod tests;
+mod validate;
+
+use std::{io, path::PathBuf};
+
+use serde_yaml_ng::Value;
+
+use crate::{
+    atomic::write_atomic,
+    overlay::{Overlay, OverlayError, compose},
+    paths::AppPaths,
+    settings::CoreSettings,
+};
+
+pub use validate::{ValidationError, validate};
+
+/// Listener ports a profile may declare besides `mixed-port`.
+///
+/// The app runs one listener, `mixed-port`, and its system proxy settings point at it. A profile
+/// is third-party content, and the Clash defaults it tends to carry (`port: 7890`,
+/// `socks-port: 7891`) are the same ones other proxy clients bind, so honouring them would make
+/// mihomo fail to start with "address already in use", or silently open listeners the settings
+/// page knows nothing about. `redir-port` and `tproxy-port` also need firewall rules the app does
+/// not manage.
+///
+/// They are removed from the profile *before* its overlay is applied, so a user who wants one can
+/// still opt in deliberately with `override:`.
+const PROFILE_PORT_KEYS: [&str; 4] = ["port", "socks-port", "redir-port", "tproxy-port"];
+
+/// Why a runtime config could not be built or stored.
+#[derive(Debug, thiserror::Error)]
+pub enum RuntimeError {
+    #[error("profile is not valid YAML: {0}")]
+    Profile(serde_yaml_ng::Error),
+    #[error("profile is not a YAML mapping")]
+    ProfileNotMapping,
+    #[error(transparent)]
+    Overlay(#[from] OverlayError),
+    #[error("runtime config could not be encoded: {0}")]
+    Encode(serde_yaml_ng::Error),
+    #[error("runtime config I/O failed: {0}")]
+    Io(#[from] io::Error),
+    /// There is no earlier working config to go back to, as on the very first start.
+    #[error("there is no last-good runtime config")]
+    NoLastGood,
+}
+
+/// Compose the YAML text of `runtime.yaml`.
+///
+/// The profile is parsed with anchors and `<<` merge keys resolved (subscriptions lean on them),
+/// stripped of [`PROFILE_PORT_KEYS`], composed with `overlay`, and finally forced to the app's own
+/// settings: the controller socket, the optional TCP controller and secret, `mixed-port`,
+/// `allow-lan`, `mode`, `log-level`, `ipv6` and `tun`. Those win over anything the profile or the
+/// overlay says. The profile's `external-controller-tls` is always removed.
+///
+/// The result is not checked against mihomo; run [`validate`] on it.
+pub fn build(
+    profile_yaml: &str,
+    overlay: &Overlay,
+    core: &CoreSettings,
+    paths: &AppPaths,
+) -> Result<String, RuntimeError> {
+    let mut profile =
+        serde_yaml_ng::from_str::<Value>(profile_yaml).map_err(RuntimeError::Profile)?;
+    profile.apply_merge().map_err(RuntimeError::Profile)?;
+    let profile = profile
+        .as_mapping()
+        .ok_or(RuntimeError::ProfileNotMapping)?;
+    let without_ports = Overlay {
+        remove: PROFILE_PORT_KEYS.map(String::from).to_vec(),
+        ..Overlay::default()
+    };
+    let config = compose(profile, &without_ports)?;
+    let config = compose(&config, overlay)?;
+    let config = compose(&config, &enforce::enforced(core, paths))?;
+    serde_yaml_ng::to_string(&config).map_err(RuntimeError::Encode)
+}
+
+/// Store `yaml` as `runtime.yaml` so that mihomo never reads a half-written file.
+pub fn write(paths: &AppPaths, yaml: &str) -> Result<(), RuntimeError> {
+    Ok(write_atomic(&paths.runtime_config(), yaml.as_bytes())?)
+}
+
+fn last_good_file(paths: &AppPaths) -> PathBuf {
+    paths.core_home().join("runtime.last-good.yaml")
+}
+
+/// Remember the current `runtime.yaml` as the config to fall back to.
+pub fn promote_last_good(paths: &AppPaths) -> Result<(), RuntimeError> {
+    Ok(write_atomic(
+        &last_good_file(paths),
+        &std::fs::read(paths.runtime_config())?,
+    )?)
+}
+
+/// Replace `runtime.yaml` with the last-good config, or [`RuntimeError::NoLastGood`] when none was
+/// ever promoted.
+pub fn restore_last_good(paths: &AppPaths) -> Result<(), RuntimeError> {
+    match std::fs::read(last_good_file(paths)) {
+        Ok(bytes) => Ok(write_atomic(&paths.runtime_config(), &bytes)?),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(RuntimeError::NoLastGood),
+        Err(error) => Err(error.into()),
+    }
+}

@@ -1,0 +1,3 @@
+append:
+  proxy-groups:
+    - { name: PROXY, type: select, proxies: [DIRECT, hk-01] }

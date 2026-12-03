@@ -1,0 +1,22 @@
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+ipv6: false
+external-controller-unix: /zone-home/core/mihomo.sock
+tun:
+  enable: false
+  stack: mixed
+  auto-route: true
+  auto-detect-interface: true
+  dns-hijack:
+    - any:53
+proxies:
+  - { name: hk-01, type: ss, server: hk.example.com, port: 8388, cipher: aes-128-gcm, password: pw1 }
+  - { name: jp-01, type: ss, server: jp.example.com, port: 8388, cipher: aes-128-gcm, password: pw2 }
+proxy-groups:
+  - { name: MEDIA, type: select, proxies: [jp-01] }
+  - { name: AUTO, type: url-test, proxies: [hk-01, jp-01], url: "https://www.gstatic.com/generate_204", interval: 300 }
+  - { name: PROXY, type: select, proxies: [DIRECT, hk-01] }
+rules:
+  - MATCH,PROXY

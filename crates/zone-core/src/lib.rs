@@ -20,7 +20,12 @@ mod sysproxy;
 mod unlock;
 
 pub use events::CoreState;
+pub use overlay::{Insertions, Overlay, OverlayError, compose as compose_overlay};
 pub use paths::{APP_ID, AppPaths, BuildFlavor};
+pub use runtime::{
+    RuntimeError, ValidationError, build as build_runtime_config, promote_last_good,
+    restore_last_good, validate as validate_runtime_config, write as write_runtime_config,
+};
 pub use settings::{
     AttachEndpoint, ConfigDelivery, ControllerSettings, CoreSettings, CoreSource, ProfileSettings,
     Settings, SettingsError, SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings,

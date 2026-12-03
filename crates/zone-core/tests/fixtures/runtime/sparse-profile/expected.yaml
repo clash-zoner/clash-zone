@@ -1,0 +1,24 @@
+proxy-providers:
+  sub:
+    type: http
+    url: https://example.com/sub
+    path: ./providers/sub.yaml
+    interval: 3600
+rules:
+  - DOMAIN-SUFFIX,example.org,PROXY
+  - MATCH,PROXY
+proxy-groups:
+  - { name: PROXY, type: select, use: [sub] }
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: error
+ipv6: false
+external-controller-unix: /zone-home/core/mihomo.sock
+tun:
+  enable: false
+  stack: mixed
+  auto-route: true
+  auto-detect-interface: true
+  dns-hijack:
+    - any:53

@@ -1,0 +1,10 @@
+mixed-port: 7890
+proxies:
+  - { name: hk-01, type: ss, server: hk.example.com, port: 8388, cipher: aes-128-gcm, password: pw1 }
+  - { name: jp-01, type: ss, server: jp.example.com, port: 8388, cipher: aes-128-gcm, password: pw2 }
+proxy-groups:
+  - &group { name: PROXY, type: select, proxies: &all [hk-01, jp-01] }
+  - { <<: *group, name: MEDIA, proxies: [jp-01] }
+  - { name: AUTO, type: url-test, proxies: *all, url: "https://www.gstatic.com/generate_204", interval: 300 }
+rules:
+  - MATCH,PROXY

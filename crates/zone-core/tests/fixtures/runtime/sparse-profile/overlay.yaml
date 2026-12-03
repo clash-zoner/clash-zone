@@ -1,0 +1,8 @@
+prepend:
+  proxy-groups:
+    - { name: PROXY, type: select, use: [sub] }
+  rules:
+    - DOMAIN-SUFFIX,example.org,PROXY
+append:
+  rules:
+    - MATCH,PROXY
