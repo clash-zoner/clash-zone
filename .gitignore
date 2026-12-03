@@ -3,3 +3,5 @@
 /spikes
 # Reference clone of upstream clash-verge-rev; kept outside the tree once moved.
 /clash-verge-rev
+# Local agent worktrees and tool state.
+/.claude
