@@ -19,6 +19,7 @@ mod supervisor;
 mod sysproxy;
 mod unlock;
 
+pub use autostart::{Autostart, AutostartError, AutostartRoot, Launch};
 pub use events::CoreState;
 pub use instance::{Instance, InstanceError, InstanceMessage, PrimaryInstance};
 pub use overlay::{Insertions, Overlay, OverlayError, compose as compose_overlay};
