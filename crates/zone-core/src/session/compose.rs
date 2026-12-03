@@ -1,0 +1,99 @@
+//! Building the runtime config from the active profile and handing it to the core.
+
+use std::path::Path;
+
+use mihomo_client::ReloadSource;
+
+use super::SessionError;
+use crate::{
+    AppPaths, ProfileStore,
+    atomic::write_atomic,
+    overlay::Overlay,
+    runtime,
+    settings::{ConfigDelivery, CoreSource, Settings},
+    supervisor::Supervisor,
+};
+
+/// What runs when no profile is active: every connection goes direct.
+const DIRECT_ONLY: &str = "rules:\n  - MATCH,DIRECT\n";
+
+/// The YAML mihomo should run now: the active profile (or [`DIRECT_ONLY`]), its overlay, and the
+/// keys the app enforces.
+pub(super) fn compose(
+    paths: &AppPaths,
+    settings: &Settings,
+    profiles: &ProfileStore,
+) -> Result<String, SessionError> {
+    let (profile, overlay) = match profiles.active() {
+        Some(active) => (
+            profiles.content(&active.id)?,
+            Overlay::load(paths, active.id.as_str())?,
+        ),
+        None => (DIRECT_ONLY.to_owned(), Overlay::default()),
+    };
+    Ok(runtime::build(&profile, &overlay, &settings.core, paths)?)
+}
+
+/// Check `yaml` with `mihomo -t` from a staging file, leaving `runtime.yaml` untouched.
+pub(super) async fn validate(
+    paths: &AppPaths,
+    binary: &Path,
+    yaml: &str,
+) -> Result<(), SessionError> {
+    let staging = paths.core_home().join("runtime.next.yaml");
+    write_atomic(&staging, yaml.as_bytes())?;
+    let verdict = runtime::validate(binary, &paths.core_home(), &staging).await;
+    let _ = std::fs::remove_file(&staging);
+    Ok(verdict?)
+}
+
+/// Hand `yaml` to the running core the way its source expects.
+///
+/// A managed core is validated first and reloaded from `runtime.yaml`; if the reload fails the
+/// last good config is put back and reloaded, so the core never keeps running a half-applied
+/// change.
+#[tracing::instrument(level = "debug", skip_all, err)]
+pub(super) async fn deliver(
+    paths: &AppPaths,
+    settings: &Settings,
+    supervisor: &Supervisor,
+    yaml: &str,
+) -> Result<(), SessionError> {
+    let client = supervisor.client();
+    match &settings.core.source {
+        CoreSource::Managed { .. } => {
+            if let Some(binary) = supervisor.binary() {
+                validate(paths, binary, yaml).await?;
+            }
+            runtime::write(paths, yaml)?;
+            let file = ReloadSource::Path(paths.runtime_config());
+            match client.reload_config(&file).await {
+                Ok(()) => Ok(runtime::promote_last_good(paths)?),
+                Err(error) => {
+                    tracing::warn!(%error, "reload failed; restoring the last good config");
+                    match runtime::restore_last_good(paths) {
+                        Ok(()) => {
+                            let _ = client.reload_config(&file).await;
+                        }
+                        Err(restore) => tracing::warn!(%restore, "no last good config to restore"),
+                    }
+                    Err(error.into())
+                }
+            }
+        }
+        CoreSource::Attach {
+            delivery: ConfigDelivery::Payload,
+            ..
+        } => Ok(client
+            .reload_config(&ReloadSource::Payload(yaml.to_owned()))
+            .await?),
+        CoreSource::Attach {
+            delivery: ConfigDelivery::SharedDir { path },
+            ..
+        } => {
+            let file = path.join("config.yaml");
+            write_atomic(&file, yaml.as_bytes())?;
+            Ok(client.reload_config(&ReloadSource::Path(file)).await?)
+        }
+    }
+}

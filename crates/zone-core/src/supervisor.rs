@@ -58,6 +58,7 @@ pub enum Ownership {
 #[derive(Debug)]
 pub struct Supervisor {
     client: Client,
+    binary: Option<PathBuf>,
     state: watch::Receiver<CoreState>,
     commands: Option<mpsc::Sender<Command>>,
     output: OutputRing,
@@ -81,7 +82,7 @@ impl Supervisor {
         core: &CoreSettings,
         configured: Option<&Path>,
     ) -> Result<Self, SupervisorError> {
-        let binary = locate_binary(configured).ok_or(SupervisorError::BinaryNotFound)?;
+        let launch_binary = locate_binary(configured).ok_or(SupervisorError::BinaryNotFound)?;
         let config = paths.runtime_config();
         match config.is_file() {
             true => {}
@@ -99,7 +100,7 @@ impl Supervisor {
         let output = OutputRing::default();
         tokio::spawn(managed::run(
             Launch {
-                binary,
+                binary: launch_binary.clone(),
                 home: paths.core_home(),
                 config,
                 socket,
@@ -122,6 +123,7 @@ impl Supervisor {
             .map_err(|_| SupervisorError::Start("the supervisor stopped".into()))?;
         let supervisor = Self {
             client,
+            binary: Some(launch_binary),
             state,
             commands: Some(commands),
             output,
@@ -149,6 +151,7 @@ impl Supervisor {
         let (_, state) = watch::channel(CoreState::Attached { version });
         Ok(Self {
             client,
+            binary: locate_binary(None),
             state,
             commands: None,
             output: OutputRing::default(),
@@ -157,6 +160,12 @@ impl Supervisor {
 
     pub fn client(&self) -> &Client {
         &self.client
+    }
+
+    /// The mihomo binary used to validate configs: the one a managed core runs, or a local one
+    /// when attached (none if mihomo is not installed).
+    pub fn binary(&self) -> Option<&Path> {
+        self.binary.as_deref()
     }
 
     pub fn ownership(&self) -> Ownership {
@@ -190,7 +199,12 @@ impl Supervisor {
 
     /// Stop a managed core and wait for it to exit. An attached core keeps running.
     pub async fn shutdown(self) {
-        if let Some(commands) = self.commands {
+        self.stop().await;
+    }
+
+    /// Like [`Supervisor::shutdown`], for a caller that replaces this supervisor afterwards.
+    pub(crate) async fn stop(&self) {
+        if let Some(commands) = &self.commands {
             let (done, stopped) = oneshot::channel();
             if commands.send(Command::Stop(done)).await.is_ok() {
                 let _ = stopped.await;

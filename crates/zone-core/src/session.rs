@@ -1,0 +1,387 @@
+//! The running app core: settings, profiles, the supervised core and the system proxy, kept
+//! consistent with each other. The GUI's bridge thread and the headless probe both own one.
+
+mod compose;
+mod updates;
+
+use std::time::{Duration, SystemTime};
+
+use mihomo_client::{Client, ConfigPatch, Mode};
+use tokio::sync::{broadcast, watch};
+
+use crate::{
+    AppPaths,
+    events::{CoreEvent, CoreState},
+    overlay::OverlayError,
+    profiles::{FetchRoute, Profile, ProfileError, ProfileId, ProfileStore},
+    runtime::{self, RuntimeError, ValidationError},
+    settings::{CoreSource, Settings, SettingsError},
+    supervisor::{Supervisor, SupervisorError},
+    sysproxy::{
+        DesktopProxy, ManualProxy, Restoration, SysProxyError, disable_system_proxy,
+        enable_system_proxy, recover_system_proxy,
+    },
+};
+
+/// Whether the session may touch the desktop's proxy settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DesktopIntegration {
+    /// Use the desktop's proxy backend when one is detected.
+    Detect,
+    /// Never touch the desktop: tests, probes, and users who set the proxy themselves.
+    Disabled,
+}
+
+/// On or off, for the system proxy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Switch {
+    On,
+    Off,
+}
+
+/// Why a session operation failed.
+#[derive(Debug, thiserror::Error)]
+pub enum SessionError {
+    #[error(transparent)]
+    Settings(#[from] SettingsError),
+    #[error(transparent)]
+    Profile(#[from] ProfileError),
+    #[error(transparent)]
+    Overlay(#[from] OverlayError),
+    #[error(transparent)]
+    Runtime(#[from] RuntimeError),
+    #[error("mihomo rejected the new config: {0}")]
+    Validation(#[from] ValidationError),
+    #[error(transparent)]
+    Supervisor(#[from] SupervisorError),
+    #[error("the core did not accept the change: {0}")]
+    Core(#[from] mihomo_client::Error),
+    #[error(transparent)]
+    SystemProxy(#[from] SysProxyError),
+    #[error("this desktop's proxy settings are not supported; point apps at 127.0.0.1:{0}")]
+    NoDesktopProxy(u16),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
+/// One running core with everything the app keeps in sync around it.
+#[derive(Debug)]
+pub struct Session {
+    paths: AppPaths,
+    settings: Settings,
+    profiles: ProfileStore,
+    supervisor: Supervisor,
+    desktop: Option<DesktopProxy>,
+    system_proxy: Switch,
+    events: broadcast::Sender<CoreEvent>,
+    retries: updates::Retries,
+}
+
+impl Session {
+    /// Load settings and profiles, undo a system proxy left behind by a crash, start or attach
+    /// to the core with the active profile, and turn the system proxy on if the user wants it.
+    #[tracing::instrument(skip_all, fields(home = %paths.home().display()), err)]
+    pub async fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Self, SessionError> {
+        let settings = Settings::load(&paths.settings_file())?;
+        let profiles = ProfileStore::open(paths.clone())?;
+        let (events, _) = broadcast::channel(64);
+        let desktop = match desktop {
+            DesktopIntegration::Detect => DesktopProxy::detect(),
+            DesktopIntegration::Disabled => None,
+        };
+        if let Some(backend) = &desktop
+            && let Restoration::Restored = recover_system_proxy(&paths, backend).await?
+        {
+            let _ = events.send(CoreEvent::Notice {
+                message: "Restored the system proxy left on by an earlier run.".into(),
+            });
+        }
+        let yaml = compose::compose(&paths, &settings, &profiles)?;
+        let supervisor = match &settings.core.source {
+            CoreSource::Managed { .. } => {
+                runtime::write(&paths, &yaml)?;
+                let supervisor = Supervisor::launch(&paths, &settings.core).await?;
+                runtime::promote_last_good(&paths)?;
+                supervisor
+            }
+            CoreSource::Attach { .. } => {
+                let supervisor = Supervisor::launch(&paths, &settings.core).await?;
+                if profiles.active().is_some() {
+                    compose::deliver(&paths, &settings, &supervisor, &yaml).await?;
+                }
+                supervisor
+            }
+        };
+        let wanted = match settings.system_proxy.enable {
+            true => Switch::On,
+            false => Switch::Off,
+        };
+        let mut session = Self {
+            paths,
+            settings,
+            profiles,
+            supervisor,
+            desktop,
+            system_proxy: Switch::Off,
+            events,
+            retries: updates::Retries::default(),
+        };
+        if let Err(error) = session.apply_system_proxy(wanted).await {
+            let _ = session.events.send(CoreEvent::Notice {
+                message: format!("The system proxy could not be turned on: {error}"),
+            });
+        }
+        Ok(session)
+    }
+
+    pub fn paths(&self) -> &AppPaths {
+        &self.paths
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// The profile store, for reads and edits that do not change what the core runs (rename,
+    /// reorder, update policy). Use the session's methods for anything that does.
+    pub fn profiles(&self) -> &ProfileStore {
+        &self.profiles
+    }
+
+    pub fn client(&self) -> &Client {
+        self.supervisor.client()
+    }
+
+    pub fn core_state(&self) -> watch::Receiver<CoreState> {
+        self.supervisor.state()
+    }
+
+    /// Recent output of a managed core.
+    pub fn core_output(&self) -> Vec<String> {
+        self.supervisor.output()
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<CoreEvent> {
+        self.events.subscribe()
+    }
+
+    pub fn system_proxy(&self) -> Switch {
+        self.system_proxy
+    }
+
+    /// Rebuild the runtime config and hand it to the core.
+    ///
+    /// An attached core with no active profile is left on its own config: the app only controls
+    /// it until the user picks a profile.
+    pub async fn apply_config(&self) -> Result<(), SessionError> {
+        match (&self.settings.core.source, self.profiles.active()) {
+            (CoreSource::Attach { .. }, None) => Ok(()),
+            (CoreSource::Managed { .. }, _) | (CoreSource::Attach { .. }, Some(_)) => {
+                let yaml = compose::compose(&self.paths, &self.settings, &self.profiles)?;
+                compose::deliver(&self.paths, &self.settings, &self.supervisor, &yaml).await
+            }
+        }
+    }
+
+    /// Make `id` the active profile; if the core rejects it, the previous one stays active.
+    pub async fn activate_profile(&self, id: &ProfileId) -> Result<(), SessionError> {
+        let previous = self.profiles.active().map(|profile| profile.id);
+        self.profiles.set_active(id)?;
+        match self.apply_config().await {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                match previous {
+                    Some(previous) => self.profiles.set_active(&previous)?,
+                    None => self.profiles.clear_active()?,
+                }
+                Err(error)
+            }
+        }
+    }
+
+    /// Import a subscription, falling back to the core's own proxy when a direct fetch fails.
+    pub async fn import_profile(&self, url: &str) -> Result<Profile, SessionError> {
+        Ok(self
+            .profiles
+            .import_remote(url, &self.settings.profiles, self.fetch_route())
+            .await?)
+    }
+
+    /// Fetch a subscription again, and reload the core if it is the active profile.
+    pub async fn update_profile(&self, id: &ProfileId) -> Result<Profile, SessionError> {
+        let profile = self
+            .profiles
+            .update(id, &self.settings.profiles, self.fetch_route())
+            .await?;
+        match self.profiles.active() {
+            Some(active) if active.id == *id => self.apply_config().await?,
+            Some(_) | None => {}
+        }
+        Ok(profile)
+    }
+
+    /// Replace a profile's YAML, and reload the core if it is the active profile.
+    pub async fn edit_profile(&self, id: &ProfileId, yaml: &str) -> Result<(), SessionError> {
+        self.profiles.replace_content(id, yaml)?;
+        match self.profiles.active() {
+            Some(active) if active.id == *id => self.apply_config().await,
+            Some(_) | None => Ok(()),
+        }
+    }
+
+    /// Delete a profile; deleting the active one leaves the core on direct-only rules.
+    pub async fn remove_profile(&self, id: &ProfileId) -> Result<(), SessionError> {
+        let was_active = self
+            .profiles
+            .active()
+            .is_some_and(|active| active.id == *id);
+        self.profiles.remove(id)?;
+        match was_active {
+            true => self.apply_config().await,
+            false => Ok(()),
+        }
+    }
+
+    /// Fetch every subscription that is due and not backing off from a recent failure.
+    pub async fn update_due_profiles(&mut self, now: SystemTime) -> Vec<CoreEvent> {
+        let mut happened = Vec::new();
+        for id in self.retries.ready(&self.profiles.index(), now) {
+            let event = match self.update_profile(&id).await {
+                Ok(_) => {
+                    self.retries.succeeded(&id);
+                    CoreEvent::ProfileUpdated { id }
+                }
+                Err(error) => {
+                    self.retries.failed(&id, now);
+                    CoreEvent::ProfileUpdateFailed {
+                        id,
+                        reason: error.to_string(),
+                    }
+                }
+            };
+            let _ = self.events.send(event.clone());
+            happened.push(event);
+        }
+        happened
+    }
+
+    /// How long until [`Session::update_due_profiles`] has something to do.
+    pub fn next_profile_update(&self, now: SystemTime) -> Option<Duration> {
+        self.retries.next_wakeup(&self.profiles.index(), now)
+    }
+
+    /// Switch the routing mode at once and remember it for the next start.
+    pub async fn set_mode(&mut self, mode: Mode) -> Result<(), SessionError> {
+        self.client()
+            .patch_configs(&ConfigPatch {
+                mode: Some(mode),
+                ..ConfigPatch::default()
+            })
+            .await?;
+        self.settings.core.mode = mode;
+        self.settings.save(&self.paths.settings_file())?;
+        match &self.settings.core.source {
+            CoreSource::Managed { .. } => Ok(runtime::write(
+                &self.paths,
+                &compose::compose(&self.paths, &self.settings, &self.profiles)?,
+            )?),
+            CoreSource::Attach { .. } => Ok(()),
+        }
+    }
+
+    /// Turn the system proxy on or off and remember the choice.
+    pub async fn set_system_proxy(&mut self, switch: Switch) -> Result<(), SessionError> {
+        self.apply_system_proxy(switch).await?;
+        self.settings.system_proxy.enable = switch == Switch::On;
+        Ok(self.settings.save(&self.paths.settings_file())?)
+    }
+
+    /// Save `next` and bring the core and the system proxy in line with it.
+    ///
+    /// A different core source relaunches the core; other core settings reload the config.
+    pub async fn save_settings(&mut self, next: Settings) -> Result<(), SessionError> {
+        next.save(&self.paths.settings_file())?;
+        let previous = std::mem::replace(&mut self.settings, next);
+        let proxy_changed = previous.system_proxy.bypass != self.settings.system_proxy.bypass
+            || previous.core.mixed_port != self.settings.core.mixed_port;
+        match (
+            previous.core.source == self.settings.core.source,
+            previous.core == self.settings.core,
+        ) {
+            (false, _) => self.relaunch(previous).await?,
+            (true, false) => self.apply_config().await?,
+            (true, true) => {}
+        }
+        let wanted = match self.settings.system_proxy.enable {
+            true => Switch::On,
+            false => Switch::Off,
+        };
+        match (wanted, self.system_proxy, proxy_changed) {
+            (Switch::On, Switch::Off, _)
+            | (Switch::Off, Switch::On, _)
+            | (Switch::On, Switch::On, true) => self.apply_system_proxy(wanted).await,
+            (Switch::On, Switch::On, false) | (Switch::Off, Switch::Off, _) => Ok(()),
+        }
+    }
+
+    /// Restore the desktop's proxy if the session set it, and stop a managed core.
+    pub async fn shutdown(self) {
+        if let (Switch::On, Some(backend)) = (self.system_proxy, &self.desktop)
+            && let Err(error) = disable_system_proxy(&self.paths, backend).await
+        {
+            tracing::warn!(%error, "could not restore the system proxy");
+        }
+        self.supervisor.shutdown().await;
+    }
+
+    /// Start the core described by the current settings in place of the running one; if that
+    /// fails, go back to `previous` settings and their core.
+    ///
+    /// The old core stops first: two managed cores would fight over the ports and the socket.
+    async fn relaunch(&mut self, previous: Settings) -> Result<(), SessionError> {
+        runtime::write(
+            &self.paths,
+            &compose::compose(&self.paths, &self.settings, &self.profiles)?,
+        )?;
+        self.supervisor.stop().await;
+        match Supervisor::launch(&self.paths, &self.settings.core).await {
+            Ok(supervisor) => {
+                self.supervisor = supervisor;
+                self.apply_config().await
+            }
+            Err(error) => {
+                previous.save(&self.paths.settings_file())?;
+                self.settings = previous;
+                runtime::write(
+                    &self.paths,
+                    &compose::compose(&self.paths, &self.settings, &self.profiles)?,
+                )?;
+                self.supervisor = Supervisor::launch(&self.paths, &self.settings.core).await?;
+                Err(error.into())
+            }
+        }
+    }
+
+    async fn apply_system_proxy(&mut self, switch: Switch) -> Result<(), SessionError> {
+        let proxy = ManualProxy {
+            port: self.settings.core.mixed_port,
+            bypass: self.settings.system_proxy.bypass.clone(),
+        };
+        match (switch, &self.desktop) {
+            (Switch::On, Some(backend)) => {
+                enable_system_proxy(&self.paths, backend, &proxy).await?
+            }
+            (Switch::Off, Some(backend)) => {
+                disable_system_proxy(&self.paths, backend).await?;
+            }
+            (Switch::On, None) => return Err(SessionError::NoDesktopProxy(proxy.port)),
+            (Switch::Off, None) => {}
+        }
+        self.system_proxy = switch;
+        Ok(())
+    }
+
+    fn fetch_route(&self) -> FetchRoute {
+        FetchRoute::ThenViaMixedPort(self.settings.core.mixed_port)
+    }
+}
