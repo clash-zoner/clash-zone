@@ -1,0 +1,167 @@
+//! The messages between the window (GPUI thread) and the worker (tokio thread).
+//!
+//! Every page talks to the core only through these: a page sends a [`Command`] and renders what
+//! the [`Event`]s it receives put into the store.
+
+use std::collections::BTreeMap;
+
+use mihomo_client::{
+    Configs, Connections, LogLevel, LogLine, Memory, Mode, Proxy, ProxyProvider, Rule,
+    RuleProvider, Traffic,
+};
+use zone_core::{
+    CoreState, IpInfo, Profile, ProfileId, RemoteBackup, Settings, Switch, UnlockCheckResult,
+    UnlockService, UpdatePolicy,
+};
+
+/// Data the window can ask the worker to (re)load.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Data {
+    Configs,
+    Proxies,
+    ProxyProviders,
+    Rules,
+    RuleProviders,
+    Profiles,
+    Backups,
+}
+
+/// A realtime stream the window can subscribe to while a page that shows it is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Feed {
+    Traffic,
+    Memory,
+    Logs(LogLevel),
+    Connections,
+}
+
+/// What a delay test measures.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    dead_code,
+    reason = "used by the pages, which fill in their modules next"
+)]
+pub enum DelayTarget {
+    /// One proxy or group, by name.
+    Proxy(String),
+    /// Every member of a group at once.
+    Group(String),
+}
+
+/// Requests from the window to the worker.
+#[derive(Debug, Clone, PartialEq)]
+#[expect(
+    dead_code,
+    reason = "used by the pages, which fill in their modules next"
+)]
+pub enum Command {
+    Refresh(Data),
+    Watch(Feed, Switch),
+    SetMode(Mode),
+    Select {
+        group: String,
+        member: String,
+    },
+    TestDelay(DelayTarget),
+    ActivateProfile(ProfileId),
+    ImportProfile(String),
+    AddLocalProfile {
+        name: String,
+        yaml: String,
+    },
+    UpdateProfile(ProfileId),
+    UpdateAllProfiles,
+    RemoveProfile(ProfileId),
+    RenameProfile(ProfileId, String),
+    ReorderProfiles(Vec<ProfileId>),
+    SetUpdatePolicy(ProfileId, UpdatePolicy),
+    /// Open the profile's YAML, or its overlay, in the desktop's default editor.
+    EditProfile(ProfileId, EditTarget),
+    /// Re-apply the active profile after its files changed on disk.
+    ReloadConfig,
+    SetSystemProxy(Switch),
+    SetTun(Switch),
+    SaveSettings(Box<Settings>),
+    CloseConnection(String),
+    CloseAllConnections,
+    UpdateProxyProvider(String),
+    HealthcheckProxyProvider(String),
+    UpdateRuleProvider(String),
+    FlushDns,
+    FlushFakeIp,
+    RestartCore,
+    CheckUnlock(Vec<UnlockService>),
+    LookupIp,
+    ExportBackup(std::path::PathBuf),
+    ImportBackup(std::path::PathBuf),
+    UploadBackup,
+    RestoreBackup(String),
+    DeleteBackup(String),
+    /// Stop the core (restoring the system proxy) and end the worker.
+    Quit,
+}
+
+/// Which file of a profile to edit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    dead_code,
+    reason = "used by the pages, which fill in their modules next"
+)]
+pub enum EditTarget {
+    Profile,
+    Overlay,
+}
+
+/// How a notice is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Severity {
+    Info,
+    Success,
+    Error,
+}
+
+/// What the worker tells the window.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Event {
+    /// The session could not start; `reason` is shown in place of the pages.
+    StartFailed(String),
+    Core(CoreState),
+    Settings(Box<Settings>),
+    Profiles {
+        profiles: Vec<Profile>,
+        active: Option<ProfileId>,
+    },
+    SystemProxy(Switch),
+    Configs(Box<Configs>),
+    Proxies(BTreeMap<String, Proxy>),
+    ProxyProviders(BTreeMap<String, ProxyProvider>),
+    Rules(Vec<Rule>),
+    RuleProviders(BTreeMap<String, RuleProvider>),
+    /// A delay result in milliseconds; `None` when the test failed or timed out.
+    Delay {
+        name: String,
+        delay: Option<u16>,
+    },
+    Traffic(Traffic),
+    Memory(Memory),
+    Logs(Vec<LogLine>),
+    Connections(Box<Connections>),
+    /// A realtime stream dropped and is reconnecting.
+    FeedLost(Feed),
+    Unlock(UnlockCheckResult),
+    IpInfo(Result<IpInfo, String>),
+    Backups(Vec<RemoteBackup>),
+    Notice(Severity, String),
+    /// Another launch asked for the window.
+    Window(WindowRequest),
+    /// The worker has stopped; the app may exit.
+    Stopped,
+}
+
+/// What another launch, or the tray, asked the window to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowRequest {
+    Show,
+    Toggle,
+    Quit,
+}

@@ -270,6 +270,11 @@ impl Session {
         self.retries.next_wakeup(&self.profiles.index(), now)
     }
 
+    /// Restart the core: a managed process is replaced, an attached core restarts itself.
+    pub async fn restart_core(&self) -> Result<(), SessionError> {
+        Ok(self.supervisor.restart().await?)
+    }
+
     /// Switch the routing mode at once and remember it for the next start.
     pub async fn set_mode(&mut self, mode: Mode) -> Result<(), SessionError> {
         self.client()

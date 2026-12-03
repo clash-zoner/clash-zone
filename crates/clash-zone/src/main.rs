@@ -33,9 +33,8 @@ async fn launch(invocation: Invocation) -> Result<(), String> {
                 Instance::Secondary => Err("clash-zone is already running".into()),
             }
         }
-        Invocation::Gui { .. } => {
-            Err("the window is not available in this build; use --headless".into())
-        }
+        // `main` runs the window on the main thread before any runtime exists.
+        Invocation::Gui { .. } => Err("the window cannot start inside a runtime".into()),
     }
 }
 
@@ -53,11 +52,17 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let outcome = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| error.to_string())
-        .and_then(|runtime| runtime.block_on(launch(invocation)));
+    // The window owns the main thread, so it starts outside any tokio runtime; the worker it
+    // starts brings its own.
+    let outcome = match invocation {
+        Invocation::Gui { home } => paths(home)
+            .and_then(|paths| zone_gui::run(paths, zone_core::DesktopIntegration::Detect)),
+        other => tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| error.to_string())
+            .and_then(|runtime| runtime.block_on(launch(other))),
+    };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {

@@ -33,7 +33,10 @@ pub use backup::{
 pub use deeplink::DeepLink;
 pub use events::{CoreEvent, CoreState};
 pub use instance::{Instance, InstanceError, InstanceMessage, PrimaryInstance};
-pub use ipinfo::{IpInfo, IpInfoClient, IpInfoError, Provider, ProviderFailure, ProviderKind};
+pub use ipinfo::{
+    IpInfo, IpInfoClient, IpInfoError, Provider as IpInfoProvider,
+    ProviderFailure as IpInfoProviderFailure, ProviderKind as IpInfoProviderKind,
+};
 pub use overlay::{Insertions, Overlay, OverlayError, compose as compose_overlay};
 pub use paths::{APP_ID, AppPaths, BuildFlavor};
 pub use profiles::{
@@ -57,4 +60,7 @@ pub use sysproxy::{
     MacosSnapshot, ManualProxy, PROXY_HOST, ProcessRunner, Restoration, SnapshotSaved,
     SysProxyError, SystemProxy, disable_system_proxy, enable_system_proxy, recover_system_proxy,
 };
-pub use unlock::{CheckResult, Probe, Service, Status, UnlockCache, UnlockError, UnlockRunner};
+pub use unlock::{
+    CheckResult as UnlockCheckResult, Probe as UnlockProbe, Service as UnlockService,
+    Status as UnlockStatus, UnlockCache, UnlockError, UnlockRunner,
+};

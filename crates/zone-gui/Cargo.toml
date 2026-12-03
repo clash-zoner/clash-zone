@@ -1,0 +1,24 @@
+[package]
+name = "zone-gui"
+description = "The GPUI window, tray and pages of clash-zone."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures-util.workspace = true
+gpui-kit.workspace = true
+mihomo-client.workspace = true
+rust-i18n.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
+tracing.workspace = true
+zone-core.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni.workspace = true
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

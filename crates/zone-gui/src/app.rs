@@ -1,0 +1,295 @@
+//! The window: title bar, sidebar, and the open page, drawn from the shared store.
+
+use std::collections::HashSet;
+
+use gpui_kit::{
+    AnyElement, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
+    Subscription, Window,
+    component::{ActiveTheme as _, StyledExt as _},
+    div,
+};
+use zone_core::Switch;
+
+use crate::{
+    bridge::{Command, Commands, Feed},
+    pages::{self, PageStates},
+    store::{Startup, Store},
+};
+
+/// The pages in sidebar order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Page {
+    Home,
+    Proxies,
+    Profiles,
+    Connections,
+    Rules,
+    Logs,
+    Unlock,
+    Settings,
+}
+
+impl Page {
+    pub const ALL: [Self; 8] = [
+        Self::Home,
+        Self::Proxies,
+        Self::Profiles,
+        Self::Connections,
+        Self::Rules,
+        Self::Logs,
+        Self::Unlock,
+        Self::Settings,
+    ];
+
+    /// The id of the page's sidebar row, also its stem in translation keys (`nav.<id>`).
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Home => "home",
+            Self::Proxies => "proxies",
+            Self::Profiles => "profiles",
+            Self::Connections => "connections",
+            Self::Rules => "rules",
+            Self::Logs => "logs",
+            Self::Unlock => "unlock",
+            Self::Settings => "settings",
+        }
+    }
+
+    /// Pages whose state is large (tables of connections, thousands of log lines and rules) are
+    /// dropped when left and rebuilt on the next visit.
+    const fn heavy(self) -> bool {
+        match self {
+            Self::Connections | Self::Logs | Self::Rules => true,
+            Self::Home | Self::Proxies | Self::Profiles | Self::Unlock | Self::Settings => false,
+        }
+    }
+}
+
+/// The streams the window always shows: the sidebar's traffic meter.
+const WINDOW_FEEDS: [Feed; 1] = [Feed::Traffic];
+
+pub struct AppView {
+    pub(crate) store: Entity<Store>,
+    pub(crate) commands: Commands,
+    pub(crate) page: Page,
+    pub(crate) pages: PageStates,
+    /// The feeds this window has asked the worker for.
+    feeds: HashSet<Feed>,
+    _store_changed: Subscription,
+}
+
+impl AppView {
+    pub fn new(
+        store: Entity<Store>,
+        commands: Commands,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let observed = cx.observe(&store, |view: &mut Self, _, cx| {
+            view.sync_feeds(cx);
+            cx.notify();
+        });
+        let mut view = Self {
+            store,
+            commands,
+            page: Page::Home,
+            pages: PageStates::default(),
+            feeds: HashSet::new(),
+            _store_changed: observed,
+        };
+        view.enter(Page::Home, window, cx);
+        cx.on_release(|view: &mut Self, _| {
+            view.feeds
+                .drain()
+                .for_each(|feed| view.commands.send(Command::Watch(feed, Switch::Off)));
+        })
+        .detach();
+        view
+    }
+
+    pub fn navigate(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        if page == self.page {
+            return;
+        }
+        let left = std::mem::replace(&mut self.page, page);
+        if left.heavy() {
+            self.drop_state(left);
+        }
+        self.enter(page, window, cx);
+        cx.notify();
+    }
+
+    fn enter(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        match page {
+            Page::Home => {
+                if self.pages.home.is_none() {
+                    self.pages.home = Some(pages::home::State::new(window, cx));
+                }
+                pages::home::on_enter(&self.commands);
+            }
+            Page::Proxies => {
+                if self.pages.proxies.is_none() {
+                    self.pages.proxies = Some(pages::proxies::State::new(window, cx));
+                }
+                pages::proxies::on_enter(&self.commands);
+            }
+            Page::Profiles => {
+                if self.pages.profiles.is_none() {
+                    self.pages.profiles = Some(pages::profiles::State::new(window, cx));
+                }
+                pages::profiles::on_enter(&self.commands);
+            }
+            Page::Connections => {
+                if self.pages.connections.is_none() {
+                    self.pages.connections = Some(pages::connections::State::new(window, cx));
+                }
+                pages::connections::on_enter(&self.commands);
+            }
+            Page::Rules => {
+                if self.pages.rules.is_none() {
+                    self.pages.rules = Some(pages::rules::State::new(window, cx));
+                }
+                pages::rules::on_enter(&self.commands);
+            }
+            Page::Logs => {
+                if self.pages.logs.is_none() {
+                    self.pages.logs = Some(pages::logs::State::new(window, cx));
+                }
+                pages::logs::on_enter(&self.commands);
+            }
+            Page::Unlock => {
+                if self.pages.unlock.is_none() {
+                    self.pages.unlock = Some(pages::unlock::State::new(window, cx));
+                }
+                pages::unlock::on_enter(&self.commands);
+            }
+            Page::Settings => {
+                if self.pages.settings.is_none() {
+                    self.pages.settings = Some(pages::settings::State::new(window, cx));
+                }
+                pages::settings::on_enter(&self.commands);
+            }
+        }
+        self.sync_feeds(cx);
+    }
+
+    fn drop_state(&mut self, page: Page) {
+        match page {
+            Page::Connections => self.pages.connections = None,
+            Page::Logs => self.pages.logs = None,
+            Page::Rules => self.pages.rules = None,
+            Page::Home | Page::Proxies | Page::Profiles | Page::Unlock | Page::Settings => {}
+        }
+    }
+
+    /// Ask the worker for exactly the feeds the window and the open page need.
+    fn sync_feeds(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.read(cx);
+        let page_feeds = match self.page {
+            Page::Home => pages::home::feeds(store),
+            Page::Proxies => pages::proxies::feeds(store),
+            Page::Profiles => pages::profiles::feeds(store),
+            Page::Connections => pages::connections::feeds(store),
+            Page::Rules => pages::rules::feeds(store),
+            Page::Logs => pages::logs::feeds(store),
+            Page::Unlock => pages::unlock::feeds(store),
+            Page::Settings => pages::settings::feeds(store),
+        };
+        let wanted: HashSet<Feed> = WINDOW_FEEDS.into_iter().chain(page_feeds).collect();
+        self.feeds
+            .difference(&wanted)
+            .for_each(|feed| self.commands.send(Command::Watch(*feed, Switch::Off)));
+        wanted
+            .difference(&self.feeds)
+            .for_each(|feed| self.commands.send(Command::Watch(*feed, Switch::On)));
+        self.feeds = wanted;
+    }
+
+    fn page_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let store = self.store.read(cx);
+        let commands = &self.commands;
+        match self.page {
+            Page::Home => self
+                .pages
+                .home
+                .as_mut()
+                .map(|state| pages::home::render(state, store, commands, window, cx)),
+            Page::Proxies => self
+                .pages
+                .proxies
+                .as_mut()
+                .map(|state| pages::proxies::render(state, store, commands, window, cx)),
+            Page::Profiles => self
+                .pages
+                .profiles
+                .as_mut()
+                .map(|state| pages::profiles::render(state, store, commands, window, cx)),
+            Page::Connections => self
+                .pages
+                .connections
+                .as_mut()
+                .map(|state| pages::connections::render(state, store, commands, window, cx)),
+            Page::Rules => self
+                .pages
+                .rules
+                .as_mut()
+                .map(|state| pages::rules::render(state, store, commands, window, cx)),
+            Page::Logs => self
+                .pages
+                .logs
+                .as_mut()
+                .map(|state| pages::logs::render(state, store, commands, window, cx)),
+            Page::Unlock => self
+                .pages
+                .unlock
+                .as_mut()
+                .map(|state| pages::unlock::render(state, store, commands, window, cx)),
+            Page::Settings => self
+                .pages
+                .settings
+                .as_mut()
+                .map(|state| pages::settings::render(state, store, commands, window, cx)),
+        }
+        .unwrap_or_else(|| div().into_any_element())
+    }
+}
+
+impl Render for AppView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let failed = match &self.store.read(cx).startup {
+            Startup::Failed(reason) => Some(reason.clone()),
+            Startup::Starting | Startup::Ready => None,
+        };
+        let body = match (failed, self.page) {
+            (Some(reason), Page::Home) => crate::chrome::start_failed(reason, cx),
+            (Some(_), _) | (None, _) => self.page_body(window, cx),
+        };
+        div()
+            .size_full()
+            .v_flex()
+            .bg(cx.theme().muted)
+            .text_color(cx.theme().foreground)
+            .child(crate::chrome::title_bar(self, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .h_flex()
+                    .child(crate::sidebar::sidebar(self, cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .mr_2()
+                            .mb_2()
+                            .rounded_xl()
+                            .border_1()
+                            .border_color(cx.theme().border)
+                            .bg(cx.theme().background)
+                            .overflow_hidden()
+                            .child(body),
+                    ),
+            )
+    }
+}

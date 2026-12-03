@@ -1,0 +1,123 @@
+//! Headless window tests: the real view in GPUI's test platform, with the worker replaced by
+//! the test, which reads the commands the view sends and hands it events.
+//!
+//! Text runs through a no-op text system here, so tests find elements by their accessibility id
+//! and compare state, never pixels.
+
+mod navigation;
+
+use std::sync::{RwLock, RwLockReadGuard};
+
+use gpui_kit::{
+    AnyWindowHandle, AppContext as _, Entity, TestAppContext,
+    test::{ElementSnapshot, TestWindowExt as _},
+};
+use tokio::sync::mpsc::UnboundedReceiver;
+
+use crate::{
+    app::AppView,
+    bridge::{Command, Commands, Event},
+    store::{Effect, Store},
+};
+
+/// Tests read translations; one that switches the language would take this for writing.
+static TRANSLATIONS: RwLock<()> = RwLock::new(());
+
+pub(super) struct Ui<'a> {
+    cx: &'a mut TestAppContext,
+    window: AnyWindowHandle,
+    pub(super) view: Entity<AppView>,
+    pub(super) store: Entity<Store>,
+    commands: UnboundedReceiver<Command>,
+    _translations: RwLockReadGuard<'static, ()>,
+}
+
+impl<'a> Ui<'a> {
+    /// Open the window the way the app does, before the worker reports anything.
+    pub(super) fn open(cx: &'a mut TestAppContext) -> Self {
+        let translations = TRANSLATIONS
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        crate::locale::Locale::En.initialize();
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::palette::apply(None, cx);
+            cx.set_reduce_motion(true);
+        });
+        let (sender, commands) = Commands::detached();
+        let store = cx.update(|cx| cx.new(|_| Store::default()));
+        let (window, view) = cx
+            .update(|cx| {
+                let options = crate::window_options(cx);
+                gpui_kit::open_window(options, cx, |window, cx| {
+                    cx.new(|cx| AppView::new(store.clone(), sender, window, cx))
+                })
+            })
+            .expect("open the window");
+        let mut ui = Self {
+            cx,
+            window,
+            view,
+            store,
+            commands,
+            _translations: translations,
+        };
+        ui.settle();
+        ui
+    }
+
+    pub(super) fn settle(&mut self) {
+        self.cx.run_until_parked();
+    }
+
+    /// Hand the store an event as the worker does; returns the effect the app would perform.
+    pub(super) fn receive(&mut self, event: Event) -> Option<Effect> {
+        let effect = self.cx.update(|cx| {
+            self.store.update(cx, |store, cx| {
+                let effect = store.apply(event);
+                cx.notify();
+                effect
+            })
+        });
+        self.settle();
+        effect
+    }
+
+    /// The commands the view sent since this was last asked, oldest first.
+    pub(super) fn sent(&mut self) -> Vec<Command> {
+        std::iter::from_fn(|| self.commands.try_recv().ok()).collect()
+    }
+
+    pub(super) fn read<T>(&mut self, read: impl FnOnce(&AppView, &gpui_kit::App) -> T) -> T {
+        self.cx.read(|cx| read(self.view.read(cx), cx))
+    }
+
+    /// The element with this id in a freshly drawn frame; panics when it is missing.
+    pub(super) fn find(&mut self, id: &str) -> ElementSnapshot {
+        let id = gpui_kit::SharedString::from(id.to_owned());
+        self.cx
+            .update_window(self.window, |_, window, cx| {
+                window.render_frame(cx);
+                window.find(id)
+            })
+            .expect("the window closed")
+    }
+
+    pub(super) fn try_find(&mut self, id: &str) -> Option<ElementSnapshot> {
+        let id = gpui_kit::SharedString::from(id.to_owned());
+        self.cx
+            .update_window(self.window, |_, window, cx| {
+                window.render_frame(cx);
+                window.try_find(id)
+            })
+            .expect("the window closed")
+    }
+
+    pub(super) fn click(&mut self, id: &str) {
+        let id = gpui_kit::SharedString::from(id.to_owned());
+        self.cx
+            .update_window(self.window, |_, window, cx| window.click(id, cx))
+            .expect("the window closed");
+        self.settle();
+    }
+}
