@@ -16,7 +16,7 @@ pub mod settings;
 pub mod unlock;
 
 use gpui_kit::{
-    Div, IntoElement, Role, SharedString, Stateful,
+    Div, Role, SharedString, Stateful,
     base::{ObservedElement, TestSupportExt as _},
     div,
     prelude::*,
@@ -46,16 +46,4 @@ pub struct PageStates {
     pub rules: Option<rules::State>,
     pub unlock: Option<unlock::State>,
     pub settings: Option<settings::State>,
-}
-
-/// A page body before its module draws more: the title and a line of text.
-pub fn placeholder(heading: SharedString, body: SharedString) -> gpui_kit::AnyElement {
-    div()
-        .flex()
-        .flex_col()
-        .gap_4()
-        .p_6()
-        .child(title(heading))
-        .child(body)
-        .into_any_element()
 }

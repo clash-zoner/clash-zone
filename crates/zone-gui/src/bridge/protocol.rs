@@ -26,6 +26,8 @@ pub enum Data {
     Backups,
     /// The unlock results saved by earlier checks, one `Event::Unlock` each.
     Unlock,
+    /// Whether the app starts at login.
+    Autostart,
 }
 
 /// A realtime stream the window can subscribe to while a page that shows it is open.
@@ -49,10 +51,6 @@ pub enum DelayTarget {
 
 /// Requests from the window to the worker.
 #[derive(Debug, Clone, PartialEq)]
-#[expect(
-    dead_code,
-    reason = "used by the pages, which fill in their modules next"
-)]
 pub enum Command {
     Refresh(Data),
     Watch(Feed, Switch),
@@ -82,6 +80,8 @@ pub enum Command {
     ReloadConfig,
     SetSystemProxy(Switch),
     SetTun(Switch),
+    /// Start the app at login, or stop doing so.
+    SetAutostart(Switch),
     SaveSettings(Box<Settings>),
     CloseConnection(String),
     CloseAllConnections,
@@ -148,6 +148,8 @@ pub enum Event {
     Unlock(UnlockCheckResult),
     IpInfo(Result<IpInfo, String>),
     Backups(Vec<RemoteBackup>),
+    /// Whether the app starts at login; `None` when the entry cannot be read.
+    Autostart(Option<Switch>),
     Notice(Severity, String),
     /// Another launch asked for the window.
     Window(WindowRequest),

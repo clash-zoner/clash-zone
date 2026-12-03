@@ -81,6 +81,8 @@ pub struct Store {
     /// answered even when the answer equals the one it already had.
     pub ip_answers: u32,
     pub backups: Vec<RemoteBackup>,
+    /// Whether the app starts at login; `None` until reported, or when it cannot be read.
+    pub autostart: Option<Switch>,
 }
 
 impl Store {
@@ -142,6 +144,7 @@ impl Store {
                 self.ip_answers = self.ip_answers.wrapping_add(1);
             }
             Event::Backups(backups) => self.backups = backups,
+            Event::Autostart(autostart) => self.autostart = autostart,
             Event::Notice(severity, message) => return Some(Effect::Notice(severity, message)),
             Event::Window(request) => return Some(Effect::Window(request)),
             Event::Stopped => return Some(Effect::Stopped),

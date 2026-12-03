@@ -1,0 +1,622 @@
+use std::{net::SocketAddr, path::PathBuf};
+
+use gpui_kit::{AppContext as _, TestAppContext, px, size};
+use mihomo_client::LogLevel;
+use zone_core::{
+    AttachEndpoint, BackupSchedule, BackupSettings, ConfigDelivery, ControllerSettings,
+    CoreSettings, CoreSource, ProfileSettings, RemoteBackup, Settings, Switch, SystemProxySettings,
+    ThemeMode, TunSettings, TunStack, UiSettings, WebDavSettings,
+};
+
+use super::Ui;
+use crate::bridge::{Command, Data, Event};
+
+/// Draw a frame, then deliver the next one: the page refills its controls from the settings
+/// between frames, and the test platform has no frame loop to do that.
+fn frames(ui: &mut Ui) {
+    ui.find("page-title");
+    ui.cx
+        .update_window(ui.window, |_, window, cx| window.simulate_next_frame(cx))
+        .expect("the window closed");
+    ui.settle();
+    ui.find("page-title");
+}
+
+/// Make the window tall enough to show all of the page, and active: a field that loses focus
+/// only reports it, and so only commits, in an active window.
+fn prepare(ui: &mut Ui) {
+    ui.cx
+        .simulate_window_resize(ui.window, size(px(1100.), px(6000.)));
+    ui.act(|window, _| window.activate_window());
+}
+
+/// Open the settings page with `settings` as the worker reported them, and forget what opening
+/// it asked for.
+fn open(ui: &mut Ui, settings: &Settings) {
+    prepare(ui);
+    ui.receive(Event::Settings(Box::new(settings.clone())));
+    ui.click("nav-settings");
+    frames(ui);
+    ui.sent();
+}
+
+/// A save the page sent, given back to it as the worker does once it has applied it.
+fn applied(ui: &mut Ui, save: Command) -> Settings {
+    match save {
+        Command::SaveSettings(settings) => {
+            ui.receive(Event::Settings(settings.clone()));
+            frames(ui);
+            *settings
+        }
+        other => panic!("expected a SaveSettings, got {other:?}"),
+    }
+}
+
+/// The one command the page sent, which must be a save.
+fn saved(ui: &mut Ui) -> Settings {
+    match <[Command; 1]>::try_from(ui.sent()) {
+        Ok([save]) => applied(ui, save),
+        Err(sent) => panic!("expected one SaveSettings, got {sent:?}"),
+    }
+}
+
+/// Open `select`, move its cursor with `keys` and confirm what it rests on: the rows of a select
+/// are not observed, so the keyboard stands in for a click on one.
+fn choose(ui: &mut Ui, select: &str, keys: &[&str]) {
+    ui.click(select);
+    keys.iter().for_each(|key| ui.press(key));
+    ui.press("enter");
+}
+
+/// Replace a field's text and commit it with Enter.
+fn enter(ui: &mut Ui, field: &str, text: &str) {
+    ui.retype(field, text);
+    ui.press("enter");
+}
+
+/// Edit a several-line field and leave it for another, which commits it: Enter and Tab are text
+/// in such a field.
+fn leave(ui: &mut Ui, field: &str, text: &str) {
+    ui.retype(field, text);
+    ui.click("settings-user-agent");
+}
+
+/// A save of the WebDAV server, which the page follows by looking at what the server holds.
+fn saved_server(ui: &mut Ui) -> Settings {
+    match <[Command; 2]>::try_from(ui.sent()) {
+        Ok([save, Command::Refresh(Data::Backups)]) => applied(ui, save),
+        other => panic!("expected a save and a refresh of the backups, got {other:?}"),
+    }
+}
+
+#[gpui_kit::test]
+fn opening_asks_for_the_backups_and_the_login_entry(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.sent();
+    ui.click("nav-settings");
+    let mut sent = ui.sent();
+    sent.sort_by_key(|command| format!("{command:?}"));
+    assert_eq!(
+        sent,
+        vec![
+            Command::Refresh(Data::Autostart),
+            Command::Refresh(Data::Backups),
+            Command::Watch(crate::bridge::Feed::Memory, Switch::Off),
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn the_controls_show_the_settings_the_worker_reported(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    let settings = Settings {
+        core: CoreSettings {
+            mixed_port: 7899,
+            ..CoreSettings::default()
+        },
+        profiles: ProfileSettings {
+            user_agent: "clash-verge".into(),
+            ..ProfileSettings::default()
+        },
+        ..Settings::default()
+    };
+    open(&mut ui, &settings);
+    let shown = ["settings-core-port", "settings-user-agent"]
+        .map(|id| ui.find(id).value().map(str::to_owned));
+    assert_eq!(
+        shown,
+        [Some("7899".to_owned()), Some("clash-verge".to_owned())]
+    );
+}
+
+#[gpui_kit::test]
+fn the_core_controls_save_the_settings(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    enter(&mut ui, "settings-core-port", "8080");
+    let port = saved(&mut ui);
+    ui.click("settings-core-allow-lan");
+    let lan = saved(&mut ui);
+    ui.click("settings-core-ipv6");
+    let ipv6 = saved(&mut ui);
+    choose(&mut ui, "settings-core-log-level", &["down", "down"]);
+    let level = saved(&mut ui);
+    let expected = |port: u16, allow_lan: bool, ipv6: bool, log_level: LogLevel| Settings {
+        core: CoreSettings {
+            mixed_port: port,
+            allow_lan,
+            ipv6,
+            log_level,
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    };
+    assert_eq!(
+        [port, lan, ipv6, level],
+        [
+            expected(8080, false, false, LogLevel::Info),
+            expected(8080, true, false, LogLevel::Info),
+            expected(8080, true, true, LogLevel::Info),
+            expected(8080, true, true, LogLevel::Error),
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn an_invalid_port_is_put_back_and_nothing_is_saved(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    enter(&mut ui, "settings-core-port", "http");
+    let sent = ui.sent();
+    assert_eq!(
+        (
+            sent,
+            ui.find("settings-core-port").value().map(str::to_owned)
+        ),
+        (vec![], Some("7890".to_owned()))
+    );
+}
+
+#[gpui_kit::test]
+fn the_managed_binary_is_typed_or_picked(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    enter(&mut ui, "settings-core-binary", "/opt/mihomo/mihomo");
+    let typed = saved(&mut ui);
+    ui.click("settings-core-browse");
+    ui.cx
+        .simulate_path_prompt_response(|_| Some(vec![PathBuf::from("/usr/bin/mihomo")]));
+    ui.settle();
+    let picked = saved(&mut ui);
+    let managed = |binary: &str| Settings {
+        core: CoreSettings {
+            source: CoreSource::Managed {
+                binary: Some(PathBuf::from(binary)),
+            },
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    };
+    assert_eq!(
+        [typed, picked],
+        [managed("/opt/mihomo/mihomo"), managed("/usr/bin/mihomo")]
+    );
+}
+
+#[gpui_kit::test]
+fn an_attached_core_is_saved_once_its_endpoint_is_complete(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    choose(&mut ui, "settings-core-source", &["down"]);
+    let unfinished = ui.sent();
+    enter(&mut ui, "settings-core-socket", "/run/mihomo/mihomo.sock");
+    let socket = saved(&mut ui);
+    choose(&mut ui, "settings-core-delivery", &["down"]);
+    let still_unfinished = ui.sent();
+    enter(&mut ui, "settings-core-shared-dir", "/var/lib/mihomo");
+    let shared = saved(&mut ui);
+    let attached = |delivery: ConfigDelivery| Settings {
+        core: CoreSettings {
+            source: CoreSource::Attach {
+                endpoint: AttachEndpoint::Unix {
+                    path: PathBuf::from("/run/mihomo/mihomo.sock"),
+                },
+                delivery,
+            },
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    };
+    assert_eq!(
+        (unfinished, socket, still_unfinished, shared),
+        (
+            vec![],
+            attached(ConfigDelivery::Payload),
+            vec![],
+            attached(ConfigDelivery::SharedDir {
+                path: PathBuf::from("/var/lib/mihomo")
+            }),
+        )
+    );
+}
+
+#[gpui_kit::test]
+fn the_tun_and_controller_controls_save_the_settings(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    ui.click("settings-tun-enable");
+    let enabled = saved(&mut ui);
+    choose(&mut ui, "settings-tun-stack", &["up"]);
+    let stack = saved(&mut ui);
+    leave(
+        &mut ui,
+        "settings-tun-dns-hijack",
+        "any:53\n\n tcp://1.1.1.1:53 ",
+    );
+    let hijack = saved(&mut ui);
+    enter(&mut ui, "settings-tun-tcp", "127.0.0.1:9090");
+    let tcp = saved(&mut ui);
+    let tun = TunSettings {
+        enable: true,
+        stack: TunStack::Gvisor,
+        dns_hijack: vec!["any:53".into(), "tcp://1.1.1.1:53".into()],
+        ..TunSettings::default()
+    };
+    let expected = |tun: TunSettings, tcp: Option<SocketAddr>| Settings {
+        core: CoreSettings {
+            tun,
+            controller: ControllerSettings { tcp, secret: None },
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    };
+    assert_eq!(
+        [enabled, stack, hijack, tcp],
+        [
+            expected(
+                TunSettings {
+                    enable: true,
+                    ..TunSettings::default()
+                },
+                None
+            ),
+            expected(
+                TunSettings {
+                    enable: true,
+                    stack: TunStack::Gvisor,
+                    ..TunSettings::default()
+                },
+                None
+            ),
+            expected(
+                TunSettings {
+                    dns_hijack: tun.dns_hijack.clone(),
+                    ..tun.clone()
+                },
+                None
+            ),
+            expected(tun, Some("127.0.0.1:9090".parse().expect("an address"))),
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn the_core_actions_send_their_commands(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    let sent = [
+        "settings-restart-core",
+        "settings-flush-dns",
+        "settings-flush-fakeip",
+    ]
+    .map(|id| {
+        ui.click(id);
+        ui.sent()
+    });
+    assert_eq!(
+        sent,
+        [
+            vec![Command::RestartCore],
+            vec![Command::FlushDns],
+            vec![Command::FlushFakeIp],
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn the_system_proxy_switch_sends_the_switch_and_the_bypass_list_saves(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    ui.receive(Event::SystemProxy(Switch::Off));
+    ui.click("settings-system-proxy");
+    let on = ui.sent();
+    ui.receive(Event::SystemProxy(Switch::On));
+    ui.click("settings-system-proxy");
+    let off = ui.sent();
+    leave(
+        &mut ui,
+        "settings-network-bypass",
+        "localhost\n10.0.0.0/8\n",
+    );
+    let bypass = saved(&mut ui);
+    assert_eq!(
+        (on, off, bypass),
+        (
+            vec![Command::SetSystemProxy(Switch::On)],
+            vec![Command::SetSystemProxy(Switch::Off)],
+            Settings {
+                system_proxy: SystemProxySettings {
+                    bypass: vec!["localhost".into(), "10.0.0.0/8".into()],
+                    ..SystemProxySettings::default()
+                },
+                ..Settings::default()
+            }
+        )
+    );
+}
+
+#[gpui_kit::test]
+fn the_subscription_controls_save_the_settings(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    enter(&mut ui, "settings-user-agent", "clash-verge/v2");
+    let user_agent = saved(&mut ui);
+    enter(&mut ui, "settings-update-minutes", "90");
+    let minutes = saved(&mut ui);
+    assert_eq!(
+        [user_agent, minutes],
+        [
+            Settings {
+                profiles: ProfileSettings {
+                    user_agent: "clash-verge/v2".into(),
+                    ..ProfileSettings::default()
+                },
+                ..Settings::default()
+            },
+            Settings {
+                profiles: ProfileSettings {
+                    user_agent: "clash-verge/v2".into(),
+                    default_update_minutes: 90,
+                },
+                ..Settings::default()
+            },
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn the_theme_and_language_selects_save_the_settings(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    choose(&mut ui, "settings-theme", &["down", "down"]);
+    let theme = saved(&mut ui);
+    choose(&mut ui, "settings-language", &["down", "down"]);
+    let language = saved(&mut ui);
+    choose(&mut ui, "settings-language", &["up", "up"]);
+    let system = saved(&mut ui);
+    let ui_settings = |theme: ThemeMode, language: Option<&str>| Settings {
+        ui: UiSettings {
+            theme,
+            language: language.map(str::to_owned),
+            ..UiSettings::default()
+        },
+        ..Settings::default()
+    };
+    assert_eq!(
+        [theme, language, system],
+        [
+            ui_settings(ThemeMode::Dark, None),
+            ui_settings(ThemeMode::Dark, Some("zh-CN")),
+            ui_settings(ThemeMode::Dark, None),
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn the_accent_resets_and_closing_to_the_tray_switches(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    let customized = Settings {
+        ui: UiSettings {
+            accent: Some("#3366cc".into()),
+            ..UiSettings::default()
+        },
+        ..Settings::default()
+    };
+    open(&mut ui, &customized);
+    ui.click("settings-accent-reset");
+    let reset = saved(&mut ui);
+    ui.click("settings-close-to-tray");
+    let tray = saved(&mut ui);
+    assert_eq!(
+        [reset, tray],
+        [
+            Settings::default(),
+            Settings {
+                ui: UiSettings {
+                    close_to_tray: false,
+                    ..UiSettings::default()
+                },
+                ..Settings::default()
+            },
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn the_autostart_switch_sends_the_switch(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    ui.receive(Event::Autostart(Some(Switch::Off)));
+    ui.click("settings-autostart");
+    let on = ui.sent();
+    ui.receive(Event::Autostart(Some(Switch::On)));
+    let shown = ui.find("settings-autostart").checked();
+    ui.click("settings-autostart");
+    let off = ui.sent();
+    assert_eq!(
+        (on, shown, off),
+        (
+            vec![Command::SetAutostart(Switch::On)],
+            Some(true),
+            vec![Command::SetAutostart(Switch::Off)],
+        )
+    );
+}
+
+#[gpui_kit::test]
+fn the_webdav_server_and_schedule_save_the_settings(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    enter(
+        &mut ui,
+        "settings-backup-url",
+        "https://dav.example.com/zone/",
+    );
+    let url = saved_server(&mut ui);
+    enter(&mut ui, "settings-backup-username", "me");
+    let username = saved_server(&mut ui);
+    enter(&mut ui, "settings-backup-secret", "hunter2");
+    let secret = saved_server(&mut ui);
+    choose(&mut ui, "settings-backup-schedule", &["down"]);
+    let schedule = saved(&mut ui);
+    let webdav = |username: &str, secret: &str, schedule: BackupSchedule| Settings {
+        backup: BackupSettings {
+            webdav: Some(WebDavSettings {
+                url: "https://dav.example.com/zone/".into(),
+                username: username.into(),
+                password: secret.into(),
+            }),
+            schedule,
+        },
+        ..Settings::default()
+    };
+    assert_eq!(
+        (url, username, secret, schedule),
+        (
+            webdav("", "", BackupSchedule::Off),
+            webdav("me", "", BackupSchedule::Off),
+            webdav("me", "hunter2", BackupSchedule::Off),
+            webdav("me", "hunter2", BackupSchedule::Daily),
+        )
+    );
+}
+
+#[gpui_kit::test]
+fn the_backup_actions_send_their_commands_once_confirmed(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    ui.receive(Event::Backups(vec![RemoteBackup {
+        name: "clash-zone-1.zip".into(),
+        size: Some(2048),
+        modified: None,
+    }]));
+    ui.click("settings-backup-upload");
+    let upload = ui.sent();
+
+    ui.click("settings-backup-export");
+    ui.cx
+        .simulate_new_path_selection(|_| Some(PathBuf::from("/tmp/backup.zip")));
+    ui.settle();
+    let export = ui.sent();
+
+    ui.click("settings-backup-import");
+    ui.cx
+        .simulate_path_prompt_response(|_| Some(vec![PathBuf::from("/tmp/other.zip")]));
+    ui.settle();
+    let asked_to_import = ui.sent();
+    ui.press("enter");
+    let import = ui.sent();
+
+    ui.click("settings-backup-restore-clash-zone-1.zip");
+    let asked_to_restore = ui.sent();
+    ui.press("enter");
+    let restore = ui.sent();
+
+    ui.click("settings-backup-delete-clash-zone-1.zip");
+    let asked_to_delete = ui.sent();
+    ui.press("enter");
+    let delete = ui.sent();
+
+    assert_eq!(
+        (
+            upload,
+            export,
+            asked_to_import,
+            import,
+            asked_to_restore,
+            restore,
+            asked_to_delete,
+            delete
+        ),
+        (
+            vec![Command::UploadBackup],
+            vec![Command::ExportBackup(PathBuf::from("/tmp/backup.zip"))],
+            vec![],
+            vec![Command::ImportBackup(PathBuf::from("/tmp/other.zip"))],
+            vec![],
+            vec![Command::RestoreBackup("clash-zone-1.zip".into())],
+            vec![],
+            vec![Command::DeleteBackup("clash-zone-1.zip".into())],
+        )
+    );
+}
+
+#[gpui_kit::test]
+fn the_about_card_shows_the_versions(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    ui.receive(Event::Core(zone_core::CoreState::Running {
+        version: "1.19.34".into(),
+    }));
+    let versions = ["settings-app-version", "settings-core-version"]
+        .map(|id| ui.find(id).label().map(str::to_owned));
+    assert_eq!(
+        versions,
+        [
+            Some(env!("CARGO_PKG_VERSION").to_owned()),
+            Some("1.19.34".to_owned())
+        ]
+    );
+}
+
+/// The core did not start because its settings are wrong: the page shows what the worker read
+/// from disk, and saving a fix goes through, since there is no session to refuse it.
+#[gpui_kit::test]
+fn settings_can_be_fixed_when_the_core_failed_to_start(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    let on_disk = Settings {
+        core: CoreSettings {
+            mixed_port: 7899,
+            source: CoreSource::Managed {
+                binary: Some(PathBuf::from("/nowhere/mihomo")),
+            },
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    };
+    ui.receive(Event::Settings(Box::new(on_disk.clone())));
+    ui.receive(Event::StartFailed("no mihomo binary found".into()));
+    prepare(&mut ui);
+    ui.click("open-settings");
+    frames(&mut ui);
+    ui.sent();
+    let shown = ["settings-core-port", "settings-core-binary"]
+        .map(|id| ui.find(id).value().map(str::to_owned));
+    enter(&mut ui, "settings-core-binary", "/opt/mihomo/mihomo");
+    let fix = saved(&mut ui);
+    assert_eq!(
+        (shown, fix),
+        (
+            [Some("7899".to_owned()), Some("/nowhere/mihomo".to_owned())],
+            Settings {
+                core: CoreSettings {
+                    source: CoreSource::Managed {
+                        binary: Some(PathBuf::from("/opt/mihomo/mihomo")),
+                    },
+                    ..on_disk.core
+                },
+                ..Settings::default()
+            },
+        )
+    );
+}

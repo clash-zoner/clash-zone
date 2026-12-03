@@ -10,6 +10,7 @@ use zone_core::{
 };
 
 use super::{
+    autostart,
     protocol::{Command, Data, DelayTarget, EditTarget, Event, Severity},
     worker::{RUNNING_CONFIG, Worker, profiles_event},
 };
@@ -47,8 +48,32 @@ impl Worker {
     }
 
     pub(super) async fn handle(&mut self, command: Command) {
+        // The login entry is a file in the user's config directory: no core is involved.
+        let command = match command {
+            Command::SetAutostart(switch) => {
+                let done = autostart::set(switch);
+                self.report(done);
+                self.send(autostart::event());
+                return;
+            }
+            Command::Refresh(Data::Autostart) => {
+                self.send(autostart::event());
+                return;
+            }
+            command => command,
+        };
         let Some(session) = self.session.as_mut() else {
+            // With no core running the settings page is how the user fixes what stopped it:
+            // saving writes the file and tries to start the core again.
             match command {
+                Command::SaveSettings(settings) => {
+                    match settings.save(&self.paths.settings_file()) {
+                        Ok(()) => self.start_session().await,
+                        Err(error) => self.notice(Severity::Error, error.to_string()),
+                    }
+                }
+                // Opening a page asks for its data before anything has started; nothing to say.
+                Command::Refresh(_) | Command::Watch(..) | Command::Quit => {}
                 // Answered even without a core, so the window stops showing it as running.
                 Command::TestDelay(target) => self.test_delay(target),
                 _ => self.notice(Severity::Error, t!("notice.core_not_running")),
@@ -321,7 +346,8 @@ impl Worker {
                 self.report(deleted);
                 self.refresh(Data::Backups).await;
             }
-            Command::Quit => {}
+            // Answered before the session is looked at.
+            Command::SetAutostart(_) | Command::Quit => {}
         }
     }
 
@@ -393,7 +419,7 @@ impl Worker {
     }
 }
 
-fn webdav(session: &Session) -> Result<WebDavClient, String> {
+pub(super) fn webdav(session: &Session) -> Result<WebDavClient, String> {
     session
         .settings()
         .backup
@@ -403,7 +429,7 @@ fn webdav(session: &Session) -> Result<WebDavClient, String> {
         .and_then(|settings| WebDavClient::new(settings).map_err(|error| error.to_string()))
 }
 
-async fn upload(session: &Session, paths: &zone_core::AppPaths) -> Result<(), String> {
+pub(super) async fn upload(session: &Session, paths: &zone_core::AppPaths) -> Result<(), String> {
     let bytes = export_backup_bytes(paths).map_err(|error| error.to_string())?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

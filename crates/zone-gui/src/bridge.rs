@@ -1,10 +1,12 @@
 //! The bridge between the window and the core: a worker thread with its own tokio runtime that
 //! owns the session, and the channels the two sides talk over.
 
+mod autostart;
 mod feeds;
 mod handle;
 mod hotkeys;
 mod protocol;
+mod schedule;
 mod tray;
 mod worker;
 

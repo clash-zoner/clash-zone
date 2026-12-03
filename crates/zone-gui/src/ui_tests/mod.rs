@@ -12,6 +12,7 @@ mod page_support;
 mod profiles;
 mod proxies;
 mod rules;
+mod settings;
 mod unlock;
 
 use std::{
@@ -148,4 +149,34 @@ impl<'a> Ui<'a> {
             .expect("the window closed");
         self.settle();
     }
+
+    /// Run `act` on the window, then let it settle.
+    fn act(&mut self, act: impl FnOnce(&mut gpui_kit::Window, &mut gpui_kit::App)) {
+        self.cx
+            .update_window(self.window, |_, window, cx| act(window, cx))
+            .expect("the window closed");
+        self.settle();
+    }
+
+    /// Press a key, such as "tab" or "cmd-a", on the focused element, then settle.
+    pub(super) fn press(&mut self, key: &str) {
+        self.act(|window, cx| window.press(key, cx));
+    }
+
+    /// Type text into the focused element, then settle.
+    pub(super) fn input(&mut self, text: &str) {
+        self.act(|window, cx| window.input(text, cx));
+    }
+
+    /// Replace a text field's contents by typing, as a user does.
+    pub(super) fn retype(&mut self, id: &str, text: &str) {
+        self.click(id);
+        self.press(SELECT_ALL);
+        self.input(text);
+    }
 }
+
+#[cfg(target_os = "macos")]
+const SELECT_ALL: &str = "cmd-a";
+#[cfg(not(target_os = "macos"))]
+const SELECT_ALL: &str = "ctrl-a";

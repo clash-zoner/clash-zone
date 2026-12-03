@@ -24,9 +24,6 @@ nav.unlock:
 nav.settings:
   en: Settings
   zh-CN: 设置
-page.not_ready:
-  en: This page is coming soon.
-  zh-CN: 此页面即将推出。
 
 core.running:
   en: "Core %{version}"

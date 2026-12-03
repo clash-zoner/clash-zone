@@ -60,10 +60,6 @@ impl Locale {
     }
 
     /// The language's name in itself, for the language picker.
-    #[expect(
-        dead_code,
-        reason = "used by the pages, which fill in their modules next"
-    )]
     pub const fn native_name(self) -> &'static str {
         match self {
             Self::En => "English",

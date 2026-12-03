@@ -1,0 +1,363 @@
+_version: 2
+
+settings.core.title:
+  en: Core
+  zh-CN: 内核
+settings.core.source:
+  en: Core source
+  zh-CN: 内核来源
+settings.core.source_hint:
+  en: Let clash-zone run mihomo itself, or attach to a core someone else runs.
+  zh-CN: 由 clash-zone 自行运行 mihomo，或连接到他人运行的内核。
+settings.core.source_managed:
+  en: Managed
+  zh-CN: 托管
+settings.core.source_attach:
+  en: Attach
+  zh-CN: 连接
+settings.core.binary:
+  en: mihomo binary
+  zh-CN: mihomo 程序
+settings.core.binary_hint:
+  en: Leave empty to use CLASH_ZONE_MIHOMO, then mihomo on PATH.
+  zh-CN: 留空则使用 CLASH_ZONE_MIHOMO，再查找 PATH 中的 mihomo。
+settings.core.browse:
+  en: Browse…
+  zh-CN: 浏览…
+settings.core.endpoint:
+  en: Controller
+  zh-CN: 控制器
+settings.core.endpoint_hint:
+  en: How to reach the core's controller.
+  zh-CN: 连接内核控制器的方式。
+settings.core.endpoint_unix:
+  en: Unix socket
+  zh-CN: Unix 套接字
+settings.core.endpoint_http:
+  en: HTTP
+  zh-CN: HTTP
+settings.core.socket:
+  en: Socket path
+  zh-CN: 套接字路径
+settings.core.socket_hint:
+  en: The controller's unix socket, such as /run/mihomo/mihomo.sock.
+  zh-CN: 控制器的 Unix 套接字，例如 /run/mihomo/mihomo.sock。
+settings.core.url:
+  en: Controller URL
+  zh-CN: 控制器地址
+settings.core.url_hint:
+  en: For example http://127.0.0.1:9090.
+  zh-CN: 例如 http://127.0.0.1:9090。
+settings.core.secret:
+  en: Controller secret
+  zh-CN: 控制器密钥
+settings.core.secret_hint:
+  en: The secret the core asks for; leave empty if it has none.
+  zh-CN: 内核要求的密钥；没有则留空。
+settings.core.delivery:
+  en: Config delivery
+  zh-CN: 配置投递方式
+settings.core.delivery_hint:
+  en: How the generated config reaches the core.
+  zh-CN: 生成的配置如何交给内核。
+settings.core.delivery_payload:
+  en: Send with the reload
+  zh-CN: 随重载请求发送
+settings.core.delivery_shared_dir:
+  en: Write to a shared directory
+  zh-CN: 写入共享目录
+settings.core.shared_dir:
+  en: Shared directory
+  zh-CN: 共享目录
+settings.core.shared_dir_hint:
+  en: A directory the core's SAFE_PATHS allows; the config is written here and survives a restart.
+  zh-CN: 内核 SAFE_PATHS 允许的目录；配置写入此处，重启后仍然有效。
+settings.core.port:
+  en: Mixed port
+  zh-CN: 混合端口
+settings.core.port_hint:
+  en: The HTTP and SOCKS port the core listens on.
+  zh-CN: 内核监听的 HTTP 与 SOCKS 端口。
+settings.core.allow_lan:
+  en: Allow LAN
+  zh-CN: 允许局域网
+settings.core.allow_lan_hint:
+  en: Let other devices on the network use the proxy.
+  zh-CN: 允许网络中的其他设备使用此代理。
+settings.core.ipv6:
+  en: IPv6
+  zh-CN: IPv6
+settings.core.ipv6_hint:
+  en: Let the core resolve and connect over IPv6.
+  zh-CN: 允许内核通过 IPv6 解析和连接。
+settings.core.log_level:
+  en: Log level
+  zh-CN: 日志级别
+settings.core.log_level_hint:
+  en: How much the core writes to its log.
+  zh-CN: 内核写入日志的详细程度。
+settings.core.log_debug:
+  en: Debug
+  zh-CN: 调试
+settings.core.log_info:
+  en: Info
+  zh-CN: 信息
+settings.core.log_warning:
+  en: Warning
+  zh-CN: 警告
+settings.core.log_error:
+  en: Error
+  zh-CN: 错误
+settings.core.log_silent:
+  en: Silent
+  zh-CN: 静默
+settings.core.actions:
+  en: Core actions
+  zh-CN: 内核操作
+settings.core.restart:
+  en: Restart core
+  zh-CN: 重启内核
+settings.core.flush_dns:
+  en: Flush DNS
+  zh-CN: 清除 DNS 缓存
+settings.core.flush_fakeip:
+  en: Flush fake-IP
+  zh-CN: 清除 Fake-IP 缓存
+
+settings.tun.title:
+  en: TUN and external controller
+  zh-CN: TUN 与外部控制器
+settings.tun.enable:
+  en: TUN mode
+  zh-CN: TUN 模式
+settings.tun.enable_hint:
+  en: Route all traffic through a virtual network interface. May need privileges.
+  zh-CN: 通过虚拟网卡转发所有流量，可能需要权限。
+settings.tun.stack:
+  en: TUN stack
+  zh-CN: TUN 协议栈
+settings.tun.stack_hint:
+  en: The network stack the TUN device uses.
+  zh-CN: TUN 设备使用的网络协议栈。
+settings.tun.stack_system:
+  en: System
+  zh-CN: system
+settings.tun.stack_gvisor:
+  en: gVisor
+  zh-CN: gVisor
+settings.tun.stack_mixed:
+  en: Mixed
+  zh-CN: mixed
+settings.tun.auto_route:
+  en: Auto route
+  zh-CN: 自动路由
+settings.tun.auto_route_hint:
+  en: Set up the routes that send traffic into the TUN device.
+  zh-CN: 自动设置将流量导入 TUN 设备的路由。
+settings.tun.auto_detect:
+  en: Auto detect interface
+  zh-CN: 自动检测出口网卡
+settings.tun.auto_detect_hint:
+  en: Pick the outbound network interface by itself.
+  zh-CN: 自动选择出站网卡。
+settings.tun.dns_hijack:
+  en: DNS hijack
+  zh-CN: DNS 劫持
+settings.tun.dns_hijack_hint:
+  en: One address per line, such as any:53.
+  zh-CN: 每行一个地址，例如 any:53。
+settings.tun.tcp:
+  en: TCP controller address
+  zh-CN: TCP 控制器地址
+settings.tun.tcp_hint:
+  en: For external dashboards, such as 127.0.0.1:9090. Leave empty to turn it off.
+  zh-CN: 供外部面板使用，例如 127.0.0.1:9090。留空则关闭。
+settings.tun.secret:
+  en: TCP controller secret
+  zh-CN: TCP 控制器密钥
+settings.tun.secret_hint:
+  en: Dashboards must send this secret. Leave empty for none.
+  zh-CN: 面板需提供此密钥。留空则不设密钥。
+
+settings.network.title:
+  en: Network
+  zh-CN: 网络
+settings.network.system_proxy:
+  en: System proxy
+  zh-CN: 系统代理
+settings.network.system_proxy_hint:
+  en: Point the desktop's proxy settings at the core.
+  zh-CN: 将桌面的代理设置指向内核。
+settings.network.bypass:
+  en: Bypass list
+  zh-CN: 绕过列表
+settings.network.bypass_hint:
+  en: Hosts and networks that skip the proxy, one per line.
+  zh-CN: 不经过代理的主机和网段，每行一个。
+
+settings.subscriptions.title:
+  en: Subscriptions
+  zh-CN: 订阅
+settings.subscriptions.user_agent:
+  en: User-Agent
+  zh-CN: User-Agent
+settings.subscriptions.user_agent_hint:
+  en: Sent when downloading a subscription; providers pick the config format from it.
+  zh-CN: 下载订阅时发送；服务商据此选择配置格式。
+settings.subscriptions.update_minutes:
+  en: Default update interval
+  zh-CN: 默认更新间隔
+settings.subscriptions.update_minutes_hint:
+  en: In minutes, for new subscriptions that do not announce their own.
+  zh-CN: 单位为分钟，用于未自带更新间隔的新订阅。
+
+settings.appearance.title:
+  en: Appearance
+  zh-CN: 外观
+settings.appearance.theme:
+  en: Theme
+  zh-CN: 主题
+settings.appearance.theme_hint:
+  en: Light, dark, or follow the desktop.
+  zh-CN: 浅色、深色，或跟随桌面。
+settings.appearance.theme_system:
+  en: System
+  zh-CN: 跟随系统
+settings.appearance.theme_light:
+  en: Light
+  zh-CN: 浅色
+settings.appearance.theme_dark:
+  en: Dark
+  zh-CN: 深色
+settings.appearance.accent:
+  en: Accent color
+  zh-CN: 强调色
+settings.appearance.accent_hint:
+  en: The color of buttons and highlights.
+  zh-CN: 按钮和高亮使用的颜色。
+settings.appearance.accent_reset:
+  en: Reset
+  zh-CN: 恢复默认
+settings.appearance.font:
+  en: Font
+  zh-CN: 字体
+settings.appearance.font_hint:
+  en: The font family of the interface.
+  zh-CN: 界面使用的字体。
+settings.appearance.default:
+  en: Default
+  zh-CN: 默认
+settings.appearance.language:
+  en: Language
+  zh-CN: 语言
+settings.appearance.language_hint:
+  en: The language of the interface.
+  zh-CN: 界面使用的语言。
+settings.appearance.language_system:
+  en: System
+  zh-CN: 跟随系统
+settings.appearance.close_to_tray:
+  en: Close to tray
+  zh-CN: 关闭到托盘
+settings.appearance.close_to_tray_hint:
+  en: Closing the window keeps the app running in the tray.
+  zh-CN: 关闭窗口后应用继续在托盘中运行。
+
+settings.login.title:
+  en: Start at login
+  zh-CN: 开机启动
+settings.login.autostart:
+  en: Start at login
+  zh-CN: 登录时启动
+settings.login.autostart_hint:
+  en: Start clash-zone when you sign in to the desktop.
+  zh-CN: 登录桌面时自动启动 clash-zone。
+
+settings.backup.title:
+  en: Backup
+  zh-CN: 备份
+settings.backup.url:
+  en: WebDAV address
+  zh-CN: WebDAV 地址
+settings.backup.url_hint:
+  en: The collection that holds the backups. Leave empty to turn WebDAV off.
+  zh-CN: 存放备份的目录地址。留空则关闭 WebDAV。
+settings.backup.username:
+  en: Username
+  zh-CN: 用户名
+settings.backup.username_hint:
+  en: The WebDAV account.
+  zh-CN: WebDAV 账户。
+settings.backup.secret:
+  en: Password
+  zh-CN: 密码
+settings.backup.secret_hint:
+  en: The WebDAV account's password.
+  zh-CN: WebDAV 账户的密码。
+settings.backup.schedule:
+  en: Scheduled backup
+  zh-CN: 定时备份
+settings.backup.schedule_hint:
+  en: Upload a backup to the server by itself while the app runs.
+  zh-CN: 应用运行时自动向服务器上传备份。
+settings.backup.schedule_off:
+  en: Off
+  zh-CN: 关闭
+settings.backup.schedule_daily:
+  en: Daily
+  zh-CN: 每天
+settings.backup.schedule_weekly:
+  en: Weekly
+  zh-CN: 每周
+settings.backup.actions:
+  en: Backup actions
+  zh-CN: 备份操作
+settings.backup.upload:
+  en: Upload now
+  zh-CN: 立即上传
+settings.backup.export:
+  en: Export to file…
+  zh-CN: 导出到文件…
+settings.backup.import:
+  en: Import from file…
+  zh-CN: 从文件导入…
+settings.backup.import_title:
+  en: Import this backup?
+  zh-CN: 导入此备份？
+settings.backup.import_body:
+  en: Importing replaces your current settings and profiles with the ones in the file.
+  zh-CN: 导入会用文件中的设置和配置替换当前的设置和配置。
+settings.backup.restore:
+  en: Restore
+  zh-CN: 恢复
+settings.backup.restore_title:
+  en: Restore this backup?
+  zh-CN: 恢复此备份？
+settings.backup.restore_body:
+  en: "Restoring %{name} replaces your current settings and profiles."
+  zh-CN: "恢复 %{name} 会替换当前的设置和配置。"
+settings.backup.delete:
+  en: Delete
+  zh-CN: 删除
+settings.backup.delete_title:
+  en: Delete this backup?
+  zh-CN: 删除此备份？
+settings.backup.delete_body:
+  en: "%{name} will be deleted from the server."
+  zh-CN: "%{name} 将从服务器上删除。"
+settings.backup.none:
+  en: No backups on the server.
+  zh-CN: 服务器上没有备份。
+
+settings.about.title:
+  en: About
+  zh-CN: 关于
+settings.about.app_version:
+  en: clash-zone version
+  zh-CN: clash-zone 版本
+settings.about.core_version:
+  en: Core version
+  zh-CN: 内核版本
+settings.about.core_unknown:
+  en: Not running
+  zh-CN: 未运行

@@ -1,45 +1,127 @@
-//! Settings: core, network, appearance, backup.
+//! Settings: core, network, subscriptions, appearance, start at login, backup and about, as
+//! cards on one scrolling page.
+//!
+//! The page keeps no copy of the settings. Every control is filled from `store.settings` and a
+//! change goes back to the worker as a copy of them in a [`Command::SaveSettings`]; the worker
+//! answers with the settings it applied, which fill the controls again. That also holds while the
+//! core failed to start: the worker then reports what is on disk, and saving tries to start the
+//! core again, which is how a wrong core setting gets fixed.
 
-use gpui_kit::{AnyElement, Context, Window};
+mod about;
+mod appearance;
+mod backup;
+mod login;
+mod mihomo;
+mod network;
+mod subscriptions;
+mod tun;
+mod widgets;
 
-#[allow(unused_imports)]
-use crate::bridge::{Command, Data};
+use std::rc::Rc;
+
+use gpui_kit::{
+    AnyElement, Context, Subscription, Window,
+    component::{StyledExt as _, scroll::ScrollableElement as _},
+    div,
+    prelude::*,
+};
+use rust_i18n::t;
+use zone_core::Settings;
+
+use self::widgets::{Binder, Fill};
 use crate::{
     app::AppView,
-    bridge::{Commands, Feed},
+    bridge::{Command, Commands, Data, Feed},
     store::Store,
 };
 
-/// What this page keeps while it is open.
-pub struct State;
+/// What this page keeps while it is open: its controls, and the settings they were last filled
+/// from.
+pub struct State {
+    mihomo: mihomo::Controls,
+    tun: tun::Controls,
+    network: network::Controls,
+    subscriptions: subscriptions::Controls,
+    appearance: appearance::Controls,
+    backup: backup::Controls,
+    fills: Rc<Vec<Fill>>,
+    /// The settings the controls were last filled from; `None` before the first fill.
+    filled: Option<Settings>,
+    _subscriptions: Vec<Subscription>,
+}
 
 impl State {
-    pub fn new(_window: &mut Window, _cx: &mut Context<AppView>) -> Self {
-        Self
+    pub fn new(window: &mut Window, cx: &mut Context<AppView>) -> Self {
+        let mut binder = Binder::new(window, cx);
+        let mihomo = mihomo::Controls::new(&mut binder);
+        let tun = tun::Controls::new(&mut binder);
+        let network = network::Controls::new(&mut binder);
+        let subscriptions = subscriptions::Controls::new(&mut binder);
+        let appearance = appearance::Controls::new(&mut binder);
+        let backup = backup::Controls::new(&mut binder);
+        Self {
+            mihomo,
+            tun,
+            network,
+            subscriptions,
+            appearance,
+            backup,
+            fills: Rc::new(binder.fills),
+            filled: None,
+            _subscriptions: binder.subscriptions,
+        }
     }
 }
 
 /// The realtime streams this page needs while it is open.
-pub fn feeds(#[allow(unused_variables)] store: &Store) -> Vec<Feed> {
+pub fn feeds(_store: &Store) -> Vec<Feed> {
     vec![]
 }
 
 /// What to load when the page opens.
-pub fn on_enter(#[allow(unused_variables)] commands: &Commands) {
-    [Data::Backups]
+pub fn on_enter(commands: &Commands) {
+    [Data::Backups, Data::Autostart]
         .into_iter()
-        .for_each(|data: Data| commands.send(Command::Refresh(data)));
+        .for_each(|data| commands.send(Command::Refresh(data)));
 }
 
 pub fn render(
-    _state: &mut State,
-    _store: &Store,
+    state: &mut State,
+    store: &Store,
     _commands: &Commands,
-    _window: &mut Window,
-    _cx: &Context<AppView>,
+    window: &mut Window,
+    cx: &Context<AppView>,
 ) -> AnyElement {
-    super::placeholder(
-        rust_i18n::t!("nav.settings").into(),
-        rust_i18n::t!("page.not_ready").into(),
-    )
+    // Controls are filled between frames, where they can be updated; the one that has the focus
+    // is left alone so typing is not overwritten.
+    match state.filled.as_ref() == Some(&store.settings) {
+        true => {}
+        false => {
+            state.filled = Some(store.settings.clone());
+            let (fills, settings) = (Rc::clone(&state.fills), store.settings.clone());
+            window.on_next_frame(move |window, cx| {
+                fills.iter().for_each(|fill| fill(&settings, window, cx))
+            });
+        }
+    }
+    div()
+        .id("settings-page")
+        .size_full()
+        .overflow_y_scrollbar()
+        .child(
+            div()
+                .v_flex()
+                .gap_6()
+                .p_6()
+                .child(super::title(t!("nav.settings")))
+                .child(mihomo::render(&state.mihomo, &store.settings, cx))
+                .child(tun::render(&state.tun, &store.settings, cx))
+                .child(network::render(&state.network, store, cx))
+                .child(subscriptions::render(&state.subscriptions, cx))
+                .child(appearance::render(&state.appearance, &store.settings, cx))
+                .child(login::render(store, cx))
+                .child(backup::render(&state.backup, store, cx))
+                .child(about::render(store, cx)),
+        )
+        .into_any_element()
 }

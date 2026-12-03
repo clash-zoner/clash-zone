@@ -13,10 +13,11 @@ use tokio::{
 };
 use zone_core::{
     AppPaths, CoreEvent, CoreState, DeepLink, DesktopIntegration, HotkeySettings, InstanceMessage,
-    PrimaryInstance, Session, Switch, UnlockCache,
+    PrimaryInstance, Session, Settings, Switch, UnlockCache,
 };
 
 use super::{
+    autostart,
     feeds::Feeds,
     hotkeys::{Action, Hotkeys},
     protocol::{Command, Data, Event, Severity, WindowRequest},
@@ -25,6 +26,8 @@ use super::{
 
 /// How long to sleep when no profile update is scheduled.
 const IDLE: Duration = Duration::from_secs(60 * 60);
+/// How often the worker looks at whether a scheduled backup is due.
+const BACKUP_CHECK: Duration = Duration::from_secs(30 * 60);
 /// Everything that depends on which profile runs.
 pub(super) const RUNNING_CONFIG: [Data; 5] = [
     Data::Configs,
@@ -52,6 +55,8 @@ pub(super) struct Worker {
     hotkey_presses: UnboundedSender<Action>,
     /// Permits for delay tests, shared by all of them.
     pub(super) delay_tests: std::sync::Arc<tokio::sync::Semaphore>,
+    /// When this process last tried a scheduled backup; see [`Worker::backup_if_due`].
+    pub(super) last_scheduled_backup: Option<SystemTime>,
 }
 
 impl Worker {
@@ -77,6 +82,11 @@ impl Worker {
             }
             Err(error) => {
                 tracing::error!(%error, "the session did not start");
+                // No session has settings to publish, but the settings page is how the user
+                // fixes what stopped the core, so it shows what is on disk.
+                if let Ok(settings) = Settings::load(&self.paths.settings_file()) {
+                    self.send(Event::Settings(Box::new(settings)));
+                }
                 self.send(Event::StartFailed(error.to_string()));
             }
         }
@@ -169,6 +179,7 @@ impl Worker {
                 }
                 return;
             }
+            Data::Autostart => Ok(autostart::event()),
         };
         match event {
             Ok(event) => self.send(event),
@@ -260,8 +271,11 @@ pub(super) async fn run(
         delay_tests: std::sync::Arc::new(tokio::sync::Semaphore::new(
             super::handle::DELAY_TESTS_AT_ONCE,
         )),
+        last_scheduled_backup: None,
     };
     worker.start_session().await;
+    let mut backup_check = tokio::time::interval(BACKUP_CHECK);
+    backup_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     // A signal quits like the tray's Quit, so the core stops and the proxy is restored.
     let mut terminate = signal(SignalKind::terminate()).ok();
     let mut interrupt = signal(SignalKind::interrupt()).ok();
@@ -310,6 +324,7 @@ pub(super) async fn run(
             Some(()) = async { interrupt.as_mut()?.recv().await } => {
                 worker.send(Event::Window(WindowRequest::Quit));
             }
+            _ = backup_check.tick() => worker.backup_if_due().await,
             () = tokio::time::sleep(wake) => {
                 if let Some(session) = worker.session.as_mut() {
                     session.update_due_profiles(SystemTime::now()).await;
