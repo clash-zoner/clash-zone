@@ -20,6 +20,7 @@ mod sysproxy;
 mod unlock;
 
 pub use events::CoreState;
+pub use instance::{Instance, InstanceError, InstanceMessage, PrimaryInstance};
 pub use overlay::{Insertions, Overlay, OverlayError, compose as compose_overlay};
 pub use paths::{APP_ID, AppPaths, BuildFlavor};
 pub use profiles::{
