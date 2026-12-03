@@ -1,0 +1,93 @@
+_version: 2
+
+proxies.core_stopped:
+  en: The core is not running.
+  zh-CN: 内核未运行。
+proxies.core_stopped_hint:
+  en: Proxy groups appear here once the core is running.
+  zh-CN: 内核运行后，代理组会显示在这里。
+proxies.no_groups:
+  en: No proxy groups yet.
+  zh-CN: 还没有代理组。
+proxies.no_groups_hint:
+  en: Pick or import a profile to load its proxy groups.
+  zh-CN: 选择或导入一份配置即可加载其中的代理组。
+proxies.open_profiles:
+  en: Open profiles
+  zh-CN: 打开配置
+proxies.no_match:
+  en: No proxies match the filter.
+  zh-CN: 没有与筛选条件匹配的代理。
+proxies.no_match_hint:
+  en: Try a different name, or clear the filter.
+  zh-CN: 换一个名称试试，或清除筛选条件。
+
+proxies.filter_placeholder:
+  en: Filter proxies by name
+  zh-CN: 按名称筛选代理
+proxies.sort:
+  en: Sort proxies
+  zh-CN: 代理排序
+proxies.sort_config:
+  en: Config order
+  zh-CN: 配置顺序
+proxies.sort_name:
+  en: Name
+  zh-CN: 名称
+proxies.sort_delay:
+  en: Delay
+  zh-CN: 延迟
+proxies.test_all:
+  en: Test all
+  zh-CN: 全部测速
+proxies.test_group:
+  en: Test group
+  zh-CN: 测速
+proxies.unfix:
+  en: Unfix
+  zh-CN: 取消固定
+
+proxies.group_summary:
+  en: "%{name} · %{kind} · now: %{now} · %{count}"
+  zh-CN: "%{name} · %{kind} · 当前：%{now} · %{count}"
+proxies.now:
+  en: "Now: %{name}"
+  zh-CN: "当前：%{name}"
+
+proxies.testing:
+  en: Testing…
+  zh-CN: 测速中…
+proxies.timeout:
+  en: Timeout
+  zh-CN: 超时
+proxies.untested:
+  en: Not tested
+  zh-CN: 未测速
+proxies.delay_ms:
+  en: "%{ms} ms"
+  zh-CN: "%{ms} 毫秒"
+
+proxies.providers:
+  en: "Providers (%{count})"
+  zh-CN: "代理集合（%{count}）"
+proxies.provider_proxies:
+  en: "%{count} proxies"
+  zh-CN: "%{count} 个代理"
+proxies.provider_updated:
+  en: "Updated %{time}"
+  zh-CN: "更新于 %{time}"
+proxies.provider_never:
+  en: Never updated
+  zh-CN: 从未更新
+proxies.provider_traffic:
+  en: "%{used} of %{total} used"
+  zh-CN: "已用 %{used} / %{total}"
+proxies.provider_expires:
+  en: "Expires %{date}"
+  zh-CN: "到期 %{date}"
+proxies.provider_update:
+  en: Update
+  zh-CN: 更新
+proxies.provider_healthcheck:
+  en: Health check
+  zh-CN: 健康检查

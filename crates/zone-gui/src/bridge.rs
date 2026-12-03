@@ -16,9 +16,7 @@ use std::{
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use zone_core::{AppPaths, DesktopIntegration, Instance, InstanceMessage};
 
-pub use protocol::{Command, Data, Event, Feed, Severity, WindowRequest};
-// The profiles page names which file of a profile to edit.
-pub use protocol::EditTarget;
+pub use protocol::{Command, Data, DelayTarget, EditTarget, Event, Feed, Severity, WindowRequest};
 
 /// How long quitting waits for the worker to restore the system proxy and stop the core.
 const STOP_DEADLINE: Duration = Duration::from_secs(8);

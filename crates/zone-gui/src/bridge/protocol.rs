@@ -37,10 +37,6 @@ pub enum Feed {
 
 /// What a delay test measures.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    dead_code,
-    reason = "used by the pages, which fill in their modules next"
-)]
 pub enum DelayTarget {
     /// One proxy or group, by name.
     Proxy(String),
@@ -63,6 +59,8 @@ pub enum Command {
         member: String,
     },
     TestDelay(DelayTarget),
+    /// Clear the member a url-test or fallback group was fixed to, so it picks again by itself.
+    Unfix(String),
     ActivateProfile(ProfileId),
     ImportProfile(String),
     AddLocalProfile {

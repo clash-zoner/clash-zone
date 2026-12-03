@@ -69,6 +69,11 @@ impl Worker {
                 self.refresh(Data::Proxies).await;
             }
             Command::TestDelay(target) => self.test_delay(target),
+            Command::Unfix(group) => {
+                let done = session.client().unfix(&group).await;
+                self.report(done);
+                self.refresh(Data::Proxies).await;
+            }
             Command::ActivateProfile(id) => {
                 let done = session.activate_profile(&id).await;
                 self.report(done);

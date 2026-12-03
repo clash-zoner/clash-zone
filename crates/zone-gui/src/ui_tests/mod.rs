@@ -9,6 +9,7 @@ mod logs;
 mod navigation;
 mod page_support;
 mod profiles;
+mod proxies;
 mod rules;
 
 use std::sync::{RwLock, RwLockReadGuard};

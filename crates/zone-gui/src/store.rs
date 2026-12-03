@@ -28,13 +28,6 @@ pub enum Startup {
 
 /// A proxy's delay as the pages show it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "used by the pages, which fill in their modules next"
-    )
-)]
 pub enum DelayState {
     Testing,
     Measured(u16),
@@ -157,13 +150,6 @@ impl Store {
     }
 
     /// Show these proxies as being tested until their results arrive.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "used by the pages, which fill in their modules next"
-        )
-    )]
     pub fn mark_testing(&mut self, names: impl IntoIterator<Item = String>) {
         names.into_iter().for_each(|name| {
             self.delays.insert(name, DelayState::Testing);
@@ -171,13 +157,6 @@ impl Store {
     }
 
     /// A proxy's delay: a test in flight or just finished, else its last history entry.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "used by the pages, which fill in their modules next"
-        )
-    )]
     pub fn delay(&self, name: &str) -> Option<DelayState> {
         self.delays.get(name).copied().or_else(|| {
             self.proxies
@@ -192,13 +171,6 @@ impl Store {
 
     /// The policy groups in config order (the order of `GLOBAL`'s members), with `GLOBAL` itself
     /// first in global mode, where it is the group that routes everything.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "used by the pages, which fill in their modules next"
-        )
-    )]
     pub fn groups(&self) -> Vec<&Proxy> {
         let global = self.proxies.get("GLOBAL");
         let ordered = global
@@ -215,10 +187,6 @@ impl Store {
     }
 
     /// The core answers on its controller.
-    #[expect(
-        dead_code,
-        reason = "used by the pages, which fill in their modules next"
-    )]
     pub fn core_running(&self) -> bool {
         matches!(
             self.core,
