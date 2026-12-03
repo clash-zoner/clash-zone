@@ -20,8 +20,8 @@ use crate::events::CoreState;
 const MAX_ATTEMPTS: u32 = 5;
 /// A core that stayed up this long resets the failure count.
 const STABLE_AFTER: Duration = Duration::from_secs(30);
-/// How long a new core may take to answer on its controller.
-const READY_WITHIN: Duration = Duration::from_secs(3);
+/// How long a new core may take to load its config and answer on its controller.
+const READY_WITHIN: Duration = Duration::from_secs(10);
 /// How long a core may take to exit after SIGTERM before it is killed.
 const STOP_GRACE: Duration = Duration::from_secs(3);
 
@@ -169,12 +169,26 @@ async fn start(launch: &Launch, output: &OutputRing) -> Result<(Child, String), 
         if let Ok(Some(status)) = child.try_wait() {
             return Err(format!("mihomo exited ({status})\n{}", output.tail(5)));
         }
-        match launch.client.version().await {
-            Ok(version) => return Ok((child, version.version)),
+        // mihomo answers on its controller before it has applied its config, and it applies
+        // rules and proxies before opening its listeners: the configured mixed port showing up
+        // in `/configs` is the first sign the config is in place.
+        let loaded = match launch.client.version().await {
+            Ok(version) => match launch.client.configs().await {
+                Ok(configs) if configs.mixed_port == launch.mixed_port => Ok(version.version),
+                Ok(configs) => Err(format!(
+                    "the config was not applied (mixed port {} instead of {})",
+                    configs.mixed_port, launch.mixed_port
+                )),
+                Err(error) => Err(error.to_string()),
+            },
+            Err(error) => Err(error.to_string()),
+        };
+        match loaded {
+            Ok(version) => return Ok((child, version)),
             Err(error) if Instant::now() >= deadline => {
                 terminate(&mut child).await;
                 return Err(format!(
-                    "mihomo did not answer within {READY_WITHIN:?}: {error}"
+                    "mihomo was not ready within {READY_WITHIN:?}: {error}"
                 ));
             }
             Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
