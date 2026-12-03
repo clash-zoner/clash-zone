@@ -16,6 +16,13 @@ pub enum Error {
     Api { status: u16, message: String },
     #[error("unsupported controller URL scheme: {0}")]
     Scheme(String),
+    #[error("invalid controller URL: {0}")]
+    Url(#[from] url::ParseError),
+    #[error("invalid controller secret: {0}")]
+    Secret(#[from] tungstenite::http::header::InvalidHeaderValue),
+    /// The controller closed a realtime stream; the stream reconnects on its own.
+    #[error("controller closed the stream")]
+    StreamClosed,
 }
 
 impl From<tungstenite::Error> for Error {

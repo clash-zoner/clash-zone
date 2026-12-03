@@ -46,6 +46,7 @@ pub enum ProxyKind {
     RejectDrop,
     Compatible,
     Pass,
+    PassRule,
     Dns,
     Shadowsocks,
     ShadowsocksR,
@@ -84,6 +85,7 @@ impl ProxyKind {
             | Self::RejectDrop
             | Self::Compatible
             | Self::Pass
+            | Self::PassRule
             | Self::Dns
             | Self::Shadowsocks
             | Self::ShadowsocksR
@@ -150,5 +152,20 @@ impl DelayTest {
             expected: Some(status.into()),
             ..self
         }
+    }
+
+    /// The `url`, `timeout` (milliseconds) and optional `expected` query of the delay endpoints.
+    pub(crate) fn query(&self) -> Vec<(&'static str, String)> {
+        [
+            ("url", self.url.clone()),
+            ("timeout", self.timeout.as_millis().to_string()),
+        ]
+        .into_iter()
+        .chain(
+            self.expected
+                .iter()
+                .map(|status| ("expected", status.clone())),
+        )
+        .collect()
     }
 }
