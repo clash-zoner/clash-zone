@@ -2253,10 +2253,13 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 name = "zone-core"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "dirs",
  "futures-util",
+ "getrandom 0.4.3",
  "mihomo-client",
  "nix",
+ "percent-encoding",
  "proptest",
  "reqwest",
  "serde",
