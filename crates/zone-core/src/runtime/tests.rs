@@ -291,3 +291,49 @@ proptest! {
         );
     }
 }
+
+#[test]
+fn an_attached_core_keeps_the_controller_the_app_reaches_it_on() {
+    use crate::settings::{AttachEndpoint, ConfigDelivery, CoreSource};
+
+    let profile =
+        "external-controller: 0.0.0.0:9999\nexternal-controller-unix: /tmp/x.sock\nsecret: old\n";
+    let attached = |endpoint| CoreSettings {
+        source: CoreSource::Attach {
+            endpoint,
+            delivery: ConfigDelivery::Payload,
+        },
+        ..CoreSettings::default()
+    };
+    let controller_of = |core: &CoreSettings| {
+        let built: Mapping =
+            serde_yaml_ng::from_str(&build(profile, &Overlay::default(), core, &paths()).unwrap())
+                .unwrap();
+        ["external-controller-unix", "external-controller", "secret"]
+            .map(|key| built.get(key).cloned())
+    };
+    assert_eq!(
+        [
+            controller_of(&attached(AttachEndpoint::Http {
+                url: "http://127.0.0.1:9090".into(),
+                secret: Some("s3cret".into()),
+            })),
+            controller_of(&attached(AttachEndpoint::Http {
+                url: "not a url".into(),
+                secret: None,
+            })),
+            controller_of(&attached(AttachEndpoint::Unix {
+                path: "/run/clash-zone/mihomo.sock".into(),
+            })),
+        ],
+        [
+            [
+                None,
+                Some(Value::from("127.0.0.1:9090")),
+                Some(Value::from("s3cret"))
+            ],
+            [None, Some(Value::from("0.0.0.0:9999")), None],
+            [Some(Value::from("/run/clash-zone/mihomo.sock")), None, None],
+        ]
+    );
+}

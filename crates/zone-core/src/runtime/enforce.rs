@@ -1,11 +1,15 @@
 use mihomo_client::Mode;
 use serde_yaml_ng::{Mapping, Value};
 
-use crate::{overlay::Overlay, paths::AppPaths, settings::CoreSettings};
+use crate::{
+    overlay::Overlay,
+    paths::AppPaths,
+    settings::{AttachEndpoint, CoreSettings, CoreSource},
+};
 
 /// The keys the app owns, as an overlay applied after the user's so that it always wins.
 ///
-/// - `external-controller-unix` is the app's own socket, the way it talks to a managed core.
+/// - The controller keys follow the core the app talks to; see [`controller_keys`].
 /// - `external-controller` is the optional TCP controller for dashboards: set from the settings,
 ///   removed otherwise, and `secret` likewise. A profile must not be able to open a network
 ///   controller by itself, so `external-controller-tls` is always removed.
@@ -14,31 +18,14 @@ use crate::{overlay::Overlay, paths::AppPaths, settings::CoreSettings};
 ///   `mtu`, `strict-route`, ...).
 pub(super) fn enforced(core: &CoreSettings, paths: &AppPaths) -> Overlay {
     let tun = &core.tun;
-    let optional = [
-        (
-            "external-controller",
-            core.controller
-                .tcp
-                .map(|addr| Value::from(addr.to_string())),
-        ),
-        (
-            "secret",
-            core.controller
-                .secret
-                .as_deref()
-                .filter(|secret| !secret.is_empty())
-                .map(Value::from),
-        ),
-    ];
-    let removed = optional
+    let controller = controller_keys(core, paths);
+    let removed = controller
         .iter()
-        .filter(|(_, value)| value.is_none())
-        .map(|(key, _)| *key);
+        .filter_map(|(key, directive)| match directive {
+            Directive::Remove => Some(*key),
+            Directive::Set(_) | Directive::Keep => None,
+        });
     let set = [
-        (
-            "external-controller-unix",
-            Value::from(paths.controller_socket().to_string_lossy().into_owned()),
-        ),
         ("mixed-port", Value::from(core.mixed_port)),
         ("allow-lan", Value::from(core.allow_lan)),
         (
@@ -77,10 +64,12 @@ pub(super) fn enforced(core: &CoreSettings, paths: &AppPaths) -> Overlay {
         overrides: set
             .into_iter()
             .chain(
-                optional
+                controller
                     .iter()
-                    .cloned()
-                    .filter_map(|(key, value)| value.map(|value| (key, value))),
+                    .filter_map(|(key, directive)| match directive {
+                        Directive::Set(value) => Some((*key, value.clone())),
+                        Directive::Remove | Directive::Keep => None,
+                    }),
             )
             .map(|(key, value)| (Value::from(key), value))
             .collect(),
@@ -90,5 +79,73 @@ pub(super) fn enforced(core: &CoreSettings, paths: &AppPaths) -> Overlay {
             .map(String::from)
             .collect(),
         ..Overlay::default()
+    }
+}
+
+/// What the runtime config does with one controller key.
+enum Directive {
+    Set(Value),
+    Remove,
+    /// Leave the profile's value alone.
+    Keep,
+}
+
+/// The controller keys follow whoever the app talks to, so that reloading a config never moves
+/// the controller out from under the app:
+///
+/// - a managed core listens on the app's socket, plus the optional TCP controller from settings;
+/// - an attached core keeps the endpoint the app reaches it on. An HTTP endpoint whose URL has no
+///   usable `host:port` leaves the profile's `external-controller` as it is.
+fn controller_keys(core: &CoreSettings, paths: &AppPaths) -> [(&'static str, Directive); 3] {
+    let optional = |value: Option<Value>| value.map_or(Directive::Remove, Directive::Set);
+    let tcp = optional(
+        core.controller
+            .tcp
+            .map(|addr| Value::from(addr.to_string())),
+    );
+    let secret = |secret: Option<&str>| {
+        optional(secret.filter(|secret| !secret.is_empty()).map(Value::from))
+    };
+    let socket =
+        |path: &std::path::Path| Directive::Set(Value::from(path.to_string_lossy().into_owned()));
+    match &core.source {
+        CoreSource::Managed { .. } => [
+            (
+                "external-controller-unix",
+                socket(&paths.controller_socket()),
+            ),
+            ("external-controller", tcp),
+            ("secret", secret(core.controller.secret.as_deref())),
+        ],
+        CoreSource::Attach {
+            endpoint: AttachEndpoint::Unix { path },
+            ..
+        } => [
+            ("external-controller-unix", socket(path)),
+            ("external-controller", tcp),
+            ("secret", secret(core.controller.secret.as_deref())),
+        ],
+        CoreSource::Attach {
+            endpoint: AttachEndpoint::Http { url, secret: key },
+            ..
+        } => [
+            ("external-controller-unix", Directive::Remove),
+            (
+                "external-controller",
+                url.parse::<url::Url>()
+                    .ok()
+                    .and_then(|url| {
+                        Some(format!(
+                            "{}:{}",
+                            url.host_str()?,
+                            url.port_or_known_default()?
+                        ))
+                    })
+                    .map_or(Directive::Keep, |address| {
+                        Directive::Set(Value::from(address))
+                    }),
+            ),
+            ("secret", secret(key.as_deref())),
+        ],
     }
 }

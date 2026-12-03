@@ -58,7 +58,8 @@ pub enum RuntimeError {
 ///
 /// The profile is parsed with anchors and `<<` merge keys resolved (subscriptions lean on them),
 /// stripped of [`PROFILE_PORT_KEYS`], composed with `overlay`, and finally forced to the app's own
-/// settings: the controller socket, the optional TCP controller and secret, `mixed-port`,
+/// settings: the controller keys of the core the app talks to (its own socket for a managed core,
+/// the attached endpoint otherwise), `mixed-port`,
 /// `allow-lan`, `mode`, `log-level`, `ipv6` and `tun`. Those win over anything the profile or the
 /// overlay says. The profile's `external-controller-tls` is always removed.
 ///
