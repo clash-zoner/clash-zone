@@ -66,18 +66,6 @@ rustPlatform.buildRustPackage {
     "clash-zone"
   ];
   cargoTestFlags = [ "--workspace" ];
-  # These two session tests race the core's startup: the supervisor calls the
-  # core ready as soon as `/version` answers, but mihomo opens its controller
-  # before it has applied the initial config, so the first `/rules` read can be
-  # empty, `/configs` can carry `null` sequences, and a `PATCH` can be overwritten
-  # by the initial apply. They failed in 39 of 40 runs in the devshell and about
-  # one in three builds here. Fix the readiness probe in zone-core, then drop this.
-  checkFlags = [
-    "--skip"
-    "mode_and_settings_changes_reach_the_core_and_persist"
-    "--skip"
-    "starts_direct_only_then_runs_the_active_profile_with_its_overlay"
-  ];
 
   nativeBuildInputs = [
     makeWrapper
