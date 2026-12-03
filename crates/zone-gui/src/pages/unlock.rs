@@ -1,44 +1,291 @@
 //! Unlock: which streaming and AI services work through the current proxy.
 
-use gpui_kit::{AnyElement, Context, Window};
+use std::{collections::HashMap, time::Duration};
 
-#[allow(unused_imports)]
-use crate::bridge::{Command, Data};
+use gpui_kit::{
+    AnyElement, Context, SharedString, Task, Window,
+    base::TestSupportExt as _,
+    component::{
+        ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _,
+        button::{Button, ButtonVariants as _},
+        tag::Tag,
+    },
+    div,
+    prelude::*,
+};
+use jiff::tz::TimeZone;
+use rust_i18n::t;
+use zone_core::{UnlockCheckResult, UnlockService, UnlockStatus};
+
 use crate::{
     app::AppView,
-    bridge::{Commands, Feed},
+    bridge::{Command, Commands, Data, Feed},
+    format,
     store::Store,
 };
 
+/// The runner gives each check 25 seconds; a check that failed outright is answered by a notice
+/// only, so after this the rows stop waiting and can be checked again.
+const GIVE_UP_AFTER: Duration = Duration::from_secs(30);
+
 /// What this page keeps while it is open.
-pub struct State;
+pub struct State {
+    /// Checks asked for and not answered yet, with the result each service had at that time: a
+    /// check is answered once its stored result is not that one any more.
+    pending: HashMap<UnlockService, Option<UnlockCheckResult>>,
+    /// Ends the wait for answers that never come.
+    give_up: Option<Task<()>>,
+}
 
 impl State {
     pub fn new(_window: &mut Window, _cx: &mut Context<AppView>) -> Self {
-        Self
+        Self {
+            pending: HashMap::new(),
+            give_up: None,
+        }
+    }
+
+    /// Ask the worker to check `services` and show them as busy until their results arrive.
+    fn check(
+        &mut self,
+        services: Vec<UnlockService>,
+        store: &Store,
+        commands: &Commands,
+        cx: &Context<AppView>,
+    ) {
+        services.iter().for_each(|service| {
+            let before = store
+                .unlock
+                .iter()
+                .find(|result| result.service == *service)
+                .cloned();
+            self.pending.insert(*service, before);
+        });
+        self.give_up = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(GIVE_UP_AFTER).await;
+            let _ = this.update(cx, |view, cx| {
+                view.pages
+                    .unlock
+                    .iter_mut()
+                    .for_each(|unlock| unlock.pending.clear());
+                cx.notify();
+            });
+        }));
+        commands.send(Command::CheckUnlock(services));
     }
 }
 
 /// The realtime streams this page needs while it is open.
-pub fn feeds(#[allow(unused_variables)] store: &Store) -> Vec<Feed> {
+pub fn feeds(_store: &Store) -> Vec<Feed> {
     vec![]
 }
 
-/// What to load when the page opens.
-pub fn on_enter(#[allow(unused_variables)] commands: &Commands) {
-    [].into_iter()
-        .for_each(|data: Data| commands.send(Command::Refresh(data)));
+/// What to load when the page opens: the results the last checks left behind.
+pub fn on_enter(commands: &Commands) {
+    commands.send(Command::Refresh(Data::Unlock));
 }
 
 pub fn render(
-    _state: &mut State,
-    _store: &Store,
+    state: &mut State,
+    store: &Store,
     _commands: &Commands,
     _window: &mut Window,
-    _cx: &Context<AppView>,
+    cx: &Context<AppView>,
 ) -> AnyElement {
-    super::placeholder(
-        rust_i18n::t!("nav.unlock").into(),
-        rust_i18n::t!("page.not_ready").into(),
-    )
+    state.pending.retain(|service, before| {
+        store
+            .unlock
+            .iter()
+            .find(|result| result.service == *service)
+            == before.as_ref()
+    });
+    if state.pending.is_empty() {
+        state.give_up = None;
+    }
+    let zone = TimeZone::system();
+    let running = store.core_running();
+    let rows = UnlockService::ALL
+        .into_iter()
+        .enumerate()
+        .map(|(index, service)| {
+            let (slug, name) = match service {
+                UnlockService::Netflix => ("netflix", t!("unlock.netflix")),
+                UnlockService::DisneyPlus => ("disney-plus", t!("unlock.disney_plus")),
+                UnlockService::YoutubePremium => ("youtube-premium", t!("unlock.youtube_premium")),
+                UnlockService::Spotify => ("spotify", t!("unlock.spotify")),
+                UnlockService::ChatGpt => ("chatgpt", t!("unlock.chatgpt")),
+                UnlockService::Gemini => ("gemini", t!("unlock.gemini")),
+                UnlockService::PrimeVideo => ("prime-video", t!("unlock.prime_video")),
+                UnlockService::TikTok => ("tiktok", t!("unlock.tiktok")),
+                UnlockService::BilibiliHk => ("bilibili-hk", t!("unlock.bilibili_hk")),
+                UnlockService::BilibiliTw => ("bilibili-tw", t!("unlock.bilibili_tw")),
+            };
+            let result = store.unlock.iter().find(|result| result.service == service);
+            let status_id = SharedString::from(format!("unlock-status-{slug}"));
+            let tag = |tag: Tag, text: SharedString| {
+                div()
+                    .id(status_id.clone())
+                    .test_support()
+                    .accessibility_id(status_id.clone())
+                    .aria_label(text.clone())
+                    .child(tag.small().child(text))
+            };
+            let status = match result.map(|result| &result.status) {
+                Some(UnlockStatus::Unlocked {
+                    region: Some(region),
+                }) => tag(
+                    Tag::success(),
+                    t!("unlock.unlocked_in", region = region).into(),
+                ),
+                Some(UnlockStatus::Unlocked { region: None }) => {
+                    tag(Tag::success(), t!("unlock.unlocked").into())
+                }
+                Some(UnlockStatus::Partial {
+                    region: Some(region),
+                }) => tag(
+                    Tag::warning(),
+                    t!("unlock.partial_in", region = region).into(),
+                ),
+                Some(UnlockStatus::Partial { region: None }) => {
+                    tag(Tag::warning(), t!("unlock.partial").into())
+                }
+                Some(UnlockStatus::Blocked) => tag(Tag::danger(), t!("unlock.blocked").into()),
+                Some(UnlockStatus::Unavailable(_)) => {
+                    tag(Tag::secondary(), t!("unlock.unavailable").into())
+                }
+                None => tag(Tag::secondary().outline(), t!("unlock.not_checked").into()),
+            };
+            let reason = match result.map(|result| &result.status) {
+                Some(UnlockStatus::Unavailable(reason)) => Some(reason.clone()),
+                Some(
+                    UnlockStatus::Unlocked { .. }
+                    | UnlockStatus::Partial { .. }
+                    | UnlockStatus::Blocked,
+                )
+                | None => None,
+            };
+            let checked = result.map(|result| {
+                t!(
+                    "unlock.checked_at",
+                    time = format::date_time(result.checked_at, &zone)
+                )
+                .into_owned()
+            });
+            let busy = state.pending.contains_key(&service);
+            let row = div()
+                .h_flex()
+                .items_center()
+                .gap_3()
+                .px_4()
+                .py_3()
+                .child(
+                    div()
+                        .v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().text_sm().child(name.to_string()))
+                        .children(reason.map(|reason| {
+                            div()
+                                .id(SharedString::from(format!("unlock-reason-{slug}")))
+                                .test_support()
+                                .accessibility_id(format!("unlock-reason-{slug}"))
+                                .aria_label(reason.clone())
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(reason)
+                        })),
+                )
+                .child(status)
+                .child(
+                    div()
+                        .id(SharedString::from(format!("unlock-time-{slug}")))
+                        .test_support()
+                        .accessibility_id(format!("unlock-time-{slug}"))
+                        .aria_label(checked.clone().unwrap_or_default())
+                        .w_40()
+                        .flex_shrink_0()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .children(checked),
+                )
+                .child(
+                    Button::new(SharedString::from(format!("unlock-check-{slug}")))
+                        .small()
+                        .label(t!("unlock.check"))
+                        .loading(busy)
+                        .disabled(!running)
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            if let Some(unlock) = view.pages.unlock.as_mut() {
+                                unlock.check(
+                                    vec![service],
+                                    view.store.read(cx),
+                                    &view.commands,
+                                    cx,
+                                );
+                            }
+                            cx.notify();
+                        })),
+                );
+            match index {
+                0 => row,
+                _ => row.border_t_1().border_color(cx.theme().border),
+            }
+        });
+    div()
+        .id("unlock")
+        .size_full()
+        .overflow_y_scroll()
+        .child(
+            div()
+                .v_flex()
+                .gap_4()
+                .p_6()
+                .child(super::title(t!("nav.unlock")))
+                .child(
+                    div()
+                        .h_flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_4()
+                        .child(
+                            div()
+                                .v_flex()
+                                .min_w_0()
+                                .gap_1()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(t!("unlock.hint").to_string())
+                                .children((!running).then(|| t!("unlock.core_off").to_string())),
+                        )
+                        .child(
+                            Button::new("unlock-check-all")
+                                .primary()
+                                .label(t!("unlock.check_all"))
+                                .loading(!state.pending.is_empty())
+                                .disabled(!running)
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    if let Some(unlock) = view.pages.unlock.as_mut() {
+                                        unlock.check(
+                                            UnlockService::ALL.to_vec(),
+                                            view.store.read(cx),
+                                            &view.commands,
+                                            cx,
+                                        );
+                                    }
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .v_flex()
+                        .rounded_xl()
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .bg(cx.theme().muted)
+                        .overflow_hidden()
+                        .children(rows),
+                ),
+        )
+        .into_any_element()
 }

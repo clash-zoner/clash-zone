@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 futures-util.workspace = true
 gpui-kit.workspace = true
+jiff = "1"
 mihomo-client.workspace = true
 regex = "1"
 rust-i18n.workspace = true

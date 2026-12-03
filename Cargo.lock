@@ -9721,6 +9721,7 @@ dependencies = [
  "futures-util",
  "global-hotkey",
  "gpui-kit",
+ "jiff",
  "ksni",
  "mihomo-client",
  "regex",

@@ -24,6 +24,8 @@ pub enum Data {
     RuleProviders,
     Profiles,
     Backups,
+    /// The unlock results saved by earlier checks, one `Event::Unlock` each.
+    Unlock,
 }
 
 /// A realtime stream the window can subscribe to while a page that shows it is open.

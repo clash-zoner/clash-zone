@@ -5,17 +5,22 @@
 //! and compare state, never pixels.
 
 mod connections;
+mod home;
 mod logs;
 mod navigation;
 mod page_support;
 mod profiles;
 mod proxies;
 mod rules;
+mod unlock;
 
-use std::sync::{RwLock, RwLockReadGuard};
+use std::{
+    sync::{RwLock, RwLockReadGuard},
+    time::Duration,
+};
 
 use gpui_kit::{
-    AnyWindowHandle, AppContext as _, Entity, TestAppContext,
+    AnyWindowHandle, AppContext as _, Entity, ScrollDelta, TestAppContext, point, px,
     test::{ElementSnapshot, TestWindowExt as _},
 };
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -74,6 +79,23 @@ impl<'a> Ui<'a> {
 
     pub(super) fn settle(&mut self) {
         self.cx.run_until_parked();
+    }
+
+    /// Scroll the element with this id as far down as it goes, so that what lies below the
+    /// window's edge can be found and clicked.
+    pub(super) fn scroll_to_end(&mut self, id: &str) {
+        let id = gpui_kit::SharedString::from(id.to_owned());
+        let delta = ScrollDelta::Pixels(point(px(0.), px(-10_000.)));
+        self.cx
+            .update_window(self.window, |_, window, cx| window.scroll(id, delta, cx))
+            .expect("the window closed");
+        self.settle();
+    }
+
+    /// Let `duration` pass on the test clock and run what became due.
+    pub(super) fn advance(&mut self, duration: Duration) {
+        self.cx.executor().advance_clock(duration);
+        self.settle();
     }
 
     /// Hand the store an event as the worker does; returns the effect the app would perform.

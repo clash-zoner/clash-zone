@@ -1,0 +1,70 @@
+_version: 2
+
+unlock.hint:
+  en: Each check visits the service through the proxy the core uses right now, so switch nodes first to test another exit.
+  zh-CN: 检测会经由内核当前使用的代理访问各服务，要测试其他出口请先切换节点。
+unlock.core_off:
+  en: Start the core to run checks.
+  zh-CN: 请先启动内核再进行检测。
+unlock.check_all:
+  en: Check all
+  zh-CN: 全部检测
+unlock.check:
+  en: Check
+  zh-CN: 检测
+
+unlock.not_checked:
+  en: Not checked yet
+  zh-CN: 尚未检测
+unlock.unlocked:
+  en: Unlocked
+  zh-CN: 已解锁
+unlock.unlocked_in:
+  en: "Unlocked (%{region})"
+  zh-CN: "已解锁（%{region}）"
+unlock.partial:
+  en: Partial
+  zh-CN: 部分解锁
+unlock.partial_in:
+  en: "Partial (%{region})"
+  zh-CN: "部分解锁（%{region}）"
+unlock.blocked:
+  en: Blocked
+  zh-CN: 不可用
+unlock.unavailable:
+  en: Unavailable
+  zh-CN: 无法判断
+unlock.checked_at:
+  en: "Checked %{time}"
+  zh-CN: "检测于 %{time}"
+
+unlock.netflix:
+  en: Netflix
+  zh-CN: Netflix
+unlock.disney_plus:
+  en: Disney+
+  zh-CN: Disney+
+unlock.youtube_premium:
+  en: YouTube Premium
+  zh-CN: YouTube Premium
+unlock.spotify:
+  en: Spotify
+  zh-CN: Spotify
+unlock.chatgpt:
+  en: ChatGPT
+  zh-CN: ChatGPT
+unlock.gemini:
+  en: Gemini
+  zh-CN: Gemini
+unlock.prime_video:
+  en: Prime Video
+  zh-CN: Prime Video
+unlock.tiktok:
+  en: TikTok
+  zh-CN: TikTok
+unlock.bilibili_hk:
+  en: Bilibili (Hong Kong)
+  zh-CN: 哔哩哔哩（港区）
+unlock.bilibili_tw:
+  en: Bilibili (Taiwan)
+  zh-CN: 哔哩哔哩（台区）

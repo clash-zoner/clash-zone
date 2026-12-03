@@ -13,7 +13,7 @@ use tokio::{
 };
 use zone_core::{
     AppPaths, CoreEvent, CoreState, DeepLink, DesktopIntegration, HotkeySettings, InstanceMessage,
-    PrimaryInstance, Session, Switch,
+    PrimaryInstance, Session, Switch, UnlockCache,
 };
 
 use super::{
@@ -157,6 +157,16 @@ impl Worker {
                 .map_err(|error| error.to_string()),
             Data::Profiles => Ok(profiles_event(session)),
             Data::Backups => super::handle::list_backups(session).await,
+            Data::Unlock => {
+                match UnlockCache::load(&self.paths.unlock_cache()) {
+                    Ok(cache) => cache
+                        .results
+                        .into_iter()
+                        .for_each(|result| self.send(Event::Unlock(result))),
+                    Err(error) => tracing::debug!(?data, %error, "refresh failed"),
+                }
+                return;
+            }
         };
         match event {
             Ok(event) => self.send(event),

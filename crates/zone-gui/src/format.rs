@@ -1,4 +1,6 @@
-//! Numbers as people read them.
+//! Numbers and times as people read them.
+
+use jiff::{Timestamp, tz::TimeZone};
 
 /// `1536` → `1.5 KB`: binary multiples, one decimal above bytes.
 pub fn bytes(count: u64) -> String {
@@ -23,8 +25,56 @@ pub fn rate(per_second: u64) -> String {
     format!("{}/s", bytes(per_second))
 }
 
+/// A unix time as the date and minute it fell on in `zone`: `2026-12-03 14:05`.
+pub fn date_time(unix_secs: u64, zone: &TimeZone) -> String {
+    wall_clock(unix_secs, zone, "%Y-%m-%d %H:%M")
+}
+
+/// A unix time as the date it fell on in `zone`: `2026-12-03`.
+pub fn date(unix_secs: u64, zone: &TimeZone) -> String {
+    wall_clock(unix_secs, zone, "%Y-%m-%d")
+}
+
+/// `unix_secs` written by `pattern` in `zone`; a dash when it is beyond the calendar.
+fn wall_clock(unix_secs: u64, zone: &TimeZone, pattern: &str) -> String {
+    i64::try_from(unix_secs)
+        .ok()
+        .and_then(|secs| Timestamp::from_second(secs).ok())
+        .map_or_else(
+            || "—".to_owned(),
+            |at| {
+                at.to_zoned_datetime(zone.clone())
+                    .strftime(pattern)
+                    .to_string()
+            },
+        )
+}
+
 #[cfg(test)]
 mod tests {
+    use jiff::tz::{Offset, TimeZone};
+
+    #[test]
+    fn dates_follow_the_zone() {
+        let shanghai = TimeZone::fixed(Offset::from_seconds(8 * 3600).expect("a valid offset"));
+        // 2026-12-03 23:30 UTC is already the next morning in UTC+8.
+        let late = 1_796_340_600;
+        assert_eq!(
+            (
+                super::date_time(late, &TimeZone::UTC),
+                super::date_time(late, &shanghai),
+                super::date(late, &shanghai),
+                super::date(u64::MAX, &TimeZone::UTC),
+            ),
+            (
+                "2026-12-03 23:30".to_owned(),
+                "2026-12-04 07:30".to_owned(),
+                "2026-12-04".to_owned(),
+                "—".to_owned(),
+            )
+        );
+    }
+
     #[test]
     fn sizes_and_rates() {
         assert_eq!(
