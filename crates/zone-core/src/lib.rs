@@ -53,3 +53,4 @@ pub use sysproxy::{
     MacosSnapshot, ManualProxy, PROXY_HOST, ProcessRunner, Restoration, SnapshotSaved,
     SysProxyError, SystemProxy, disable_system_proxy, enable_system_proxy, recover_system_proxy,
 };
+pub use unlock::{CheckResult, Probe, Service, Status, UnlockCache, UnlockError, UnlockRunner};

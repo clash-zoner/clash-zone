@@ -50,6 +50,15 @@ impl FakeResponse {
             ..Self::default()
         }
     }
+
+    pub fn header(mut self, name: &str, value: &str) -> Self {
+        self.headers.push((name.into(), value.into()));
+        self
+    }
+
+    pub fn delayed(self, delay: Duration) -> Self {
+        Self { delay, ..self }
+    }
 }
 
 type Handler = dyn Fn(&FakeRequest) -> FakeResponse + Send + Sync;
