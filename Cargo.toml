@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/clash-zone", "crates/mihomo-client", "crates/zone-core", "crates/zone-gui"]
+members = ["crates/clash-zone", "crates/mihomo-client", "crates/zone-core", "crates/zone-gui", "xtask"]
+# The headless crates, so a bare `cargo test` skips the GPUI build; `--workspace` runs everything.
+default-members = ["crates/mihomo-client", "crates/zone-core", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
