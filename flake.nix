@@ -6,7 +6,7 @@
   };
 
   outputs =
-    { nixpkgs, ... }:
+    { self, nixpkgs, ... }:
     let
       systems = [
         "x86_64-linux"
@@ -17,6 +17,45 @@
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
     {
+      packages = forAllSystems (pkgs: rec {
+        clash-zone = pkgs.callPackage ./nix/pkgs/clash-zone.nix { };
+        default = clash-zone;
+      });
+
+      apps = forAllSystems (pkgs: {
+        default = {
+          type = "app";
+          program = "${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/clash-zone";
+          meta.description = "A native desktop client for the mihomo proxy core";
+        };
+      });
+
+      nixosModules = rec {
+        clash-zone =
+          { lib, pkgs, ... }:
+          {
+            imports = [ ./nix/modules/clash-zone.nix ];
+            # The module on its own builds the package from the user's nixpkgs;
+            # through the flake it defaults to the flake's own build.
+            programs.clash-zone.package =
+              lib.mkDefault
+                self.packages.${pkgs.stdenv.hostPlatform.system}.clash-zone;
+          };
+        default = clash-zone;
+      };
+
+      checks = forAllSystems (
+        pkgs:
+        {
+          package = self.packages.${pkgs.stdenv.hostPlatform.system}.clash-zone;
+        }
+        # The VM tests need Linux and, to run fast, /dev/kvm on the builder.
+        // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          service-mode = pkgs.testers.runNixOSTest (import ./nix/tests/service-mode.nix { inherit self; });
+          tun-mode = pkgs.testers.runNixOSTest (import ./nix/tests/tun-mode.nix { inherit self; });
+        }
+      );
+
       # The Linux-only variables join mkShell's argument; merged onto the
       # shell derivation instead, they would never reach its environment.
       devShells = forAllSystems (

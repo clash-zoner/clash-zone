@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <defs>
+    <clipPath id="zone">
+      <circle cx="78" cy="100" r="46"/>
+    </clipPath>
+  </defs>
+  <rect x="8" y="8" width="184" height="184" rx="42" fill="#FAF9F5" stroke="#141413" stroke-opacity="0.12" stroke-width="2"/>
+  <!-- the Clash Zone mark: two circles clash, and the lens where they overlap is the zone -->
+  <circle cx="78" cy="100" r="46" fill="#CC785C"/>
+  <circle cx="122" cy="100" r="46" fill="#5DB8A6"/>
+  <circle cx="122" cy="100" r="46" fill="#141413" clip-path="url(#zone)"/>
+</svg>
