@@ -247,6 +247,9 @@ pub struct UiSettings {
     pub font_family: Option<String>,
     pub close_to_tray: bool,
     pub hotkeys: HotkeySettings,
+    /// The connections table's columns as the user left them, in order; empty until they change
+    /// something, which leaves the table's own layout.
+    pub connection_columns: Vec<ColumnPreference>,
 }
 
 impl Default for UiSettings {
@@ -258,6 +261,7 @@ impl Default for UiSettings {
             font_family: None,
             close_to_tray: true,
             hotkeys: HotkeySettings::default(),
+            connection_columns: Vec::new(),
         }
     }
 }
@@ -269,6 +273,16 @@ impl Default for UiSettings {
 pub struct HotkeySettings {
     pub toggle_window: Option<String>,
     pub toggle_system_proxy: Option<String>,
+}
+
+/// How the user left one column of a table: which, how wide, shown or hidden.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct ColumnPreference {
+    /// The column's own key, such as `host`; keys the table no longer has are dropped on load.
+    pub key: String,
+    pub width: u16,
+    pub visible: bool,
 }
 
 /// Light, dark, or following the desktop.
@@ -349,6 +363,18 @@ mod tests {
             ui: UiSettings {
                 language: Some("zh-CN".into()),
                 theme: ThemeMode::Dark,
+                connection_columns: vec![
+                    ColumnPreference {
+                        key: "age".into(),
+                        width: 120,
+                        visible: true,
+                    },
+                    ColumnPreference {
+                        key: "host".into(),
+                        width: 300,
+                        visible: false,
+                    },
+                ],
                 ..UiSettings::default()
             },
             ..Settings::default()

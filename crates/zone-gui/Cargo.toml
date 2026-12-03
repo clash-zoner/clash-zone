@@ -9,6 +9,7 @@ publish.workspace = true
 futures-util.workspace = true
 gpui-kit.workspace = true
 mihomo-client.workspace = true
+regex = "1"
 rust-i18n.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
 tracing.workspace = true

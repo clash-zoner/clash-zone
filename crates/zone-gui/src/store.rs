@@ -3,7 +3,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use mihomo_client::{
-    Configs, Connections, LogLine, Memory, Proxy, ProxyProvider, Rule, RuleProvider, Traffic,
+    Configs, Connections, LogLevel, LogLine, Memory, Proxy, ProxyProvider, Rule, RuleProvider,
+    Traffic,
 };
 use zone_core::{
     CoreState, IpInfo, Profile, ProfileId, RemoteBackup, Settings, Switch, UnlockCheckResult,
@@ -62,13 +63,23 @@ pub struct Store {
     pub delays: HashMap<String, DelayState>,
     pub proxy_providers: BTreeMap<String, ProxyProvider>,
     pub rules: Vec<Rule>,
+    /// Rule lists ever received, to tell a new one from a redraw of the same.
+    pub rules_received: u64,
     pub rule_providers: BTreeMap<String, RuleProvider>,
     /// Oldest first.
     pub traffic: VecDeque<Traffic>,
     pub memory: Option<Memory>,
     /// Oldest first.
     pub logs: VecDeque<LogLine>,
+    /// Log lines ever received. The ring above drops its oldest lines, so a view that wants to
+    /// remember a place in it (cleared up to here, frozen at here) remembers this count instead.
+    pub logs_received: u64,
+    /// The level the logs page asks the core for. It lives here, not on the page, because the
+    /// page is dropped when left and the feed to run is read from the store.
+    pub log_level: LogLevel,
     pub connections: Option<Connections>,
+    /// Connection snapshots ever received, to tell a new one from a redraw of the same.
+    pub connections_received: u64,
     /// Feeds that dropped and have not delivered since.
     pub stale: HashSet<Feed>,
     pub unlock: Vec<UnlockCheckResult>,
@@ -94,7 +105,10 @@ impl Store {
             Event::Configs(configs) => self.configs = Some(*configs),
             Event::Proxies(proxies) => self.proxies = proxies,
             Event::ProxyProviders(providers) => self.proxy_providers = providers,
-            Event::Rules(rules) => self.rules = rules,
+            Event::Rules(rules) => {
+                self.rules_received += 1;
+                self.rules = rules;
+            }
             Event::RuleProviders(providers) => self.rule_providers = providers,
             Event::Delay { name, delay } => {
                 let state = delay
@@ -112,10 +126,12 @@ impl Store {
             }
             Event::Logs(lines) => {
                 self.stale.retain(|feed| !matches!(feed, Feed::Logs(_)));
+                self.logs_received += lines.len() as u64;
                 push_bounded(&mut self.logs, lines, LOG_LINES);
             }
             Event::Connections(snapshot) => {
                 self.stale.remove(&Feed::Connections);
+                self.connections_received += 1;
                 self.connections = Some(*snapshot);
             }
             Event::FeedLost(feed) => {
@@ -132,6 +148,12 @@ impl Store {
             Event::Stopped => return Some(Effect::Stopped),
         }
         None
+    }
+
+    /// Watch another log level. The lines kept came from the old level's stream, so they go.
+    pub fn watch_log_level(&mut self, level: LogLevel) {
+        self.log_level = level;
+        self.logs.clear();
     }
 
     /// Show these proxies as being tested until their results arrive.

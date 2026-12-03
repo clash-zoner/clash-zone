@@ -1,0 +1,127 @@
+_version: 2
+
+connections.filter:
+  en: Filter by host, process, chain or rule
+  zh-CN: 按主机、进程、链路或规则筛选
+connections.columns:
+  en: Columns
+  zh-CN: 列
+connections.all:
+  en: All
+  zh-CN: 全部
+connections.tcp:
+  en: TCP
+  zh-CN: TCP
+connections.udp:
+  en: UDP
+  zh-CN: UDP
+connections.count:
+  en: "%{count} connections"
+  zh-CN: "%{count} 个连接"
+connections.reconnecting:
+  en: Reconnecting…
+  zh-CN: 重新连接中…
+connections.empty:
+  en: No connections.
+  zh-CN: 暂无连接。
+connections.details:
+  en: Connection details
+  zh-CN: 连接详情
+connections.close:
+  en: Close connection
+  zh-CN: 关闭连接
+connections.close_all:
+  en: Close all
+  zh-CN: 全部关闭
+connections.close_all_title:
+  en: Close all connections?
+  zh-CN: 关闭所有连接？
+connections.close_all_body:
+  en: Every open connection is cut; applications reconnect on their own.
+  zh-CN: 所有打开的连接都会被断开，应用会自行重新连接。
+connections.cancel:
+  en: Cancel
+  zh-CN: 取消
+
+connections.col.host:
+  en: Host
+  zh-CN: 主机
+connections.col.network:
+  en: Network
+  zh-CN: 网络
+connections.col.type:
+  en: Type
+  zh-CN: 类型
+connections.col.chains:
+  en: Chains
+  zh-CN: 链路
+connections.col.rule:
+  en: Rule
+  zh-CN: 规则
+connections.col.upload:
+  en: Upload
+  zh-CN: 上传
+connections.col.download:
+  en: Download
+  zh-CN: 下载
+connections.col.upload_speed:
+  en: Upload speed
+  zh-CN: 上传速度
+connections.col.download_speed:
+  en: Download speed
+  zh-CN: 下载速度
+connections.col.age:
+  en: Duration
+  zh-CN: 时长
+
+connections.detail.host:
+  en: Host
+  zh-CN: 主机
+connections.detail.destination:
+  en: Destination
+  zh-CN: 目标地址
+connections.detail.remote_destination:
+  en: Remote destination
+  zh-CN: 远端地址
+connections.detail.source:
+  en: Source
+  zh-CN: 来源地址
+connections.detail.network:
+  en: Network
+  zh-CN: 网络
+connections.detail.type:
+  en: Type
+  zh-CN: 类型
+connections.detail.inbound:
+  en: Inbound
+  zh-CN: 入站
+connections.detail.process:
+  en: Process
+  zh-CN: 进程
+connections.detail.process_path:
+  en: Process path
+  zh-CN: 进程路径
+connections.detail.dns_mode:
+  en: DNS mode
+  zh-CN: DNS 模式
+connections.detail.rule:
+  en: Rule
+  zh-CN: 规则
+connections.detail.payload:
+  en: Rule payload
+  zh-CN: 规则内容
+connections.detail.chains:
+  en: Chains
+  zh-CN: 链路
+connections.detail.start:
+  en: Started
+  zh-CN: 开始时间
+connections.detail.upload:
+  en: Upload
+  zh-CN: 上传
+connections.detail.download:
+  en: Download
+  zh-CN: 下载
+connections.detail.id:
+  en: ID
+  zh-CN: 编号

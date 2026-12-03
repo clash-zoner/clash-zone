@@ -9723,6 +9723,7 @@ dependencies = [
  "gpui-kit",
  "ksni",
  "mihomo-client",
+ "regex",
  "rust-i18n",
  "tokio",
  "tracing",

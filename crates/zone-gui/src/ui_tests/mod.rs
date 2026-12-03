@@ -4,8 +4,12 @@
 //! Text runs through a no-op text system here, so tests find elements by their accessibility id
 //! and compare state, never pixels.
 
+mod connections;
+mod logs;
 mod navigation;
+mod page_support;
 mod profiles;
+mod rules;
 
 use std::sync::{RwLock, RwLockReadGuard};
 
