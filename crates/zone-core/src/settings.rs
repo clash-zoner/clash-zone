@@ -15,6 +15,7 @@ pub struct Settings {
     pub system_proxy: SystemProxySettings,
     pub profiles: ProfileSettings,
     pub ui: UiSettings,
+    pub backup: BackupSettings,
 }
 
 /// How the core runs and the keys the app enforces on every runtime config.
@@ -193,6 +194,45 @@ impl Default for ProfileSettings {
             default_update_minutes: 24 * 60,
         }
     }
+}
+
+/// The optional WebDAV backup target and how often the app backs up to it on its own.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct BackupSettings {
+    pub webdav: Option<WebDavSettings>,
+    pub schedule: BackupSchedule,
+}
+
+/// A WebDAV collection that holds backup archives, reached with HTTP basic authentication.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct WebDavSettings {
+    /// The collection's URL, such as `https://dav.example.com/remote.php/dav/files/me/clash-zone/`.
+    pub url: String,
+    pub username: String,
+    pub password: String,
+}
+
+impl std::fmt::Debug for WebDavSettings {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("WebDavSettings")
+            .field("url", &self.url)
+            .field("username", &self.username)
+            .field("password", &"<redacted>")
+            .finish()
+    }
+}
+
+/// How often the app uploads a backup by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BackupSchedule {
+    #[default]
+    Off,
+    Daily,
+    Weekly,
 }
 
 /// Window and appearance preferences.

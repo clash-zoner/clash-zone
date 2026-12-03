@@ -8,6 +8,8 @@ mod atomic;
 mod autostart;
 mod backup;
 mod events;
+#[cfg(test)]
+mod fake_http;
 mod instance;
 mod ipinfo;
 mod overlay;
@@ -21,6 +23,11 @@ mod sysproxy;
 mod unlock;
 
 pub use autostart::{Autostart, AutostartError, AutostartRoot, Launch};
+pub use backup::{
+    BackupError, Manifest, RemoteBackup, WebDavClient, due as backup_due, export as export_backup,
+    export_bytes as export_backup_bytes, import as import_backup,
+    import_bytes as import_backup_bytes,
+};
 pub use events::{CoreEvent, CoreState};
 pub use instance::{Instance, InstanceError, InstanceMessage, PrimaryInstance};
 pub use overlay::{Insertions, Overlay, OverlayError, compose as compose_overlay};
@@ -35,8 +42,9 @@ pub use runtime::{
 };
 pub use session::{DesktopIntegration, Session, SessionError, Switch};
 pub use settings::{
-    AttachEndpoint, ConfigDelivery, ControllerSettings, CoreSettings, CoreSource, ProfileSettings,
-    Settings, SettingsError, SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings,
+    AttachEndpoint, BackupSchedule, BackupSettings, ConfigDelivery, ControllerSettings,
+    CoreSettings, CoreSource, ProfileSettings, Settings, SettingsError, SystemProxySettings,
+    ThemeMode, TunSettings, TunStack, UiSettings, WebDavSettings,
 };
 pub use supervisor::{Ownership, Supervisor, SupervisorError};
 pub use sysproxy::{

@@ -13,9 +13,12 @@ zone-core = { path = "crates/zone-core" }
 
 dirs = "6.0"
 futures-util = "0.3"
+httpdate = "1.0"
 libc = "0.2"
 nix = { version = "0.31", default-features = false, features = ["signal"] }
+percent-encoding = "2.3"
 proptest = "1.12"
+quick-xml = { version = "0.41", features = ["serialize"] }
 reqwest = { version = "0.13.5", default-features = false, features = [
   "json",
   "query",
@@ -33,7 +36,9 @@ tracing = "0.1.44"
 url = "2.5"
 base64 = "0.23"
 getrandom = "0.4"
-percent-encoding = "2.3"
+zip = { version = "9.9", default-features = false, features = [
+  "deflate-flate2-zlib-rs",
+] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

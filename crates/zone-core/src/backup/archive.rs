@@ -1,0 +1,553 @@
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{self, Cursor, Read as _, Write as _},
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use serde::{Deserialize, Serialize};
+use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+use super::{
+    BackupError,
+    restore::{self, SwapError},
+};
+use crate::{APP_ID, AppPaths, Settings, atomic::write_atomic};
+
+const MANIFEST: &str = "manifest.json";
+const SETTINGS: &str = "settings.toml";
+const PROFILES_INDEX: &str = "profiles.toml";
+const PROFILES_DIR: &str = "profiles";
+const OVERLAYS_DIR: &str = "overlays";
+
+/// The archive layout this build writes and the only one it reads.
+const ARCHIVE_VERSION: u32 = 1;
+/// Largest single entry accepted, measured after decompression.
+const MAX_ENTRY_BYTES: u64 = 32 << 20;
+/// Largest total of all entries accepted, measured after decompression.
+const MAX_TOTAL_BYTES: u64 = 128 << 20;
+const MAX_ENTRIES: usize = 4096;
+
+/// `manifest.json`: what an archive is and when it was made.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Manifest {
+    /// Always [`APP_ID`], whatever build flavor wrote it.
+    pub app_id: String,
+    pub version: u32,
+    /// Seconds since the Unix epoch.
+    pub created_at: u64,
+}
+
+/// Whether `name` is a plain `*.yaml` file name: one path component, not hidden.
+fn is_yaml_name(name: &str) -> bool {
+    name.strip_suffix(".yaml").is_some_and(|stem| {
+        !stem.is_empty() && !stem.starts_with('.') && !stem.contains(['/', '\\', '\0'])
+    })
+}
+
+/// Whether an archive entry may exist at all. Absolute paths, `..`, nesting and anything else not
+/// in the layout fail here.
+fn is_expected(name: &str) -> bool {
+    match name.split('/').collect::<Vec<_>>().as_slice() {
+        [MANIFEST | SETTINGS | PROFILES_INDEX] => true,
+        [PROFILES_DIR | OVERLAYS_DIR, file] => is_yaml_name(file),
+        _ => false,
+    }
+}
+
+/// The names of the regular `*.yaml` files directly in `dir`, sorted. A missing `dir` has none.
+fn yaml_files(dir: &Path) -> io::Result<Vec<String>> {
+    let listing = match fs::read_dir(dir) {
+        Ok(listing) => listing,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let mut names = Vec::new();
+    for entry in listing {
+        let entry = entry?;
+        match (
+            entry.file_type()?.is_file(),
+            entry.file_name().into_string(),
+        ) {
+            (true, Ok(name)) if is_yaml_name(&name) => names.push(name),
+            (true, Ok(_)) | (true, Err(_)) | (false, _) => {}
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
+/// Write a backup archive to `dest`, replacing the file if it exists.
+pub fn export(paths: &AppPaths, dest: &Path) -> Result<(), BackupError> {
+    Ok(write_atomic(dest, &export_bytes(paths)?)?)
+}
+
+/// Build a backup archive of the app's settings, profiles index, profiles and overlays.
+///
+/// The settings are read and re-encoded so the archive always holds a valid `settings.toml`, even
+/// when the app has not saved one yet. A missing profiles index is left out; a corrupt one fails
+/// the export instead of producing a backup that cannot be restored.
+pub fn export_bytes(paths: &AppPaths) -> Result<Vec<u8>, BackupError> {
+    let manifest = Manifest {
+        app_id: APP_ID.to_owned(),
+        version: ARCHIVE_VERSION,
+        created_at: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs()),
+    };
+    let settings = toml::to_string_pretty(&Settings::load(&paths.settings_file())?)
+        .map_err(|error| BackupError::Settings(error.into()))?;
+    let mut entries = vec![
+        (MANIFEST.to_owned(), serde_json::to_vec_pretty(&manifest)?),
+        (SETTINGS.to_owned(), settings.into_bytes()),
+    ];
+    match fs::read(paths.profiles_index()) {
+        Ok(index) => {
+            toml::from_slice::<toml::Table>(&index).map_err(BackupError::InvalidProfilesIndex)?;
+            entries.push((PROFILES_INDEX.to_owned(), index));
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    for (prefix, dir) in [
+        (PROFILES_DIR, paths.profiles_dir()),
+        (OVERLAYS_DIR, paths.overlays_dir()),
+    ] {
+        for name in yaml_files(&dir)? {
+            entries.push((format!("{prefix}/{name}"), fs::read(dir.join(&name))?));
+        }
+    }
+    let options = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Deflated)
+        .unix_permissions(0o644);
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, bytes) in &entries {
+        writer.start_file(name, options)?;
+        writer.write_all(bytes)?;
+    }
+    Ok(writer.finish()?.into_inner())
+}
+
+/// Restore the backup archive at `archive` into the app's home. See [`import_bytes`].
+pub fn import(paths: &AppPaths, archive: &Path) -> Result<Manifest, BackupError> {
+    import_bytes(paths, &fs::read(archive)?)
+}
+
+/// Restore a backup archive into the app's home and return its manifest.
+///
+/// The archive is validated in full before anything is written: every entry must be in the backup
+/// layout (no absolute paths, `..`, nesting or symbolic links), within the size limits, and the
+/// manifest, settings and profiles index must be acceptable. The files are then staged in a
+/// temporary directory inside the home and swapped in, replacing `settings.toml`,
+/// `profiles.toml`, `profiles/` and `overlays/` and nothing else. If anything fails the old data is
+/// left, or put back, as it was.
+///
+/// The caller should hold off writers of those files, such as profile updates, for the duration.
+pub fn import_bytes(paths: &AppPaths, bytes: &[u8]) -> Result<Manifest, BackupError> {
+    let mut archive = ZipArchive::new(Cursor::new(bytes))?;
+    let entries = read_entries(&mut archive)?;
+    let manifest: Manifest = serde_json::from_slice(
+        entries
+            .get(MANIFEST)
+            .ok_or(BackupError::MissingEntry(MANIFEST))?,
+    )?;
+    match (manifest.app_id.as_str(), manifest.version) {
+        (APP_ID, ARCHIVE_VERSION) => {}
+        (APP_ID, version) => return Err(BackupError::UnsupportedVersion(version)),
+        (app_id, _) => return Err(BackupError::ForeignApp(app_id.to_owned())),
+    }
+    toml::from_slice::<Settings>(
+        entries
+            .get(SETTINGS)
+            .ok_or(BackupError::MissingEntry(SETTINGS))?,
+    )
+    .map_err(BackupError::InvalidSettings)?;
+    entries
+        .get(PROFILES_INDEX)
+        .map(|index| toml::from_slice::<toml::Table>(index))
+        .transpose()
+        .map_err(BackupError::InvalidProfilesIndex)?;
+
+    fs::create_dir_all(paths.home())?;
+    let stage = tempfile::Builder::new()
+        .prefix(".restore-")
+        .tempdir_in(paths.home())?;
+    let (new, old) = (stage.path().join("new"), stage.path().join("old"));
+    fs::create_dir_all(new.join(PROFILES_DIR))?;
+    fs::create_dir_all(new.join(OVERLAYS_DIR))?;
+    fs::create_dir(&old)?;
+    for (name, content) in entries.iter().filter(|(name, _)| *name != MANIFEST) {
+        fs::write(new.join(name), content)?;
+    }
+    match restore::swap(paths.home(), &new, &old) {
+        Ok(()) => Ok(manifest),
+        Err(SwapError::RolledBack(cause)) => Err(cause.into()),
+        Err(SwapError::Stranded(cause)) => {
+            let preserved = stage.keep();
+            tracing::error!(
+                preserved = %preserved.display(),
+                "restore could not be undone; the previous data is parked there"
+            );
+            Err(cause.into())
+        }
+    }
+}
+
+/// Check every entry of `archive` against the backup layout and the size limits, and read them.
+fn read_entries(
+    archive: &mut ZipArchive<Cursor<&[u8]>>,
+) -> Result<BTreeMap<String, Vec<u8>>, BackupError> {
+    match archive.len() {
+        0..=MAX_ENTRIES => {}
+        _ => return Err(BackupError::TooLarge("the archive".to_owned())),
+    }
+    let mut entries = BTreeMap::new();
+    let mut total = 0_u64;
+    for index in 0..archive.len() {
+        let mut file = archive.by_index(index)?;
+        let name = file.name()?.into_owned();
+        match (file.is_symlink(), file.is_dir(), is_expected(&name)) {
+            (true, _, _) => return Err(BackupError::Symlink(name)),
+            (false, true, _) => match name.trim_end_matches('/') {
+                PROFILES_DIR | OVERLAYS_DIR => continue,
+                _ => return Err(BackupError::UnexpectedEntry(name)),
+            },
+            (false, false, false) => return Err(BackupError::UnexpectedEntry(name)),
+            (false, false, true) => {}
+        }
+        let mut content = Vec::new();
+        file.by_ref()
+            .take(MAX_ENTRY_BYTES + 1)
+            .read_to_end(&mut content)?;
+        total += content.len() as u64;
+        match (
+            content.len() as u64 > MAX_ENTRY_BYTES,
+            total > MAX_TOTAL_BYTES,
+        ) {
+            (false, false) => {}
+            (true, _) | (_, true) => return Err(BackupError::TooLarge(name)),
+        }
+        entries
+            .insert(name.clone(), content)
+            .map_or(Ok(()), |_| Err(BackupError::DuplicateEntry(name)))?;
+    }
+    Ok(entries)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::BTreeMap, path::PathBuf};
+
+    use mihomo_client::Mode;
+
+    use super::*;
+    use crate::settings::{BackupSchedule, BackupSettings, CoreSettings, WebDavSettings};
+
+    /// Every file and directory under `root`, keyed by relative path; directories end in `/`.
+    fn tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
+        let mut entries = BTreeMap::new();
+        let mut pending = vec![root.to_path_buf()];
+        while let Some(dir) = pending.pop() {
+            for entry in fs::read_dir(&dir).unwrap() {
+                let path: PathBuf = entry.unwrap().path();
+                let relative = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
+                match path.is_dir() {
+                    true => {
+                        entries.insert(format!("{relative}/"), Vec::new());
+                        pending.push(path);
+                    }
+                    false => {
+                        entries.insert(relative, fs::read(&path).unwrap());
+                    }
+                }
+            }
+        }
+        entries
+    }
+
+    fn lay_out(root: &Path, files: &[(&str, &[u8])]) {
+        files.iter().for_each(|(name, contents)| {
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, contents).unwrap();
+        });
+    }
+
+    fn manifest_json(app_id: &str, version: u32) -> Vec<u8> {
+        serde_json::to_vec(&Manifest {
+            app_id: app_id.to_owned(),
+            version,
+            created_at: 1_700_000_000,
+        })
+        .unwrap()
+    }
+
+    fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, content) in entries {
+            writer
+                .start_file(*name, SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(content).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    const INDEX: &[u8] = b"active = \"work\"\n\n[[profile]]\nid = \"work\"\n";
+
+    #[test]
+    fn export_then_import_reproduces_the_files() {
+        let source = tempfile::tempdir().unwrap();
+        let source_paths = AppPaths::at(source.path());
+        Settings {
+            core: CoreSettings {
+                mode: Mode::Global,
+                mixed_port: 7899,
+                ..CoreSettings::default()
+            },
+            backup: BackupSettings {
+                webdav: Some(WebDavSettings {
+                    url: "https://dav.example.com/clash-zone/".into(),
+                    username: "me".into(),
+                    password: "hunter2".into(),
+                }),
+                schedule: BackupSchedule::Weekly,
+            },
+            ..Settings::default()
+        }
+        .save(&source_paths.settings_file())
+        .unwrap();
+        lay_out(
+            source.path(),
+            &[
+                ("profiles.toml", INDEX),
+                ("profiles/work.yaml", b"proxies: []\n"),
+                ("profiles/home.yaml", b"mixed-port: 1\n"),
+                ("overlays/work.yaml", b"rules: []\n"),
+                ("profiles/notes.txt", b"not a profile"),
+                ("core/runtime.yaml", b"not backed up"),
+            ],
+        );
+        let archive = source.path().join("out/backup.zip");
+        export(&source_paths, &archive).unwrap();
+
+        let target = tempfile::tempdir().unwrap();
+        lay_out(
+            target.path(),
+            &[
+                ("settings.toml", b"[core]\nmixed-port = 1\n"),
+                ("profiles/stale.yaml", b"stale"),
+                ("overlays/stale.yaml", b"stale"),
+                ("core/runtime.yaml", b"keep me"),
+            ],
+        );
+        let manifest = import(&AppPaths::at(target.path()), &archive).unwrap();
+
+        let mut expected = tree(source.path());
+        expected.retain(|name, _| !name.starts_with("out") && name != "profiles/notes.txt");
+        expected.insert("core/runtime.yaml".to_owned(), b"keep me".to_vec());
+        assert_eq!(
+            (manifest.clone(), tree(target.path())),
+            (
+                Manifest {
+                    app_id: APP_ID.to_owned(),
+                    version: 1,
+                    created_at: manifest.created_at,
+                },
+                expected
+            )
+        );
+    }
+
+    #[test]
+    fn exporting_a_fresh_home_yields_default_settings() {
+        let home = tempfile::tempdir().unwrap();
+        let bytes = export_bytes(&AppPaths::at(home.path())).unwrap();
+
+        let target = tempfile::tempdir().unwrap();
+        import_bytes(&AppPaths::at(target.path()), &bytes).unwrap();
+        assert_eq!(
+            tree(target.path()),
+            BTreeMap::from([
+                (
+                    "settings.toml".to_owned(),
+                    toml::to_string_pretty(&Settings::default())
+                        .unwrap()
+                        .into_bytes()
+                ),
+                ("profiles/".to_owned(), Vec::new()),
+                ("overlays/".to_owned(), Vec::new()),
+            ])
+        );
+    }
+
+    #[test]
+    fn rejected_archives_leave_the_home_untouched() {
+        let settings: &[u8] = b"[core]\nmixed-port = 7890\n";
+        let good = manifest_json(APP_ID, 1);
+        let symlink = {
+            let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+            writer
+                .start_file(MANIFEST, SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(&good).unwrap();
+            writer
+                .start_file(SETTINGS, SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(settings).unwrap();
+            writer
+                .add_symlink(
+                    "profiles/link.yaml",
+                    "/etc/passwd",
+                    SimpleFileOptions::default(),
+                )
+                .unwrap();
+            writer.finish().unwrap().into_inner()
+        };
+        let oversized = vec![0_u8; MAX_ENTRY_BYTES as usize + 1];
+        let cases: Vec<(Vec<u8>, &str)> = vec![
+            (
+                zip_of(&[
+                    (MANIFEST, &good),
+                    (SETTINGS, settings),
+                    ("../evil.yaml", b"x"),
+                ]),
+                "archive contains the unexpected entry `../evil.yaml`",
+            ),
+            (
+                zip_of(&[(MANIFEST, &good), (SETTINGS, settings), ("/etc/evil", b"x")]),
+                "archive contains the unexpected entry `/etc/evil`",
+            ),
+            (
+                zip_of(&[
+                    (MANIFEST, &good),
+                    (SETTINGS, settings),
+                    ("profiles/../../evil.yaml", b"x"),
+                ]),
+                "archive contains the unexpected entry `profiles/../../evil.yaml`",
+            ),
+            (
+                zip_of(&[
+                    (MANIFEST, &good),
+                    (SETTINGS, settings),
+                    ("profiles/sub/deep.yaml", b"x"),
+                ]),
+                "archive contains the unexpected entry `profiles/sub/deep.yaml`",
+            ),
+            (
+                zip_of(&[
+                    (MANIFEST, &good),
+                    (SETTINGS, settings),
+                    ("overlays/.hidden.yaml", b"x"),
+                ]),
+                "archive contains the unexpected entry `overlays/.hidden.yaml`",
+            ),
+            (
+                zip_of(&[
+                    (MANIFEST, &good),
+                    (SETTINGS, settings),
+                    ("profiles\\win.yaml", b"x"),
+                ]),
+                "archive contains the unexpected entry `profiles\\win.yaml`",
+            ),
+            (
+                symlink,
+                "archive contains the symbolic link `profiles/link.yaml`",
+            ),
+            (
+                zip_of(&[
+                    (MANIFEST, &good),
+                    (SETTINGS, settings),
+                    ("profiles/big.yaml", &oversized),
+                ]),
+                "archive is too large: `profiles/big.yaml` exceeds the size limit",
+            ),
+            (
+                zip_of(&[
+                    (MANIFEST, &manifest_json("com.example.Other", 1)),
+                    (SETTINGS, settings),
+                ]),
+                "archive was made by a different app: `com.example.Other`",
+            ),
+            (
+                zip_of(&[(MANIFEST, &manifest_json(APP_ID, 2)), (SETTINGS, settings)]),
+                "archive format version 2 is not supported",
+            ),
+            (
+                zip_of(&[(SETTINGS, settings)]),
+                "archive has no `manifest.json`",
+            ),
+            (
+                zip_of(&[(MANIFEST, &good)]),
+                "archive has no `settings.toml`",
+            ),
+            (
+                b"definitely not a zip".to_vec(),
+                "archive is not a valid zip file: invalid Zip archive: Could not find EOCD",
+            ),
+        ];
+        let home = tempfile::tempdir().unwrap();
+        lay_out(
+            home.path(),
+            &[
+                ("settings.toml", b"[core]\nmixed-port = 1234\n"),
+                ("profiles.toml", INDEX),
+                ("profiles/keep.yaml", b"keep"),
+                ("overlays/keep.yaml", b"keep"),
+            ],
+        );
+        let before = tree(home.path());
+        let paths = AppPaths::at(home.path());
+        let errors: Vec<String> = cases
+            .iter()
+            .map(|(archive, _)| import_bytes(&paths, archive).unwrap_err().to_string())
+            .collect();
+        assert_eq!(
+            (errors, tree(home.path())),
+            (
+                cases
+                    .iter()
+                    .map(|(_, message)| (*message).to_owned())
+                    .collect(),
+                before
+            )
+        );
+    }
+
+    #[test]
+    fn unparseable_settings_or_index_are_rejected() {
+        let good = manifest_json(APP_ID, 1);
+        let home = tempfile::tempdir().unwrap();
+        lay_out(
+            home.path(),
+            &[("settings.toml", b"[core]\nmixed-port = 1234\n")],
+        );
+        let before = tree(home.path());
+        let paths = AppPaths::at(home.path());
+        let bad_settings = zip_of(&[
+            (MANIFEST, &good),
+            (SETTINGS, b"[core]\nmixed-port = \"x\"\n"),
+        ]);
+        let bad_index = zip_of(&[
+            (MANIFEST, &good),
+            (SETTINGS, b""),
+            (PROFILES_INDEX, b"this is = = not toml"),
+        ]);
+        let kinds = [
+            matches!(
+                import_bytes(&paths, &bad_settings),
+                Err(BackupError::InvalidSettings(_))
+            ),
+            matches!(
+                import_bytes(&paths, &bad_index),
+                Err(BackupError::InvalidProfilesIndex(_))
+            ),
+        ];
+        assert_eq!((kinds, tree(home.path())), ([true, true], before));
+    }
+}
