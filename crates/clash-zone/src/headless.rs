@@ -1,0 +1,57 @@
+//! Running the core without a window: for servers, debugging, and end-to-end tests.
+
+use std::time::{Duration, SystemTime};
+
+use tokio::signal::unix::{SignalKind, signal};
+use zone_core::{
+    AppPaths, DeepLink, DesktopIntegration, InstanceMessage, PrimaryInstance, Session,
+};
+
+/// How long to sleep when no profile update is scheduled.
+const IDLE: Duration = Duration::from_secs(60 * 60);
+
+/// Run a session until interrupted, printing core state changes and background events.
+pub async fn run(
+    paths: AppPaths,
+    desktop: DesktopIntegration,
+    mut instance: PrimaryInstance,
+) -> Result<(), String> {
+    let mut session = Session::start(paths, desktop)
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut state = session.core_state();
+    let mut events = session.subscribe();
+    let mut terminate = signal(SignalKind::terminate()).map_err(|error| error.to_string())?;
+    println!("core: {:?}", *state.borrow());
+    loop {
+        let wake = session
+            .next_profile_update(SystemTime::now())
+            .unwrap_or(IDLE);
+        tokio::select! {
+            Ok(()) = state.changed() => println!("core: {:?}", *state.borrow()),
+            Ok(event) = events.recv() => println!("event: {event:?}"),
+            Some(message) = instance.recv() => match message {
+                InstanceMessage::OpenUrl(link) => match DeepLink::parse(&link) {
+                    Some(DeepLink::InstallConfig { url, .. }) => {
+                        match session.import_profile(&url).await {
+                            Ok(profile) => println!("imported profile {}", profile.name),
+                            Err(error) => println!("import failed: {error}"),
+                        }
+                    }
+                    None => println!("ignored link {link}"),
+                },
+                InstanceMessage::Show | InstanceMessage::ToggleWindow => {
+                    println!("no window to show in headless mode");
+                }
+            },
+            () = tokio::time::sleep(wake) => {
+                session.update_due_profiles(SystemTime::now()).await;
+            }
+            _ = tokio::signal::ctrl_c() => break,
+            _ = terminate.recv() => break,
+        }
+    }
+    println!("shutting down");
+    session.shutdown().await;
+    Ok(())
+}

@@ -1,0 +1,16 @@
+[package]
+name = "clash-zone"
+description = "A native desktop client for the mihomo proxy core."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+mihomo-client.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zone-core.workspace = true
+
+[lints]
+workspace = true

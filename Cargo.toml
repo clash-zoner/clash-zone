@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/mihomo-client", "crates/zone-core"]
+members = ["crates/clash-zone", "crates/mihomo-client", "crates/zone-core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -33,6 +33,7 @@ tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = "0.28"
 toml = "1.1"
 tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 url = "2.5"
 base64 = "0.23"
 getrandom = "0.4"
