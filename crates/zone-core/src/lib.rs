@@ -1,0 +1,26 @@
+//! UI-agnostic core of clash-zone.
+//!
+//! It owns the app's files, runs or attaches to mihomo, manages profiles and the runtime config,
+//! and integrates with the desktop (system proxy, autostart, single instance). It has no GUI
+//! dependency, so everything here is testable headless.
+
+mod atomic;
+mod autostart;
+mod backup;
+mod events;
+mod instance;
+mod ipinfo;
+mod overlay;
+mod paths;
+mod profiles;
+mod runtime;
+mod settings;
+mod supervisor;
+mod sysproxy;
+mod unlock;
+
+pub use paths::{APP_ID, AppPaths, BuildFlavor};
+pub use settings::{
+    AttachEndpoint, ControllerSettings, CoreSettings, CoreSource, ProfileSettings, Settings,
+    SettingsError, SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings,
+};

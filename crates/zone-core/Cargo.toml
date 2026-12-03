@@ -1,0 +1,28 @@
+[package]
+name = "zone-core"
+description = "UI-agnostic core of clash-zone: settings, the mihomo supervisor, profiles, and OS integration."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+dirs.workspace = true
+futures-util.workspace = true
+mihomo-client.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "process"] }
+toml.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["full"] }
+
+[lints]
+workspace = true
