@@ -5,6 +5,7 @@
 //! and compare state, never pixels.
 
 mod navigation;
+mod profiles;
 
 use std::sync::{RwLock, RwLockReadGuard};
 

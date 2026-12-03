@@ -103,10 +103,6 @@ pub enum Command {
 
 /// Which file of a profile to edit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    dead_code,
-    reason = "used by the pages, which fill in their modules next"
-)]
 pub enum EditTarget {
     Profile,
     Overlay,

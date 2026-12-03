@@ -9726,6 +9726,7 @@ dependencies = [
  "rust-i18n",
  "tokio",
  "tracing",
+ "url",
  "zone-core",
 ]
 

@@ -12,6 +12,7 @@ mihomo-client.workspace = true
 rust-i18n.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
 tracing.workspace = true
+url.workspace = true
 zone-core.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
