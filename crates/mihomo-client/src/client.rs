@@ -103,7 +103,7 @@ impl Client {
         level = "debug",
         skip(self, query, payload),
         fields(path = %segments.join("/")),
-        err
+        err(level = "debug")
     )]
     pub(crate) async fn call(
         &self,

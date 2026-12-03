@@ -112,7 +112,7 @@ impl Client {
         })
     }
 
-    #[tracing::instrument(level = "debug", skip(self, query), err)]
+    #[tracing::instrument(level = "debug", skip(self, query), err(level = "debug"))]
     async fn connect(&self, path: &str, query: &[(&str, String)]) -> Result<Socket> {
         let mut url = self.url(&[path]);
         url.query_pairs_mut().extend_pairs(query);
