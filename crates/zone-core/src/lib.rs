@@ -7,6 +7,7 @@
 mod atomic;
 mod autostart;
 mod backup;
+mod error_chain;
 mod events;
 #[cfg(test)]
 mod fake_http;
@@ -30,6 +31,7 @@ pub use backup::{
 };
 pub use events::{CoreEvent, CoreState};
 pub use instance::{Instance, InstanceError, InstanceMessage, PrimaryInstance};
+pub use ipinfo::{IpInfo, IpInfoClient, IpInfoError, Provider, ProviderFailure, ProviderKind};
 pub use overlay::{Insertions, Overlay, OverlayError, compose as compose_overlay};
 pub use paths::{APP_ID, AppPaths, BuildFlavor};
 pub use profiles::{

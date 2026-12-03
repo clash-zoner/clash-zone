@@ -27,6 +27,8 @@ use std::io;
 
 use serde::{Deserialize, Serialize};
 
+use crate::error_chain::error_chain;
+
 pub use cache::UnlockCache;
 pub use probe::Probe;
 pub use runner::UnlockRunner;
@@ -109,15 +111,7 @@ pub enum UnlockError {
 
 impl From<reqwest::Error> for UnlockError {
     fn from(error: reqwest::Error) -> Self {
-        let chain = std::iter::successors(Some(&error as &dyn std::error::Error), |cause| {
-            cause.source()
-        });
-        Self::Request(
-            chain
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join(": "),
-        )
+        Self::Request(error_chain(&error))
     }
 }
 
