@@ -57,7 +57,24 @@ pub enum CoreSource {
         binary: Option<PathBuf>,
     },
     /// The app controls a mihomo someone else runs, such as a system service.
-    Attach { endpoint: AttachEndpoint },
+    Attach {
+        endpoint: AttachEndpoint,
+        #[serde(default)]
+        delivery: ConfigDelivery,
+    },
+}
+
+/// How a runtime config reaches an attached core.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum ConfigDelivery {
+    /// Sent inline with the reload; the core forgets it when it restarts (e.g. nixpkgs'
+    /// `services.mihomo`, whose config file the app cannot write).
+    #[default]
+    Payload,
+    /// Written into a directory the core's `SAFE_PATHS` allows, then reloaded by path, so it
+    /// survives a restart (clash-zone's own NixOS service mode).
+    SharedDir { path: PathBuf },
 }
 
 impl Default for CoreSource {
@@ -265,6 +282,9 @@ mod tests {
                     endpoint: AttachEndpoint::Http {
                         url: "http://127.0.0.1:9090".into(),
                         secret: Some("s3cret".into()),
+                    },
+                    delivery: ConfigDelivery::SharedDir {
+                        path: "/var/lib/clash-zone/config".into(),
                     },
                 },
                 mode: Mode::Global,

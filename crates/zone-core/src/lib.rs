@@ -19,8 +19,10 @@ mod supervisor;
 mod sysproxy;
 mod unlock;
 
+pub use events::CoreState;
 pub use paths::{APP_ID, AppPaths, BuildFlavor};
 pub use settings::{
-    AttachEndpoint, ControllerSettings, CoreSettings, CoreSource, ProfileSettings, Settings,
-    SettingsError, SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings,
+    AttachEndpoint, ConfigDelivery, ControllerSettings, CoreSettings, CoreSource, ProfileSettings,
+    Settings, SettingsError, SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings,
 };
+pub use supervisor::{Ownership, Supervisor, SupervisorError};

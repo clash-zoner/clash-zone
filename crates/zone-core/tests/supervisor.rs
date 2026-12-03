@@ -1,0 +1,234 @@
+//! The supervisor against a real mihomo (`MIHOMO_BIN`, set by the devshell); skipped without it.
+//! Setup failures should abort a test loudly, so test helpers may `unwrap`.
+#![allow(clippy::unwrap_used)]
+
+use std::{net::TcpListener, path::PathBuf, time::Duration};
+
+use mihomo_client::{Client, Endpoint};
+use tempfile::TempDir;
+use tokio::sync::watch;
+use zone_core::{
+    AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, CoreState, Ownership,
+    Supervisor, SupervisorError,
+};
+
+struct Fixture {
+    _home: TempDir,
+    paths: AppPaths,
+    core: CoreSettings,
+}
+
+fn free_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+fn mihomo() -> Option<PathBuf> {
+    let binary = std::env::var_os("MIHOMO_BIN").map(PathBuf::from);
+    if binary.is_none() {
+        eprintln!("MIHOMO_BIN is unset; skipping supervisor test");
+    }
+    binary
+}
+
+/// A temp home with a minimal runtime config on a free mixed port.
+fn fixture(binary: PathBuf) -> Fixture {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    let core = CoreSettings {
+        source: CoreSource::Managed {
+            binary: Some(binary),
+        },
+        mixed_port: free_port(),
+        ..CoreSettings::default()
+    };
+    std::fs::create_dir_all(paths.core_home()).unwrap();
+    std::fs::write(
+        paths.runtime_config(),
+        format!(
+            "mixed-port: {}\nmode: rule\nlog-level: info\ngeo-auto-update: false\nrules:\n  - MATCH,DIRECT\n",
+            core.mixed_port
+        ),
+    )
+    .unwrap();
+    Fixture {
+        _home: home,
+        paths,
+        core,
+    }
+}
+
+async fn reaches(
+    state: &mut watch::Receiver<CoreState>,
+    wanted: fn(&CoreState) -> bool,
+) -> CoreState {
+    tokio::time::timeout(Duration::from_secs(15), state.wait_for(wanted))
+        .await
+        .unwrap()
+        .unwrap()
+        .clone()
+}
+
+/// The pid of the mihomo whose command line mentions `home`.
+#[cfg(target_os = "linux")]
+fn core_pid(home: &std::path::Path) -> i32 {
+    let needle = home.to_string_lossy().into_owned();
+    std::fs::read_dir("/proc")
+        .unwrap()
+        .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<i32>().ok())
+        .find(|pid| {
+            std::fs::read(format!("/proc/{pid}/cmdline"))
+                .map(|line| String::from_utf8_lossy(&line).contains(&needle))
+                .unwrap_or(false)
+        })
+        .unwrap()
+}
+
+#[tokio::test]
+async fn manages_the_core_lifecycle() {
+    let Some(binary) = mihomo() else { return };
+    let fixture = fixture(binary);
+    let supervisor = Supervisor::launch(&fixture.paths, &fixture.core)
+        .await
+        .unwrap();
+    let version = supervisor.client().version().await.unwrap().version;
+    let mixed_line = format!("127.0.0.1:{}", fixture.core.mixed_port);
+    let logged_listener = tokio::time::timeout(Duration::from_secs(5), async {
+        while !supervisor
+            .output()
+            .iter()
+            .any(|line| line.contains(&mixed_line))
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .is_ok();
+    assert_eq!(
+        (
+            supervisor.ownership(),
+            supervisor.state().borrow().clone(),
+            logged_listener,
+        ),
+        (Ownership::Managed, CoreState::Running { version }, true)
+    );
+    let client = supervisor.client().clone();
+    supervisor.shutdown().await;
+    assert!(client.version().await.is_err());
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn restarts_a_crashed_core() {
+    use nix::{sys::signal, unistd::Pid};
+
+    let Some(binary) = mihomo() else { return };
+    let fixture = fixture(binary);
+    let supervisor = Supervisor::launch(&fixture.paths, &fixture.core)
+        .await
+        .unwrap();
+    let mut state = supervisor.state();
+    signal::kill(
+        Pid::from_raw(core_pid(fixture.paths.home())),
+        signal::Signal::SIGKILL,
+    )
+    .unwrap();
+    let restarting = reaches(&mut state, |current| {
+        matches!(current, CoreState::Restarting { .. })
+    })
+    .await;
+    reaches(&mut state, |current| {
+        matches!(current, CoreState::Running { .. })
+    })
+    .await;
+    assert!(matches!(
+        restarting,
+        CoreState::Restarting {
+            attempt: 1,
+            after,
+            ..
+        } if after == Duration::from_secs(1)
+    ));
+    supervisor.client().version().await.unwrap();
+    supervisor.shutdown().await;
+}
+
+#[tokio::test]
+async fn reports_why_the_core_did_not_start() {
+    let Some(binary) = mihomo() else { return };
+    let busy = fixture(binary.clone());
+    let _taken = TcpListener::bind(("127.0.0.1", busy.core.mixed_port)).unwrap();
+    let missing = fixture(binary);
+    std::fs::remove_file(missing.paths.runtime_config()).unwrap();
+    let port_error = match Supervisor::launch(&busy.paths, &busy.core).await {
+        Err(SupervisorError::Start(reason)) => reason,
+        other => panic!("expected a start failure, got {other:?}"),
+    };
+    assert_eq!(
+        (
+            port_error.starts_with(&format!("port {} is not available", busy.core.mixed_port)),
+            matches!(
+                Supervisor::launch(&missing.paths, &missing.core).await,
+                Err(SupervisorError::MissingRuntimeConfig(path)) if path == missing.paths.runtime_config()
+            ),
+        ),
+        (true, true)
+    );
+}
+
+#[tokio::test]
+async fn attaches_without_owning_the_core() {
+    let Some(binary) = mihomo() else { return };
+    let external = fixture(binary.clone());
+    let socket = external.paths.home().join("external.sock");
+    let mut process = tokio::process::Command::new(&binary)
+        .arg("-d")
+        .arg(external.paths.core_home())
+        .arg("-f")
+        .arg(external.paths.runtime_config())
+        .arg("-ext-ctl-unix")
+        .arg(&socket)
+        .stdout(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let direct = Client::new(Endpoint::Unix(socket.clone())).unwrap();
+    let version = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match direct.version().await {
+                Ok(version) => return version.version,
+                Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+            }
+        }
+    })
+    .await
+    .unwrap();
+    let core = CoreSettings {
+        source: CoreSource::Attach {
+            endpoint: AttachEndpoint::Unix { path: socket },
+            delivery: ConfigDelivery::Payload,
+        },
+        ..CoreSettings::default()
+    };
+    let supervisor = Supervisor::launch(&external.paths, &core).await.unwrap();
+    assert_eq!(
+        (
+            supervisor.ownership(),
+            supervisor.state().borrow().clone(),
+            supervisor.output(),
+        ),
+        (
+            Ownership::Attached,
+            CoreState::Attached {
+                version: version.clone()
+            },
+            Vec::<String>::new(),
+        )
+    );
+    supervisor.shutdown().await;
+    assert_eq!(direct.version().await.unwrap().version, version);
+    process.kill().await.unwrap();
+}
