@@ -246,6 +246,7 @@ pub struct UiSettings {
     pub accent: Option<String>,
     pub font_family: Option<String>,
     pub close_to_tray: bool,
+    pub hotkeys: HotkeySettings,
 }
 
 impl Default for UiSettings {
@@ -256,8 +257,18 @@ impl Default for UiSettings {
             accent: None,
             font_family: None,
             close_to_tray: true,
+            hotkeys: HotkeySettings::default(),
         }
     }
+}
+
+/// Global shortcuts as `Ctrl+Alt+P`-style accelerators. Unset ones are not registered, so a
+/// fresh install never grabs keys or asks the desktop for permission.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct HotkeySettings {
+    pub toggle_window: Option<String>,
+    pub toggle_system_proxy: Option<String>,
 }
 
 /// Light, dark, or following the desktop.

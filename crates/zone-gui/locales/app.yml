@@ -122,3 +122,10 @@ notice.backup_uploaded:
 notice.webdav_not_set:
   en: No WebDAV server is set up.
   zh-CN: 尚未设置 WebDAV 服务器。
+
+hotkey.toggle_window:
+  en: Show or hide the clash-zone window
+  zh-CN: 显示或隐藏 clash-zone 窗口
+hotkey.toggle_system_proxy:
+  en: Turn the system proxy on or off
+  zh-CN: 开启或关闭系统代理

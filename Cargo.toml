@@ -15,7 +15,9 @@ zone-core = { path = "crates/zone-core" }
 zone-gui = { path = "crates/zone-gui" }
 
 dirs = "6.0"
+ashpd = "0.13"
 futures-util = "0.3"
+global-hotkey = "0.8"
 gpui-kit = "=0.11.0"
 ksni = "0.3"
 httpdate = "1.0"

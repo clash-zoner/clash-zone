@@ -12,12 +12,13 @@ use tokio::{
     },
 };
 use zone_core::{
-    AppPaths, CoreEvent, CoreState, DeepLink, DesktopIntegration, InstanceMessage, PrimaryInstance,
-    Session,
+    AppPaths, CoreEvent, CoreState, DeepLink, DesktopIntegration, HotkeySettings, InstanceMessage,
+    PrimaryInstance, Session, Switch,
 };
 
 use super::{
     feeds::Feeds,
+    hotkeys::{Action, Hotkeys},
     protocol::{Command, Data, Event, Severity, WindowRequest},
     tray::Tray,
 };
@@ -44,6 +45,11 @@ pub(super) struct Worker {
     /// Followed while the loop waits; replaced whenever the session or its core is replaced.
     state: Option<watch::Receiver<CoreState>>,
     core_events: Option<broadcast::Receiver<CoreEvent>>,
+    hotkeys: Hotkeys,
+    /// The shortcuts `hotkeys` registered, so a save that leaves them alone does not re-bind
+    /// them (on Wayland that asks the user again).
+    bound_hotkeys: Option<HotkeySettings>,
+    hotkey_presses: UnboundedSender<Action>,
 }
 
 impl Worker {
@@ -104,6 +110,12 @@ impl Worker {
         self.send(Event::SystemProxy(session.system_proxy()));
         self.send(profiles_event(session));
         self.tray.update(session);
+        let wanted = session.settings().ui.hotkeys.clone();
+        if self.bound_hotkeys.as_ref() != Some(&wanted) {
+            self.hotkeys = Hotkeys::none();
+            self.hotkeys = Hotkeys::start(&wanted, self.hotkey_presses.clone());
+            self.bound_hotkeys = Some(wanted);
+        }
     }
 
     pub(super) async fn refresh_all(&self, data: &[Data]) {
@@ -168,6 +180,19 @@ impl Worker {
         }
     }
 
+    async fn on_hotkey(&mut self, action: Action) {
+        match action {
+            Action::ToggleWindow => self.send(Event::Window(WindowRequest::Toggle)),
+            Action::ToggleSystemProxy => {
+                let next = match self.session.as_ref().map(Session::system_proxy) {
+                    Some(Switch::On) => Switch::Off,
+                    Some(Switch::Off) | None => Switch::On,
+                };
+                self.handle(Command::SetSystemProxy(next)).await;
+            }
+        }
+    }
+
     fn on_core_event(&self, event: CoreEvent) {
         match event {
             CoreEvent::ProfileUpdated { .. } => {
@@ -207,6 +232,7 @@ pub(super) async fn run(
     commands_for_tray: UnboundedSender<Command>,
     events: UnboundedSender<Event>,
 ) {
+    let (hotkey_presses, mut hotkeys) = tokio::sync::mpsc::unbounded_channel();
     let mut worker = Worker {
         tray: Tray::start(commands_for_tray, events.clone()).await,
         paths,
@@ -216,6 +242,9 @@ pub(super) async fn run(
         feeds: Feeds::default(),
         state: None,
         core_events: None,
+        hotkeys: Hotkeys::none(),
+        bound_hotkeys: None,
+        hotkey_presses,
     };
     worker.start_session().await;
     // A signal quits like the tray's Quit, so the core stops and the proxy is restored.
@@ -259,6 +288,7 @@ pub(super) async fn run(
                 }
             }
             Some(message) = instance.recv() => worker.on_instance(message).await,
+            Some(action) = hotkeys.recv() => worker.on_hotkey(action).await,
             Some(()) = async { terminate.as_mut()?.recv().await } => {
                 worker.send(Event::Window(WindowRequest::Quit));
             }

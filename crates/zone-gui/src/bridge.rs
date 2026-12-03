@@ -3,6 +3,7 @@
 
 mod feeds;
 mod handle;
+mod hotkeys;
 mod protocol;
 mod tray;
 mod worker;

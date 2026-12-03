@@ -15,6 +15,9 @@ tracing.workspace = true
 zone-core.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Same reactor as GPUI's own ashpd use; the two features cannot be mixed.
+ashpd = { workspace = true, default-features = false, features = ["async-io", "global_shortcuts"] }
+global-hotkey.workspace = true
 ksni.workspace = true
 
 [dev-dependencies]
