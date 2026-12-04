@@ -58,7 +58,8 @@ pub(super) async fn validate(
 /// it; if the reload fails, the last good config is put back and reloaded, so the core never keeps
 /// running a half-applied change. A shared directory gets its previous `config.yaml` back the same
 /// way, so the service does not restart on a config that did not work. A core that takes payloads
-/// gets the last one it took back.
+/// gets the last one it took back. An attached core records each config it took
+/// ([`Supervisor::took_config`]).
 #[tracing::instrument(level = "debug", skip_all, err)]
 pub(super) async fn deliver(
     paths: &AppPaths,
@@ -102,7 +103,7 @@ pub(super) async fn deliver(
             delivery: ConfigDelivery::Payload,
             ..
         } => {
-            let last = supervisor.last_payload();
+            let last = supervisor.last_config();
             let running = last.as_deref().map(listening::of).unwrap_or_default();
             let reloaded = match client
                 .reload_config(&ReloadSource::Payload(yaml.to_owned()))
@@ -113,7 +114,7 @@ pub(super) async fn deliver(
             };
             match reloaded {
                 Ok(()) => {
-                    supervisor.took_payload(yaml);
+                    supervisor.took_config(yaml);
                     Ok(())
                 }
                 Err(error) => {
@@ -156,7 +157,10 @@ pub(super) async fn deliver(
                 Err(error) => Err(error.into()),
             };
             match reloaded {
-                Ok(()) => Ok(()),
+                Ok(()) => {
+                    supervisor.took_config(yaml);
+                    Ok(())
+                }
                 Err(error) => {
                     tracing::warn!(%error, "reload failed; restoring the shared config");
                     // Without an earlier file the new one is only removed: mihomo reloading a

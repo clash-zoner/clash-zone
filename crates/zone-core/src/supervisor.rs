@@ -64,9 +64,10 @@ pub struct Supervisor {
     state: watch::Receiver<CoreState>,
     commands: Option<mpsc::Sender<Command>>,
     output: OutputRing,
-    /// The last config payload the core took from this supervisor. It is kept no longer than the
-    /// supervisor, so it is only ever handed back to the core that took it.
-    payload: Mutex<Option<String>>,
+    /// The last config the core took from this supervisor, as a payload or from the shared
+    /// directory. It is kept no longer than the supervisor, so it is only ever handed back to the
+    /// core that took it.
+    delivered: Mutex<Option<String>>,
 }
 
 impl Supervisor {
@@ -125,7 +126,7 @@ impl Supervisor {
             state,
             commands: Some(commands),
             output,
-            payload: Mutex::default(),
+            delivered: Mutex::default(),
         };
         let reason = match first {
             CoreState::Running { .. } => return Ok(supervisor),
@@ -154,7 +155,7 @@ impl Supervisor {
             state,
             commands: None,
             output: OutputRing::default(),
-            payload: Mutex::default(),
+            delivered: Mutex::default(),
         })
     }
 
@@ -162,21 +163,25 @@ impl Supervisor {
         &self.client
     }
 
-    /// The mihomo binary used to validate configs: the one a managed core runs, or a local one
-    /// when attached (none if mihomo is not installed).
-    /// The payload the core took last, as [`Supervisor::took_payload`] recorded it.
-    pub(crate) fn last_payload(&self) -> Option<String> {
-        self.payload
+    /// The config the core took last from the app, as [`Supervisor::took_config`] recorded it;
+    /// `None` while it runs a config of its own.
+    pub(crate) fn last_config(&self) -> Option<String> {
+        self.delivered
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
 
-    /// Record `yaml` as the payload the core runs now.
-    pub(crate) fn took_payload(&self, yaml: &str) {
-        *self.payload.lock().unwrap_or_else(PoisonError::into_inner) = Some(yaml.to_owned());
+    /// Record `yaml` as the config the core runs now, delivered by the app.
+    pub(crate) fn took_config(&self, yaml: &str) {
+        *self
+            .delivered
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(yaml.to_owned());
     }
 
+    /// The mihomo binary used to validate configs: the one a managed core runs, or a local one
+    /// when attached (none if mihomo is not installed).
     pub fn binary(&self) -> Option<&Path> {
         self.binary.as_deref()
     }

@@ -5,12 +5,15 @@
 
 mod support;
 
-use std::net::TcpListener;
+use std::{
+    net::TcpListener,
+    path::{Path, PathBuf},
+};
 
 use mihomo_client::Mode;
 use zone_core::{
     AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, DesktopIntegration,
-    Session, Settings,
+    ProfileStore, Session, Settings,
 };
 
 use support::{attach_with, home, own_config_core, run_core};
@@ -75,22 +78,28 @@ async fn a_failed_reload_keeps_the_mode_an_attached_core_taking_payloads_was_swi
     assert_eq!(outcome, global_kept());
 }
 
-#[tokio::test]
-async fn a_failed_reload_keeps_the_mode_a_shared_directory_core_was_switched_to() {
-    let Some((dir, paths)) = home() else { return };
-    let shared = dir.path().join("shared");
+/// What the service's `config.yaml` holds before the app delivers anything.
+const SEED: &str = "geo-auto-update: false\nrules:\n  - MATCH,DIRECT\n";
+
+/// A mihomo run on `config.yaml` in a shared directory under `dir`, holding [`SEED`]. Returns the
+/// process, the source that attaches to it, and its config file.
+async fn shared_dir_core(dir: &Path) -> (tokio::process::Child, CoreSource, PathBuf) {
+    let shared = dir.join("shared");
     std::fs::create_dir_all(&shared).unwrap();
     let config = shared.join("config.yaml");
-    std::fs::write(
-        &config,
-        "geo-auto-update: false\nrules:\n  - MATCH,DIRECT\n",
-    )
-    .unwrap();
-    let (mut process, socket) = run_core(dir.path(), &config, &shared, |_| true).await;
+    std::fs::write(&config, SEED).unwrap();
+    let (process, socket) = run_core(dir, &config, &shared, |_| true).await;
     let source = CoreSource::Attach {
         endpoint: AttachEndpoint::Unix { path: socket },
         delivery: ConfigDelivery::SharedDir { path: shared },
     };
+    (process, source, config)
+}
+
+#[tokio::test]
+async fn a_failed_reload_keeps_the_mode_a_shared_directory_core_was_switched_to() {
+    let Some((dir, paths)) = home() else { return };
+    let (mut process, source, config) = shared_dir_core(dir.path()).await;
     let outcome = mode_after_a_failed_reload(&paths, source).await;
     // The service starts on this file again when it restarts.
     let on_restart = std::fs::read_to_string(&config)
@@ -103,5 +112,31 @@ async fn a_failed_reload_keeps_the_mode_a_shared_directory_core_was_switched_to(
     assert_eq!(
         (outcome, on_restart),
         (global_kept(), vec!["mode: global".to_owned()])
+    );
+}
+
+#[tokio::test]
+async fn a_mode_change_leaves_a_shared_config_the_app_did_not_deliver_as_it_is() {
+    let Some((dir, paths)) = home() else { return };
+    let (mut process, source, config) = shared_dir_core(dir.path()).await;
+    attach_with(&paths, source);
+    // The active profile is one mihomo rejects, so the service keeps its own config.
+    let store = ProfileStore::open(paths.clone()).unwrap();
+    let broken = "proxies:\n  - { name: only, type: direct }\nrules:\n  - MATCH,Missing\n";
+    let id = store.add_local("Broken", broken).unwrap().id;
+    store.set_active(&id).unwrap();
+    let mut session = Session::start(paths, DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let switched = session
+        .set_mode(Mode::Global)
+        .await
+        .map_err(|error| error.to_string());
+    let running = session.client().configs().await.unwrap().mode;
+    session.shutdown().await;
+    process.kill().await.unwrap();
+    assert_eq!(
+        (switched, running, std::fs::read_to_string(&config).unwrap()),
+        (Ok(()), Mode::Global, SEED.to_owned())
     );
 }
