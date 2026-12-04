@@ -1,0 +1,399 @@
+# app.yml
+nav.home: 홈
+nav.proxies: 프록시
+nav.profiles: 프로필
+nav.connections: 연결
+nav.rules: 규칙
+nav.logs: 로그
+nav.unlock: 잠금 해제 확인
+nav.settings: 설정
+core.running: "코어 %{version}"
+core.attached: "연결된 코어 %{version}"
+core.starting: 코어 시작 중…
+core.restarting: "코어 재시작 중 (%{attempt}번째 시도)"
+core.failed: 코어 중지됨
+core.stopped: 코어 실행 안 됨
+mode.rule: 규칙
+mode.global: 전역
+mode.direct: 직접 연결
+title.system_proxy_on: 시스템 프록시
+start_failed.title: 코어를 시작하지 못했습니다
+start_failed.hint: 코어 설정을 확인한 뒤 저장하면 다시 시도합니다.
+start_failed.open_settings: 설정 열기
+tray.show: 창 표시
+tray.system_proxy: 시스템 프록시
+tray.tun: TUN 모드
+tray.profiles: 프로필
+tray.quit: 종료
+notice.core_not_running: 코어가 실행 중이 아닙니다.
+notice.bad_link: "clash-zone이 인식할 수 없는 링크입니다: %{link}"
+notice.update_failed: "%{name} 프로필을 업데이트하지 못했습니다: %{reason}"
+notice.profile_imported: "%{name} 프로필을 가져왔습니다"
+notice.profile_updated: "%{name} 프로필을 업데이트했습니다"
+notice.config_reloaded: 구성을 다시 불러왔습니다
+notice.dns_flushed: DNS 캐시를 비웠습니다
+notice.fakeip_flushed: Fake-IP 캐시를 비웠습니다
+notice.backup_exported: 백업을 저장했습니다
+notice.backup_restored: 백업을 복원했습니다
+notice.backup_uploaded: 백업을 업로드했습니다
+notice.webdav_not_set: WebDAV 서버가 설정되지 않았습니다.
+hotkey.toggle_window: clash-zone 창 표시/숨기기
+hotkey.toggle_system_proxy: 시스템 프록시 켜기/끄기
+
+# connections.yml
+connections.filter: 호스트, 프로세스, 체인 또는 규칙으로 필터
+connections.columns: 열
+connections.all: 전체
+connections.tcp: TCP
+connections.udp: UDP
+connections.count: "연결 %{count}개"
+connections.reconnecting: 다시 연결하는 중…
+connections.empty: 연결이 없습니다.
+connections.details: 연결 세부 정보
+connections.close: 연결 끊기
+connections.close_all: 모두 끊기
+connections.close_all_title: 모든 연결을 끊을까요?
+connections.close_all_body: 열려 있는 모든 연결이 끊어지며, 앱은 스스로 다시 연결합니다.
+connections.cancel: 취소
+connections.col.host: 호스트
+connections.col.network: 네트워크
+connections.col.type: 유형
+connections.col.chains: 체인
+connections.col.rule: 규칙
+connections.col.upload: 업로드
+connections.col.download: 다운로드
+connections.col.upload_speed: 업로드 속도
+connections.col.download_speed: 다운로드 속도
+connections.col.age: 지속 시간
+connections.detail.host: 호스트
+connections.detail.destination: 대상
+connections.detail.remote_destination: 원격 대상
+connections.detail.source: 출발지
+connections.detail.network: 네트워크
+connections.detail.type: 유형
+connections.detail.inbound: 인바운드
+connections.detail.process: 프로세스
+connections.detail.process_path: 프로세스 경로
+connections.detail.dns_mode: DNS 모드
+connections.detail.rule: 규칙
+connections.detail.payload: 규칙 페이로드
+connections.detail.chains: 체인
+connections.detail.start: 시작 시각
+connections.detail.upload: 업로드
+connections.detail.download: 다운로드
+connections.detail.id: ID
+
+# home.yml
+home.core: 코어
+home.core_state: 상태
+home.core_running: 실행 중
+home.core_attached: 외부 코어에 연결됨
+home.core_starting: 시작 중…
+home.core_restarting: "재시작 중 (%{attempt}번째 시도)"
+home.core_failed: "중지됨: %{reason}"
+home.core_stopped: 실행 안 됨
+home.core_version: 버전
+home.core_memory: 메모리
+home.core_restart: 코어 재시작
+home.mode: 모드
+home.mode_hint: 규칙 모드는 프로필의 규칙을 따르고, 전역 모드는 모든 트래픽을 하나의 그룹으로 보내며, 직접 연결은 프록시를 거치지 않습니다.
+home.traffic: 트래픽
+home.traffic_upload: 업로드
+home.traffic_download: 다운로드
+home.traffic_total: "이번 세션 %{total}"
+home.traffic_waiting: 트래픽 데이터를 기다리는 중…
+home.traffic_ago: "%{seconds}초 전"
+home.range_1: 1분
+home.range_5: 5분
+home.range_10: 10분
+home.routing: 라우팅
+home.system_proxy: 시스템 프록시
+home.system_proxy_hint: 이 컴퓨터의 앱이 로컬 프록시 포트를 사용하도록 합니다.
+home.tun: TUN 모드
+home.tun_hint: 가상 네트워크 장치로 모든 트래픽을 처리합니다. 관리자 권한이 필요할 수 있습니다.
+home.profile: 활성 프로필
+home.profile_updated: 업데이트 시각
+home.profile_usage: 사용량
+home.profile_used_of: "%{used} / %{total}"
+home.profile_used: "%{used} 사용"
+home.profile_expiry: 만료일
+home.profile_no_expiry: 만료 없음
+home.profile_update: 지금 업데이트
+home.profile_open: 모든 프로필
+home.profile_empty: 활성 프로필 없음
+home.profile_empty_hint: 프로필 페이지에서 구독이나 로컬 파일을 가져와 시작하세요.
+home.profile_empty_action: 프로필로 이동
+home.proxy: 현재 프록시
+home.proxy_group: 그룹
+home.proxy_selected: 선택됨
+home.proxy_delay: 지연 시간
+home.proxy_delay_ms: "%{ms} ms"
+home.proxy_testing: 테스트 중…
+home.proxy_timeout: 시간 초과
+home.proxy_test: 지연 시간 테스트
+home.proxy_none: 아직 프록시 그룹이 없습니다. 프로필을 활성화하면 불러옵니다.
+home.ip: 출구 IP
+home.ip_refresh: 다시 조회
+home.ip_empty: 아직 조회하지 않았습니다.
+home.ip_failed: "조회 실패: %{reason}"
+
+# logs.yml
+logs.search: 로그 검색
+logs.level.debug: 디버그
+logs.level.info: 정보
+logs.level.warning: 경고
+logs.level.error: 오류
+logs.level.silent: 무음
+logs.case_sensitive: 대소문자 구분
+logs.whole_word: 단어 단위
+logs.regex: 정규식
+logs.pause: 일시 정지
+logs.resume: 재개
+logs.clear: 지우기
+logs.empty: 아직 로그가 없습니다.
+
+# profiles.yml
+profiles.url_placeholder: "구독 링크 (https://…)"
+profiles.import: 가져오기
+profiles.import_file: 파일 가져오기
+profiles.import_file_prompt: YAML 구성 파일 선택
+profiles.new_local: 새 로컬 프로필
+profiles.update_all: 모두 업데이트
+profiles.error.not_url: "http:// 또는 https://로 시작하는 링크를 입력하세요."
+profiles.error.not_yaml: "YAML 파일이 아닙니다: %{name}"
+profiles.error.unreadable: "%{name} 파일을 읽을 수 없습니다: %{reason}"
+profiles.error.no_name: 프로필 이름을 입력하세요.
+profiles.error.no_yaml: 프로필 YAML을 붙여 넣으세요.
+profiles.local_form.name: 프로필 이름
+profiles.local_form.yaml: 여기에 YAML 구성을 붙여 넣으세요
+profiles.local_form.create: 만들기
+profiles.local_form.cancel: 취소
+profiles.remote: 원격
+profiles.local: 로컬
+profiles.active: 사용 중
+profiles.updated: "%{age} 업데이트됨"
+profiles.age.now: 방금
+profiles.age.minutes: "%{count}분 전"
+profiles.age.hours: "%{count}시간 전"
+profiles.age.days: "%{count}일 전"
+profiles.update_policy: "업데이트: %{interval}"
+profiles.interval.manual: 수동
+profiles.interval.hours: "%{hours}시간"
+profiles.interval.minutes: "%{minutes}분"
+profiles.usage: "%{used} / %{total} 사용"
+profiles.usage_unlimited: "%{used} 사용"
+profiles.expires: "%{date} 만료"
+profiles.expired: "%{date}에 만료됨"
+profiles.empty.title: 아직 프로필이 없습니다
+profiles.empty.hint: "위에 구독 링크를 붙여 넣거나, 제공업체의 clash://install-config 링크를 열거나, YAML 파일을 가져오세요."
+profiles.menu.more: 프로필 작업
+profiles.menu.update: 지금 업데이트
+profiles.menu.edit_yaml: YAML 편집
+profiles.menu.edit_overlay: 덮어쓰기 편집
+profiles.menu.reload: 구성 다시 불러오기
+profiles.menu.rename: 이름 바꾸기
+profiles.menu.interval: 업데이트 간격
+profiles.menu.move_up: 위로 이동
+profiles.menu.move_down: 아래로 이동
+profiles.menu.delete: 삭제
+profiles.rename.title: 프로필 이름 바꾸기
+profiles.rename.confirm: 이름 바꾸기
+profiles.interval.title: 업데이트 간격
+profiles.interval.hint: "%{name} 프로필을 다시 다운로드하는 주기입니다."
+profiles.delete.title: 프로필 삭제
+profiles.delete.message: "%{name} 프로필을 삭제할까요? 구성과 덮어쓰기 설정이 이 컴퓨터에서 제거됩니다."
+profiles.dialog.cancel: 취소
+
+# proxies.yml
+proxies.core_stopped: 코어가 실행 중이 아닙니다.
+proxies.core_stopped_hint: 코어가 실행되면 여기에 프록시 그룹이 표시됩니다.
+proxies.no_groups: 아직 프록시 그룹이 없습니다.
+proxies.no_groups_hint: 프로필을 선택하거나 가져와서 프록시 그룹을 불러오세요.
+proxies.open_profiles: 프로필 열기
+proxies.no_match: 필터와 일치하는 프록시가 없습니다.
+proxies.no_match_hint: 다른 이름을 입력하거나 필터를 지우세요.
+proxies.filter_placeholder: 이름으로 프록시 필터
+proxies.sort: 프록시 정렬
+proxies.sort_config: 구성 순서
+proxies.sort_name: 이름
+proxies.sort_delay: 지연 시간
+proxies.test_all: 모두 테스트
+proxies.test_group: 그룹 테스트
+proxies.unfix: 고정 해제
+proxies.group_summary: "%{name} · %{kind} · 현재: %{now} · %{count}"
+proxies.now: "현재: %{name}"
+proxies.testing: 테스트 중…
+proxies.timeout: 시간 초과
+proxies.untested: 테스트 안 함
+proxies.delay_ms: "%{ms} ms"
+proxies.providers: "프록시 공급자 (%{count})"
+proxies.provider_proxies: "프록시 %{count}개"
+proxies.provider_updated: "%{time} 업데이트됨"
+proxies.provider_never: 업데이트한 적 없음
+proxies.provider_traffic: "%{used} / %{total} 사용"
+proxies.provider_expires: "%{date} 만료"
+proxies.provider_update: 업데이트
+proxies.provider_healthcheck: 상태 확인
+
+# rules.yml
+rules.search: 페이로드, 유형 또는 프록시로 검색
+rules.section_rules: "규칙 (%{count})"
+rules.section_providers: "규칙 공급자 (%{count})"
+rules.index: "#"
+rules.kind: 유형
+rules.payload: 페이로드
+rules.proxy: 프록시
+rules.hits: 적중 수
+rules.empty: 일치하는 규칙이 없습니다.
+rules.no_providers: 이 프로필에는 규칙 공급자가 없습니다.
+rules.update: 업데이트
+rules.update_all: 모두 업데이트
+rules.rule_count: "규칙 %{count}개"
+
+# settings.yml
+settings.core.title: 코어
+settings.core.source: 코어 실행 방식
+settings.core.source_hint: clash-zone이 mihomo를 직접 실행하거나, 다른 곳에서 실행 중인 코어에 연결합니다.
+settings.core.source_managed: 직접 실행
+settings.core.source_attach: 외부 연결
+settings.core.binary: mihomo 실행 파일
+settings.core.binary_hint: 비워 두면 CLASH_ZONE_MIHOMO를 사용하고, 없으면 PATH의 mihomo를 사용합니다.
+settings.core.browse: 찾아보기…
+settings.core.endpoint: 컨트롤러
+settings.core.endpoint_hint: 코어 컨트롤러에 연결하는 방식입니다.
+settings.core.endpoint_unix: Unix 소켓
+settings.core.endpoint_http: HTTP
+settings.core.socket: 소켓 경로
+settings.core.socket_hint: "컨트롤러의 Unix 소켓입니다(예: /run/mihomo/mihomo.sock)."
+settings.core.url: 컨트롤러 URL
+settings.core.url_hint: "예: http://127.0.0.1:9090"
+settings.core.secret: 컨트롤러 시크릿
+settings.core.secret_hint: 코어가 요구하는 시크릿입니다. 없으면 비워 두세요.
+settings.core.delivery: 구성 전달 방식
+settings.core.delivery_hint: 생성된 구성을 코어에 전달하는 방식입니다.
+settings.core.delivery_payload: 다시 불러오기 요청과 함께 전송
+settings.core.delivery_shared_dir: 공유 디렉터리에 쓰기
+settings.core.shared_dir: 공유 디렉터리
+settings.core.shared_dir_hint: 코어의 SAFE_PATHS가 허용하는 디렉터리입니다. 구성이 여기에 기록되어 재시작 후에도 유지됩니다.
+settings.core.port: 혼합 포트
+settings.core.port_hint: 코어가 수신 대기하는 HTTP 및 SOCKS 포트입니다.
+settings.core.allow_lan: LAN 허용
+settings.core.allow_lan_hint: 네트워크의 다른 장치가 프록시를 사용할 수 있게 합니다.
+settings.core.ipv6: IPv6
+settings.core.ipv6_hint: 코어가 IPv6로 이름을 확인하고 연결할 수 있게 합니다.
+settings.core.log_level: 로그 수준
+settings.core.log_level_hint: 코어가 로그에 기록하는 정도입니다.
+settings.core.log_debug: 디버그
+settings.core.log_info: 정보
+settings.core.log_warning: 경고
+settings.core.log_error: 오류
+settings.core.log_silent: 무음
+settings.core.actions: 코어 작업
+settings.core.restart: 코어 재시작
+settings.core.flush_dns: DNS 캐시 비우기
+settings.core.flush_fakeip: Fake-IP 캐시 비우기
+settings.tun.title: TUN 및 외부 컨트롤러
+settings.tun.enable: TUN 모드
+settings.tun.enable_hint: 가상 네트워크 인터페이스로 모든 트래픽을 라우팅합니다. 권한이 필요할 수 있습니다.
+settings.tun.stack: TUN 스택
+settings.tun.stack_hint: TUN 장치가 사용하는 네트워크 스택입니다.
+settings.tun.stack_system: System
+settings.tun.stack_gvisor: gVisor
+settings.tun.stack_mixed: Mixed
+settings.tun.auto_route: 자동 라우팅
+settings.tun.auto_route_hint: 트래픽을 TUN 장치로 보내는 경로를 설정합니다.
+settings.tun.auto_detect: 인터페이스 자동 감지
+settings.tun.auto_detect_hint: 나가는 네트워크 인터페이스를 자동으로 선택합니다.
+settings.tun.dns_hijack: DNS 하이재킹
+settings.tun.dns_hijack_hint: "한 줄에 주소 하나씩 입력합니다(예: any:53)."
+settings.tun.tcp: TCP 컨트롤러 주소
+settings.tun.tcp_hint: "외부 대시보드용입니다(예: 127.0.0.1:9090). 비워 두면 꺼집니다."
+settings.tun.secret: TCP 컨트롤러 시크릿
+settings.tun.secret_hint: 대시보드가 이 시크릿을 보내야 합니다. 없으면 비워 두세요.
+settings.network.title: 네트워크
+settings.network.system_proxy: 시스템 프록시
+settings.network.system_proxy_hint: 데스크톱의 프록시 설정이 코어를 가리키도록 합니다.
+settings.network.bypass: 우회 목록
+settings.network.bypass_hint: 프록시를 거치지 않을 호스트와 네트워크를 한 줄에 하나씩 입력합니다.
+settings.subscriptions.title: 구독
+settings.subscriptions.user_agent: User-Agent
+settings.subscriptions.user_agent_hint: 구독을 다운로드할 때 전송되며, 제공업체는 이 값으로 구성 형식을 고릅니다.
+settings.subscriptions.update_minutes: 기본 업데이트 간격
+settings.subscriptions.update_minutes_hint: 분 단위이며, 자체 간격을 알리지 않는 새 구독에 적용됩니다.
+settings.shortcuts.title: 단축키
+settings.shortcuts.toggle_window: 창 표시/숨기기
+settings.shortcuts.toggle_system_proxy: 시스템 프록시 켜기/끄기
+settings.shortcuts.hint: Ctrl+Alt+P 같은 키로, 어디서나 작동합니다. 비워 두면 사용하지 않습니다. Wayland에서는 데스크톱이 확인을 요청합니다.
+settings.appearance.title: 모양
+settings.appearance.theme: 테마
+settings.appearance.theme_hint: 밝게, 어둡게 또는 데스크톱 설정을 따릅니다.
+settings.appearance.theme_system: 시스템 설정
+settings.appearance.theme_light: 밝게
+settings.appearance.theme_dark: 어둡게
+settings.appearance.accent: 강조 색상
+settings.appearance.accent_hint: 버튼과 강조 표시에 쓰이는 색상입니다.
+settings.appearance.accent_reset: 초기화
+settings.appearance.font: 글꼴
+settings.appearance.font_hint: 인터페이스의 글꼴입니다.
+settings.appearance.default: 기본값
+settings.appearance.language: 언어
+settings.appearance.language_hint: 인터페이스의 언어입니다.
+settings.appearance.language_system: 시스템 설정
+settings.appearance.close_to_tray: 닫을 때 트레이로 최소화
+settings.appearance.close_to_tray_hint: 창을 닫아도 앱이 트레이에서 계속 실행됩니다.
+settings.login.title: 자동 시작
+settings.login.autostart: 로그인 시 시작
+settings.login.autostart_hint: 데스크톱에 로그인하면 clash-zone을 시작합니다.
+settings.backup.title: 백업
+settings.backup.url: WebDAV 주소
+settings.backup.url_hint: 백업을 저장할 폴더입니다. 비워 두면 WebDAV를 끕니다.
+settings.backup.username: 사용자 이름
+settings.backup.username_hint: WebDAV 계정입니다.
+settings.backup.secret: 비밀번호
+settings.backup.secret_hint: WebDAV 계정의 비밀번호입니다.
+settings.backup.schedule: 예약 백업
+settings.backup.schedule_hint: 앱이 실행되는 동안 자동으로 서버에 백업을 업로드합니다.
+settings.backup.schedule_off: 끔
+settings.backup.schedule_daily: 매일
+settings.backup.schedule_weekly: 매주
+settings.backup.actions: 백업 작업
+settings.backup.upload: 지금 업로드
+settings.backup.export: 파일로 내보내기…
+settings.backup.import: 파일에서 가져오기…
+settings.backup.import_title: 이 백업을 가져올까요?
+settings.backup.import_body: 가져오면 현재 설정과 프로필이 파일의 내용으로 바뀝니다.
+settings.backup.restore: 복원
+settings.backup.restore_title: 이 백업을 복원할까요?
+settings.backup.restore_body: "%{name} 백업을 복원하면 현재 설정과 프로필이 바뀝니다."
+settings.backup.delete: 삭제
+settings.backup.delete_title: 이 백업을 삭제할까요?
+settings.backup.delete_body: "%{name} 백업이 서버에서 삭제됩니다."
+settings.backup.none: 서버에 백업이 없습니다.
+settings.about.title: 정보
+settings.about.app_version: clash-zone 버전
+settings.about.core_version: 코어 버전
+settings.about.core_unknown: 실행 안 됨
+
+# unlock.yml
+unlock.hint: 각 확인은 코어가 지금 사용하는 프록시를 거쳐 서비스에 접속합니다. 다른 출구를 테스트하려면 먼저 노드를 바꾸세요.
+unlock.core_off: 확인을 실행하려면 코어를 시작하세요.
+unlock.check_all: 모두 확인
+unlock.check: 확인
+unlock.not_checked: 아직 확인 안 함
+unlock.unlocked: 이용 가능
+unlock.unlocked_in: "이용 가능 (%{region})"
+unlock.partial: 일부 이용 가능
+unlock.partial_in: "일부 이용 가능 (%{region})"
+unlock.blocked: 차단됨
+unlock.unavailable: 판단 불가
+unlock.checked_at: "%{time} 확인"
+unlock.netflix: Netflix
+unlock.disney_plus: Disney+
+unlock.youtube_premium: YouTube Premium
+unlock.spotify: Spotify
+unlock.chatgpt: ChatGPT
+unlock.gemini: Gemini
+unlock.prime_video: Prime Video
+unlock.tiktok: TikTok
+unlock.bilibili_hk: Bilibili (홍콩)
+unlock.bilibili_tw: Bilibili (대만)

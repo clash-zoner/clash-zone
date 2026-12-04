@@ -1,0 +1,399 @@
+# app.yml
+nav.home: ホーム
+nav.proxies: プロキシ
+nav.profiles: プロファイル
+nav.connections: 接続
+nav.rules: ルール
+nav.logs: ログ
+nav.unlock: アンロック確認
+nav.settings: 設定
+core.running: "コア %{version}"
+core.attached: "接続中のコア %{version}"
+core.starting: コアを起動中…
+core.restarting: "コアを再起動中（%{attempt} 回目）"
+core.failed: コアが停止しました
+core.stopped: コア未起動
+mode.rule: ルール
+mode.global: グローバル
+mode.direct: ダイレクト
+title.system_proxy_on: システムプロキシ
+start_failed.title: コアを起動できませんでした
+start_failed.hint: コアの設定を確認してください。保存すると再試行します。
+start_failed.open_settings: 設定を開く
+tray.show: ウィンドウを表示
+tray.system_proxy: システムプロキシ
+tray.tun: TUN モード
+tray.profiles: プロファイル
+tray.quit: 終了
+notice.core_not_running: コアが実行されていません。
+notice.bad_link: "clash-zone が認識できないリンクです：%{link}"
+notice.update_failed: "%{name} を更新できませんでした：%{reason}"
+notice.profile_imported: "%{name} をインポートしました"
+notice.profile_updated: "%{name} を更新しました"
+notice.config_reloaded: 設定を再読み込みしました
+notice.dns_flushed: DNS キャッシュをクリアしました
+notice.fakeip_flushed: Fake-IP キャッシュをクリアしました
+notice.backup_exported: バックアップを保存しました
+notice.backup_restored: バックアップを復元しました
+notice.backup_uploaded: バックアップをアップロードしました
+notice.webdav_not_set: WebDAV サーバーが設定されていません。
+hotkey.toggle_window: clash-zone ウィンドウの表示/非表示を切り替え
+hotkey.toggle_system_proxy: システムプロキシのオン/オフを切り替え
+
+# connections.yml
+connections.filter: ホスト、プロセス、チェーン、ルールで絞り込み
+connections.columns: 列
+connections.all: すべて
+connections.tcp: TCP
+connections.udp: UDP
+connections.count: "%{count} 件の接続"
+connections.reconnecting: 再接続中…
+connections.empty: 接続はありません。
+connections.details: 接続の詳細
+connections.close: 接続を切断
+connections.close_all: すべて切断
+connections.close_all_title: すべての接続を切断しますか？
+connections.close_all_body: 開いているすべての接続が切断されます。アプリは自動的に再接続します。
+connections.cancel: キャンセル
+connections.col.host: ホスト
+connections.col.network: ネットワーク
+connections.col.type: タイプ
+connections.col.chains: チェーン
+connections.col.rule: ルール
+connections.col.upload: アップロード
+connections.col.download: ダウンロード
+connections.col.upload_speed: アップロード速度
+connections.col.download_speed: ダウンロード速度
+connections.col.age: 経過時間
+connections.detail.host: ホスト
+connections.detail.destination: 宛先
+connections.detail.remote_destination: リモート宛先
+connections.detail.source: 送信元
+connections.detail.network: ネットワーク
+connections.detail.type: タイプ
+connections.detail.inbound: インバウンド
+connections.detail.process: プロセス
+connections.detail.process_path: プロセスのパス
+connections.detail.dns_mode: DNS モード
+connections.detail.rule: ルール
+connections.detail.payload: ルールのペイロード
+connections.detail.chains: チェーン
+connections.detail.start: 開始時刻
+connections.detail.upload: アップロード
+connections.detail.download: ダウンロード
+connections.detail.id: ID
+
+# home.yml
+home.core: コア
+home.core_state: 状態
+home.core_running: 実行中
+home.core_attached: 外部コアに接続中
+home.core_starting: 起動中…
+home.core_restarting: "再起動中（%{attempt} 回目）"
+home.core_failed: "停止：%{reason}"
+home.core_stopped: 未起動
+home.core_version: バージョン
+home.core_memory: メモリ
+home.core_restart: コアを再起動
+home.mode: モード
+home.mode_hint: ルールはプロファイルのルールに従い、グローバルはすべての通信を 1 つのグループ経由で送り、ダイレクトはプロキシを使いません。
+home.traffic: トラフィック
+home.traffic_upload: アップロード
+home.traffic_download: ダウンロード
+home.traffic_total: "このセッションで %{total}"
+home.traffic_waiting: トラフィックデータを待っています…
+home.traffic_ago: "%{seconds} 秒前"
+home.range_1: 1 分
+home.range_5: 5 分
+home.range_10: 10 分
+home.routing: ルーティング
+home.system_proxy: システムプロキシ
+home.system_proxy_hint: このコンピューターのアプリがローカルのプロキシポートを使うようにします。
+home.tun: TUN モード
+home.tun_hint: 仮想ネットワークデバイスですべての通信を取り込みます。管理者権限が必要な場合があります。
+home.profile: 使用中のプロファイル
+home.profile_updated: 更新日時
+home.profile_usage: 使用量
+home.profile_used_of: "%{used} / %{total}"
+home.profile_used: "%{used} 使用済み"
+home.profile_expiry: 有効期限
+home.profile_no_expiry: 無期限
+home.profile_update: 今すぐ更新
+home.profile_open: すべてのプロファイル
+home.profile_empty: 使用中のプロファイルはありません
+home.profile_empty_hint: 「プロファイル」ページでサブスクリプションかローカルファイルをインポートして始めましょう。
+home.profile_empty_action: プロファイルへ移動
+home.proxy: 現在のプロキシ
+home.proxy_group: グループ
+home.proxy_selected: 選択中
+home.proxy_delay: 遅延
+home.proxy_delay_ms: "%{ms} ms"
+home.proxy_testing: テスト中…
+home.proxy_timeout: タイムアウト
+home.proxy_test: 遅延をテスト
+home.proxy_none: プロキシグループがまだありません。プロファイルを有効にすると読み込まれます。
+home.ip: 出口 IP
+home.ip_refresh: 再確認
+home.ip_empty: まだ確認していません。
+home.ip_failed: "確認に失敗しました：%{reason}"
+
+# logs.yml
+logs.search: ログを検索
+logs.level.debug: デバッグ
+logs.level.info: 情報
+logs.level.warning: 警告
+logs.level.error: エラー
+logs.level.silent: サイレント
+logs.case_sensitive: 大文字と小文字を区別
+logs.whole_word: 単語単位
+logs.regex: 正規表現
+logs.pause: 一時停止
+logs.resume: 再開
+logs.clear: クリア
+logs.empty: ログはまだありません。
+
+# profiles.yml
+profiles.url_placeholder: "サブスクリプションのリンク（https://…）"
+profiles.import: インポート
+profiles.import_file: ファイルをインポート
+profiles.import_file_prompt: YAML 設定ファイルを選択
+profiles.new_local: 新しいローカルプロファイル
+profiles.update_all: すべて更新
+profiles.error.not_url: "http:// または https:// で始まるリンクを入力してください。"
+profiles.error.not_yaml: "YAML ファイルではありません：%{name}"
+profiles.error.unreadable: "%{name} を読み込めませんでした：%{reason}"
+profiles.error.no_name: プロファイル名を入力してください。
+profiles.error.no_yaml: プロファイルの YAML を貼り付けてください。
+profiles.local_form.name: プロファイル名
+profiles.local_form.yaml: ここに YAML 設定を貼り付け
+profiles.local_form.create: 作成
+profiles.local_form.cancel: キャンセル
+profiles.remote: リモート
+profiles.local: ローカル
+profiles.active: 使用中
+profiles.updated: "更新：%{age}"
+profiles.age.now: たった今
+profiles.age.minutes: "%{count} 分前"
+profiles.age.hours: "%{count} 時間前"
+profiles.age.days: "%{count} 日前"
+profiles.update_policy: "更新：%{interval}"
+profiles.interval.manual: 手動
+profiles.interval.hours: "%{hours} 時間"
+profiles.interval.minutes: "%{minutes} 分"
+profiles.usage: "%{used} / %{total} 使用済み"
+profiles.usage_unlimited: "%{used} 使用済み"
+profiles.expires: "有効期限：%{date}"
+profiles.expired: "%{date} に期限切れ"
+profiles.empty.title: プロファイルはまだありません
+profiles.empty.hint: "上にサブスクリプションのリンクを貼り付けるか、サービス提供元の clash://install-config リンクを開くか、YAML ファイルをインポートしてください。"
+profiles.menu.more: プロファイルの操作
+profiles.menu.update: 今すぐ更新
+profiles.menu.edit_yaml: YAML を編集
+profiles.menu.edit_overlay: 上書き設定を編集
+profiles.menu.reload: 設定を再読み込み
+profiles.menu.rename: 名前を変更
+profiles.menu.interval: 更新間隔
+profiles.menu.move_up: 上へ移動
+profiles.menu.move_down: 下へ移動
+profiles.menu.delete: 削除
+profiles.rename.title: プロファイル名を変更
+profiles.rename.confirm: 名前を変更
+profiles.interval.title: 更新間隔
+profiles.interval.hint: "%{name} を再ダウンロードする間隔です。"
+profiles.delete.title: プロファイルを削除
+profiles.delete.message: "%{name} を削除しますか？設定と上書き設定はこのコンピューターから削除されます。"
+profiles.dialog.cancel: キャンセル
+
+# proxies.yml
+proxies.core_stopped: コアが実行されていません。
+proxies.core_stopped_hint: コアが起動すると、ここにプロキシグループが表示されます。
+proxies.no_groups: プロキシグループがまだありません。
+proxies.no_groups_hint: プロファイルを選択またはインポートすると、プロキシグループが読み込まれます。
+proxies.open_profiles: プロファイルを開く
+proxies.no_match: フィルターに一致するプロキシはありません。
+proxies.no_match_hint: 別の名前を試すか、フィルターをクリアしてください。
+proxies.filter_placeholder: プロキシを名前で絞り込み
+proxies.sort: プロキシの並べ替え
+proxies.sort_config: 設定順
+proxies.sort_name: 名前
+proxies.sort_delay: 遅延
+proxies.test_all: すべてテスト
+proxies.test_group: グループをテスト
+proxies.unfix: 固定を解除
+proxies.group_summary: "%{name} · %{kind} · 現在：%{now} · %{count}"
+proxies.now: "現在：%{name}"
+proxies.testing: テスト中…
+proxies.timeout: タイムアウト
+proxies.untested: 未テスト
+proxies.delay_ms: "%{ms} ms"
+proxies.providers: "プロバイダー（%{count}）"
+proxies.provider_proxies: "プロキシ %{count} 個"
+proxies.provider_updated: "更新：%{time}"
+proxies.provider_never: 未更新
+proxies.provider_traffic: "%{used} / %{total} 使用済み"
+proxies.provider_expires: "有効期限：%{date}"
+proxies.provider_update: 更新
+proxies.provider_healthcheck: ヘルスチェック
+
+# rules.yml
+rules.search: ペイロード、タイプ、プロキシで検索
+rules.section_rules: "ルール（%{count}）"
+rules.section_providers: "ルールプロバイダー（%{count}）"
+rules.index: "#"
+rules.kind: タイプ
+rules.payload: ペイロード
+rules.proxy: プロキシ
+rules.hits: ヒット数
+rules.empty: 一致するルールはありません。
+rules.no_providers: このプロファイルにはルールプロバイダーがありません。
+rules.update: 更新
+rules.update_all: すべて更新
+rules.rule_count: "ルール %{count} 件"
+
+# settings.yml
+settings.core.title: コア
+settings.core.source: コアの実行方法
+settings.core.source_hint: clash-zone が mihomo を自分で実行するか、ほかで実行中のコアに接続します。
+settings.core.source_managed: 内部で実行
+settings.core.source_attach: 外部に接続
+settings.core.binary: mihomo 実行ファイル
+settings.core.binary_hint: 空欄の場合は CLASH_ZONE_MIHOMO を使い、次に PATH 上の mihomo を使います。
+settings.core.browse: 参照…
+settings.core.endpoint: コントローラー
+settings.core.endpoint_hint: コアのコントローラーへの接続方法です。
+settings.core.endpoint_unix: Unix ソケット
+settings.core.endpoint_http: HTTP
+settings.core.socket: ソケットのパス
+settings.core.socket_hint: "コントローラーの Unix ソケット（例：/run/mihomo/mihomo.sock）。"
+settings.core.url: コントローラー URL
+settings.core.url_hint: "例：http://127.0.0.1:9090"
+settings.core.secret: コントローラーのシークレット
+settings.core.secret_hint: コアが要求するシークレットです。ない場合は空欄にします。
+settings.core.delivery: 設定の受け渡し
+settings.core.delivery_hint: 生成した設定をコアに渡す方法です。
+settings.core.delivery_payload: 再読み込み時に送信
+settings.core.delivery_shared_dir: 共有ディレクトリに書き込む
+settings.core.shared_dir: 共有ディレクトリ
+settings.core.shared_dir_hint: コアの SAFE_PATHS で許可されたディレクトリです。設定はここに書き込まれ、再起動後も残ります。
+settings.core.port: 混合ポート
+settings.core.port_hint: コアが待ち受ける HTTP と SOCKS のポートです。
+settings.core.allow_lan: LAN からの接続を許可
+settings.core.allow_lan_hint: ネットワーク上のほかのデバイスがプロキシを使えるようにします。
+settings.core.ipv6: IPv6
+settings.core.ipv6_hint: コアが IPv6 で名前解決と接続を行えるようにします。
+settings.core.log_level: ログレベル
+settings.core.log_level_hint: コアがログに書き込む詳しさです。
+settings.core.log_debug: デバッグ
+settings.core.log_info: 情報
+settings.core.log_warning: 警告
+settings.core.log_error: エラー
+settings.core.log_silent: サイレント
+settings.core.actions: コアの操作
+settings.core.restart: コアを再起動
+settings.core.flush_dns: DNS キャッシュをクリア
+settings.core.flush_fakeip: Fake-IP キャッシュをクリア
+settings.tun.title: TUN と外部コントローラー
+settings.tun.enable: TUN モード
+settings.tun.enable_hint: 仮想ネットワークインターフェースですべての通信を転送します。権限が必要な場合があります。
+settings.tun.stack: TUN スタック
+settings.tun.stack_hint: TUN デバイスが使うネットワークスタックです。
+settings.tun.stack_system: System
+settings.tun.stack_gvisor: gVisor
+settings.tun.stack_mixed: Mixed
+settings.tun.auto_route: 自動ルーティング
+settings.tun.auto_route_hint: 通信を TUN デバイスに送るルートを設定します。
+settings.tun.auto_detect: インターフェースを自動検出
+settings.tun.auto_detect_hint: 送信に使うネットワークインターフェースを自動で選びます。
+settings.tun.dns_hijack: DNS ハイジャック
+settings.tun.dns_hijack_hint: "1 行に 1 つのアドレスを入力します（例：any:53）。"
+settings.tun.tcp: TCP コントローラーのアドレス
+settings.tun.tcp_hint: "外部ダッシュボード用です（例：127.0.0.1:9090）。空欄にするとオフになります。"
+settings.tun.secret: TCP コントローラーのシークレット
+settings.tun.secret_hint: ダッシュボードはこのシークレットを送信する必要があります。不要なら空欄にします。
+settings.network.title: ネットワーク
+settings.network.system_proxy: システムプロキシ
+settings.network.system_proxy_hint: デスクトップのプロキシ設定をコアに向けます。
+settings.network.bypass: 除外リスト
+settings.network.bypass_hint: プロキシを経由しないホストとネットワークを 1 行に 1 つずつ入力します。
+settings.subscriptions.title: サブスクリプション
+settings.subscriptions.user_agent: User-Agent
+settings.subscriptions.user_agent_hint: サブスクリプションのダウンロード時に送信されます。提供元はこれを基に設定の形式を選びます。
+settings.subscriptions.update_minutes: デフォルトの更新間隔
+settings.subscriptions.update_minutes_hint: 分単位です。更新間隔を指定していない新しいサブスクリプションに使われます。
+settings.shortcuts.title: ショートカット
+settings.shortcuts.toggle_window: ウィンドウの表示/非表示を切り替え
+settings.shortcuts.toggle_system_proxy: システムプロキシのオン/オフを切り替え
+settings.shortcuts.hint: Ctrl+Alt+P のようなキーで、どこからでも使えます。不要なら空欄にします。Wayland ではデスクトップが確認を求めます。
+settings.appearance.title: 外観
+settings.appearance.theme: テーマ
+settings.appearance.theme_hint: ライト、ダーク、またはデスクトップに合わせます。
+settings.appearance.theme_system: システムに合わせる
+settings.appearance.theme_light: ライト
+settings.appearance.theme_dark: ダーク
+settings.appearance.accent: アクセントカラー
+settings.appearance.accent_hint: ボタンやハイライトの色です。
+settings.appearance.accent_reset: リセット
+settings.appearance.font: フォント
+settings.appearance.font_hint: インターフェースのフォントファミリーです。
+settings.appearance.default: デフォルト
+settings.appearance.language: 言語
+settings.appearance.language_hint: インターフェースの言語です。
+settings.appearance.language_system: システムに合わせる
+settings.appearance.close_to_tray: 閉じるとトレイに格納
+settings.appearance.close_to_tray_hint: ウィンドウを閉じても、アプリはトレイで動作し続けます。
+settings.login.title: 自動起動
+settings.login.autostart: ログイン時に起動
+settings.login.autostart_hint: デスクトップにサインインしたときに clash-zone を起動します。
+settings.backup.title: バックアップ
+settings.backup.url: WebDAV アドレス
+settings.backup.url_hint: バックアップを保存するフォルダーです。空欄にすると WebDAV はオフになります。
+settings.backup.username: ユーザー名
+settings.backup.username_hint: WebDAV のアカウントです。
+settings.backup.secret: パスワード
+settings.backup.secret_hint: WebDAV アカウントのパスワードです。
+settings.backup.schedule: 定期バックアップ
+settings.backup.schedule_hint: アプリの実行中に、バックアップを自動でサーバーにアップロードします。
+settings.backup.schedule_off: オフ
+settings.backup.schedule_daily: 毎日
+settings.backup.schedule_weekly: 毎週
+settings.backup.actions: バックアップの操作
+settings.backup.upload: 今すぐアップロード
+settings.backup.export: ファイルにエクスポート…
+settings.backup.import: ファイルからインポート…
+settings.backup.import_title: このバックアップをインポートしますか？
+settings.backup.import_body: インポートすると、現在の設定とプロファイルがファイルの内容に置き換えられます。
+settings.backup.restore: 復元
+settings.backup.restore_title: このバックアップを復元しますか？
+settings.backup.restore_body: "%{name} を復元すると、現在の設定とプロファイルが置き換えられます。"
+settings.backup.delete: 削除
+settings.backup.delete_title: このバックアップを削除しますか？
+settings.backup.delete_body: "%{name} はサーバーから削除されます。"
+settings.backup.none: サーバーにバックアップはありません。
+settings.about.title: 情報
+settings.about.app_version: clash-zone のバージョン
+settings.about.core_version: コアのバージョン
+settings.about.core_unknown: 未起動
+
+# unlock.yml
+unlock.hint: 各チェックは、コアが現在使っているプロキシ経由でサービスにアクセスします。別の出口をテストするには、先にノードを切り替えてください。
+unlock.core_off: チェックを実行するには、コアを起動してください。
+unlock.check_all: すべてチェック
+unlock.check: チェック
+unlock.not_checked: 未チェック
+unlock.unlocked: 利用可能
+unlock.unlocked_in: "利用可能（%{region}）"
+unlock.partial: 一部利用可
+unlock.partial_in: "一部利用可（%{region}）"
+unlock.blocked: 利用不可
+unlock.unavailable: 判定不可
+unlock.checked_at: "チェック日時：%{time}"
+unlock.netflix: Netflix
+unlock.disney_plus: Disney+
+unlock.youtube_premium: YouTube Premium
+unlock.spotify: Spotify
+unlock.chatgpt: ChatGPT
+unlock.gemini: Gemini
+unlock.prime_video: Prime Video
+unlock.tiktok: TikTok
+unlock.bilibili_hk: Bilibili（香港）
+unlock.bilibili_tw: Bilibili（台湾）
