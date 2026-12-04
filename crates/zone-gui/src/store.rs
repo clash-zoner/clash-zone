@@ -58,6 +58,9 @@ pub struct Store {
     pub system_proxy: Option<Switch>,
     pub configs: Option<Configs>,
     pub proxies: BTreeMap<String, Proxy>,
+    /// Results of the delay tests this app ran, kept while it runs. With the history mihomo keeps
+    /// per proxy as the fallback (see [`Store::delay`]), this is the delay cache: a page opened
+    /// again shows the last results without testing again.
     pub delays: HashMap<String, DelayState>,
     pub proxy_providers: BTreeMap<String, ProxyProvider>,
     pub rules: Vec<Rule>,

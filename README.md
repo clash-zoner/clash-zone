@@ -1,0 +1,86 @@
+# clash-zone
+
+A native desktop client for the [mihomo](https://github.com/MetaCubeX/mihomo) proxy core, built
+with GPUI. It runs mihomo itself or attaches to one that is already running, manages
+subscription profiles with a per-profile YAML overlay, and switches the desktop's system proxy
+and TUN mode.
+
+Linux (NixOS first) and macOS. The macOS-specific code (status item, global shortcuts) has not
+been built or run yet.
+
+## Crates
+
+| Crate | What it is |
+|---|---|
+| `crates/mihomo-client` | Thin async client for mihomo's external controller: REST calls and reconnecting WebSocket streams, over a unix socket or HTTP(S) |
+| `crates/zone-core` | Everything without a GUI: settings, the core supervisor, profiles and subscriptions, overlays, the runtime config, system proxy backends, single instance, autostart, backup, unlock checks, exit IP |
+| `crates/zone-gui` | The window, pages and tray; a worker thread owns the core session |
+| `crates/clash-zone` | The binary: the window by default, `--headless` without one |
+| `xtask` | `cargo xtask i18n-check`, `memcmp`, `e2e` |
+
+## Build and run
+
+```sh
+nix develop                 # Rust, GPUI's libraries, mihomo for tests
+cargo run -p clash-zone     # the window; a debug build uses its own data directory
+cargo run -p clash-zone -- --headless --home /tmp/zone   # no window, an isolated home
+nix build .#clash-zone      # the package
+```
+
+A second launch hands its request to the running app: `clash-zone --toggle-window`, `--show`,
+`--open-url clash://install-config?url=…`, or a bare `clash://` link as passed by the desktop.
+
+## NixOS
+
+```nix
+imports = [ inputs.clash-zone.nixosModules.default ];
+programs.clash-zone = {
+  enable = true;
+  tunMode = true;      # a capability-wrapped mihomo the app's own core uses for TUN
+  serviceMode = true;  # a system mihomo the app attaches to; see the option's description
+  users = [ "alice" ]; # who may control that service
+};
+```
+
+## Checks
+
+```sh
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace      # end-to-end tests start their own mihomo from MIHOMO_BIN
+cargo xtask i18n-check      # every key in all 14 languages, same %{placeholders} as English
+cargo xtask e2e             # the test suites, then the real app under Xvfb
+nix flake check             # the package and two NixOS VM tests
+```
+
+Tests never touch the real data directory, system proxy or autostart entries: they use temporary
+homes, a keyfile gsettings backend, and `DesktopIntegration::Disabled`.
+
+## mihomo behaviour this relies on
+
+Observed with mihomo 1.19.34:
+
+- `PUT /configs?force=true` loads a `path` only inside the core's home directory or its
+  `SAFE_PATHS`, and answers 400 otherwise. A `payload` loads from memory and is lost when the
+  core restarts.
+- The controller socket (`-ext-ctl-unix`) is created world-writable (0666); the directory that
+  holds it is the access control. The managed core's home is therefore 0700.
+- The controller answers before the initial config is applied, and rules and proxies are in place
+  before the listeners open. A managed core counts as ready once `/configs` reports the
+  configured mixed port.
+- `mihomo -t` reports errors on stdout as `level=error msg=…` lines and exits 1.
+- Delay tests are not plain GET requests.
+- A core run by nixpkgs' `services.mihomo` (`DynamicUser`, `LoadCredential`) can only be controlled
+  by attaching over HTTP with its secret: the app cannot write its config, so a profile is
+  delivered as a payload. The module's `serviceMode` shares a config directory instead, so
+  profiles survive a restart of the service.
+
+## Known limits
+
+- Arabic and Persian are translated but laid out left to right; the pages are not mirrored.
+- The kit's own widget strings (date pickers, table menus) exist only in the languages the kit
+  ships; elsewhere they are English.
+- GNOME shows no tray icon without a StatusNotifier host such as the AppIndicator extension; the
+  window and the shortcuts still work.
+- The KDE system-proxy backend and everything macOS-specific are tested only against recorded
+  command output, not on a real KDE or macOS desktop.
+- There is no in-app updater; the package manager updates the app.
