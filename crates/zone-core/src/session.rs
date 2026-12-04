@@ -216,12 +216,21 @@ impl Session {
 
     /// Rebuild the runtime config and hand it to the core.
     ///
-    /// An attached core with no active profile is left on its own config until the user picks a
-    /// profile; [`Session::save_settings`] patches settings changes into it instead.
+    /// An attached core with no active profile that took no config from the app runs its own,
+    /// and is left on it until the user picks a profile; [`Session::save_settings`] patches
+    /// settings changes into it instead. One that took a config from the app, such as the profile
+    /// that was active until it was deleted, gets the direct-only config a managed core runs
+    /// without a profile, so that it stops routing through that profile.
     async fn apply_config(&self) -> Result<(), SessionError> {
-        match (&self.settings.core.source, self.profiles.active()) {
-            (CoreSource::Attach { .. }, None) => Ok(()),
-            (CoreSource::Managed { .. }, _) | (CoreSource::Attach { .. }, Some(_)) => {
+        match (
+            &self.settings.core.source,
+            self.profiles.active(),
+            self.supervisor.last_config(),
+        ) {
+            (CoreSource::Attach { .. }, None, None) => Ok(()),
+            (CoreSource::Managed { .. }, _, _)
+            | (CoreSource::Attach { .. }, Some(_), _)
+            | (CoreSource::Attach { .. }, None, Some(_)) => {
                 let yaml = compose::compose(&self.paths, &self.settings, &self.profiles)?;
                 compose::deliver(&self.paths, &self.settings, &self.supervisor, &yaml).await
             }
@@ -303,7 +312,9 @@ impl Session {
 
     /// Delete a profile; deleting the active one leaves the core on direct-only rules, and a
     /// system proxy that is on at the port the core then reports, whether that config took or
-    /// not, as [`Session::reload_config`] has it.
+    /// not, as [`Session::reload_config`] has it. An attached core gets the direct-only config
+    /// only if it ran the deleted profile, or another config of the app's: one that never took
+    /// one runs its own and keeps it ([`Session::apply_config`]).
     pub async fn remove_profile(&mut self, id: &ProfileId) -> Result<(), SessionError> {
         let was_active = self
             .profiles
@@ -390,12 +401,13 @@ impl Session {
     /// Save `next` and bring the core and the system proxy in line with it.
     ///
     /// A different core source relaunches the core; other core settings reload the config. An
-    /// attached core that runs its own config, with no profile active, gets the changed keys
-    /// patched in instead, which last only until that core restarts; settings a patch cannot
-    /// change fail. If the core does not take the change, the previous settings stay, on disk
-    /// too, so the next start does not build the refused config again; a system proxy that is
-    /// on still follows the mixed port the core reports then, which a config the core took and
-    /// did not open all of can have moved ([`Session::reload_config`]).
+    /// attached core that runs its own config, with no profile active and no config of the app's
+    /// delivered ([`Session::apply_config`]), gets the changed keys patched in instead, which
+    /// last only until that core restarts; settings a patch cannot change fail. If the core does
+    /// not take the change, the previous settings stay, on disk too, so the next start does not
+    /// build the refused config again; a system proxy that is on still follows the mixed port the
+    /// core reports then, which a config the core took and did not open all of can have moved
+    /// ([`Session::reload_config`]).
     pub async fn save_settings(&mut self, next: Settings) -> Result<(), SessionError> {
         next.save(&self.paths.settings_file())?;
         let previous = std::mem::replace(&mut self.settings, next);
@@ -410,13 +422,19 @@ impl Session {
         ) {
             (false, _) => self.relaunch(previous).await,
             (true, false) => {
-                let applied = match (&self.settings.core.source, self.profiles.active()) {
-                    (CoreSource::Attach { .. }, None) => {
+                // A core that runs a config of the app's, the direct-only one included, gets it
+                // rebuilt; only one that runs its own is patched.
+                let applied = match (
+                    &self.settings.core.source,
+                    self.profiles.active(),
+                    self.supervisor.last_config(),
+                ) {
+                    (CoreSource::Attach { .. }, None, None) => {
                         own_config::apply(self.client(), &previous.core, &self.settings.core).await
                     }
-                    (CoreSource::Managed { .. }, _) | (CoreSource::Attach { .. }, Some(_)) => {
-                        self.apply_config().await
-                    }
+                    (CoreSource::Managed { .. }, _, _)
+                    | (CoreSource::Attach { .. }, Some(_), _)
+                    | (CoreSource::Attach { .. }, None, Some(_)) => self.apply_config().await,
                 };
                 match applied {
                     Ok(()) => Ok(()),
