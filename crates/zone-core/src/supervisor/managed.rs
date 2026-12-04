@@ -1,7 +1,7 @@
 //! The actor that owns a managed mihomo process: start, readiness, crash restarts, stop.
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Stdio,
     time::{Duration, Instant},
 };
@@ -181,9 +181,15 @@ async fn start(launch: &Launch, output: &OutputRing) -> Result<(Child, String), 
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("stale controller socket: {error}")),
     }
-    // A missing core would only show as the shell's exit status below.
-    std::fs::metadata(&launch.binary)
-        .map_err(|error| format!("could not run {}: {error}", launch.binary.display()))?;
+    // A missing core would only show as the shell's exit status below. A bare name such as
+    // `mihomo` is left to the shell, which looks it up on `PATH`.
+    match launch.binary.parent().map(Path::as_os_str) {
+        Some(dir) if !dir.is_empty() => {
+            std::fs::metadata(&launch.binary)
+                .map_err(|error| format!("could not run {}: {error}", launch.binary.display()))?;
+        }
+        Some(_) | None => {}
+    }
     // mihomo creates its cache, provider files and databases with the umask it inherits, and the
     // app's may let other users read them. The shell sets a private one and then `exec`s the
     // core, so the child's pid stays the core's own for SIGTERM, and a TUN wrapper still gets its
@@ -277,7 +283,7 @@ mod tests {
     };
 
     use mihomo_client::{Client, Endpoint};
-    use tokio::net::UnixListener;
+    use tokio::{net::UnixListener, process::Child};
 
     use super::{Launch, start};
     use crate::supervisor::output::OutputRing;
@@ -314,6 +320,40 @@ mod tests {
                 .map(|(_, version)| version)
                 .map_err(|reason| reason.starts_with("mihomo exited")),
             Err(true)
+        );
+    }
+
+    #[tokio::test]
+    async fn names_a_missing_core_and_looks_a_bare_name_up_on_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let absent = dir.path().join("absent/mihomo");
+        let missing = Launch {
+            binary: absent.clone(),
+            ..stand_in(dir.path(), "exit 1", "mixed-port: 0\n")
+        };
+        // `false` is on every PATH, and exits at once like a core that does not start.
+        let bare = Launch {
+            binary: "false".into(),
+            ..stand_in(dir.path(), "exit 1", "mixed-port: 0\n")
+        };
+        let first_line = |outcome: Result<(Child, String), String>| {
+            outcome
+                .map(|(_, version)| version)
+                .map_err(|reason| reason.lines().next().unwrap_or_default().to_owned())
+        };
+        let outcomes = [
+            first_line(start(&missing, &OutputRing::default()).await),
+            first_line(start(&bare, &OutputRing::default()).await),
+        ];
+        assert_eq!(
+            outcomes,
+            [
+                Err(format!(
+                    "could not run {}: No such file or directory (os error 2)",
+                    absent.display()
+                )),
+                Err("mihomo exited (exit status: 1)".to_owned()),
+            ]
         );
     }
 
