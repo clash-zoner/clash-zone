@@ -247,6 +247,53 @@ async fn the_system_proxy_follows_the_core_when_an_update_of_the_active_profile_
 }
 
 #[tokio::test]
+async fn the_system_proxy_follows_the_core_when_a_reload_after_an_edit_moves_it() {
+    let Some((dir, paths)) = home() else { return };
+    let (mut process, source, core) = own_config_core(dir.path()).await;
+    attach_with(&paths, source);
+    proxy_on(&paths);
+    // The active profile is one mihomo rejects: its rule names a proxy that does not exist.
+    let store = ProfileStore::open(paths.clone()).unwrap();
+    let id = store
+        .add_local(
+            "Local",
+            "proxies:\n  - { name: only, type: direct }\nrules:\n  - MATCH,Missing\n",
+        )
+        .unwrap()
+        .id;
+    store.set_active(&id).unwrap();
+    let config_home = tempfile::tempdir().unwrap();
+    let desktop = keyfile_desktop(config_home.path());
+    // The active profile does not reach the core, which keeps its own config and port.
+    let mut session = Session::start_with_desktop(paths, desktop.clone())
+        .await
+        .unwrap();
+    let own_port = core.configs().await.unwrap().mixed_port;
+    let before = desktop.snapshot().await.unwrap();
+    // The user fixes the profile in an editor and reloads; its config opens the settings' port.
+    store.replace_content(&id, PROFILE).unwrap();
+    let reloaded = session
+        .reload_config()
+        .await
+        .map_err(|error| error.to_string());
+    let after = (
+        core.configs().await.unwrap().mixed_port,
+        desktop.snapshot().await.unwrap(),
+    );
+    let settings_port = session.settings().core.mixed_port;
+    session.shutdown().await;
+    process.kill().await.unwrap();
+    assert_eq!(
+        (before, reloaded, after),
+        (
+            pointed_at(own_port),
+            Ok(()),
+            (settings_port, pointed_at(settings_port))
+        )
+    );
+}
+
+#[tokio::test]
 async fn a_re_point_the_desktop_refuses_reports_the_proxy_as_the_desktop_has_it() {
     let Some((_dir, paths)) = home() else { return };
     proxy_on(&paths);

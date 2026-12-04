@@ -223,7 +223,7 @@ impl Session {
     ///
     /// An attached core with no active profile is left on its own config until the user picks a
     /// profile; [`Session::save_settings`] patches settings changes into it instead.
-    pub async fn apply_config(&self) -> Result<(), SessionError> {
+    async fn apply_config(&self) -> Result<(), SessionError> {
         match (&self.settings.core.source, self.profiles.active()) {
             (CoreSource::Attach { .. }, None) => Ok(()),
             (CoreSource::Managed { .. }, _) | (CoreSource::Attach { .. }, Some(_)) => {
@@ -281,20 +281,25 @@ impl Session {
         self.reload_if_active(id).await
     }
 
-    /// Reload the core after profile `id`'s content changed, if it is the active profile, and
-    /// point a system proxy that is on at the mixed port the core serves then.
+    /// Build the runtime config again from the active profile and its overlay, which may have
+    /// been edited outside the app, hand it to the core, and point a system proxy that is on at
+    /// the mixed port the core serves then.
     ///
     /// The reload can move that port: an attached core that kept its own config because the
     /// profile's did not reach it takes the settings' port once the new content does. The proxy
     /// follows whether the reload worked or not, since it is pointed at the port the core
     /// reports, and is left alone when that did not move.
+    pub async fn reload_config(&mut self) -> Result<(), SessionError> {
+        let reloaded = self.apply_config().await;
+        self.follow_core_port().await;
+        reloaded
+    }
+
+    /// [`Session::reload_config`] after profile `id`'s content changed, if it is the active
+    /// profile.
     async fn reload_if_active(&mut self, id: &ProfileId) -> Result<(), SessionError> {
         match self.profiles.active() {
-            Some(active) if active.id == *id => {
-                let reloaded = self.apply_config().await;
-                self.follow_core_port().await;
-                reloaded
-            }
+            Some(active) if active.id == *id => self.reload_config().await,
             Some(_) | None => Ok(()),
         }
     }

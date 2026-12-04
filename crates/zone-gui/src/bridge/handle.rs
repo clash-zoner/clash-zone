@@ -267,7 +267,7 @@ impl Worker {
                 }
             }
             Command::ReloadConfig => {
-                let applied = session.apply_config().await;
+                let applied = session.reload_config().await;
                 if self.report(applied).is_some() {
                     self.notice(Severity::Success, t!("notice.config_reloaded"));
                 }
