@@ -1,6 +1,7 @@
 # A VM test of `programs.clash-zone.serviceMode`: the service, who may reach
-# its socket, and the path the app takes to reload a config (a 0600 file
-# written by a group member, then `PUT /configs?force=true` by path).
+# its socket, the path the app takes to reload a config (a file written by a
+# group member, then `PUT /configs?force=true` by path), and the app itself
+# handing the service one member's profile after another's.
 { self }:
 {
   name = "clash-zone-service-mode";
@@ -12,13 +13,17 @@
       programs.clash-zone = {
         enable = true;
         serviceMode = true;
-        users = [ "alice" ];
+        users = [
+          "alice"
+          "carol"
+        ];
       };
       # The TUN check below also shows what the core does to resolved as root.
       services.resolved.enable = true;
       users.users = {
         alice.isNormalUser = true;
         bob.isNormalUser = true;
+        carol.isNormalUser = true;
       };
       environment.systemPackages = [
         pkgs.curl
@@ -52,7 +57,8 @@
         return code, body
 
     def write_config(user, text):
-        # What zone-core's write_atomic does: a 0600 staging file renamed over the target.
+        # What earlier versions of the app did: a 0600 staging file renamed over the target.
+        # The service still has to read such a file; the app now writes it group-readable.
         staging = f"{CONFIG_DIR}/.config.yaml.tmp"
         machine.succeed(as_user(user, f"umask 077 && printf %s {shlex.quote(text)} > {staging} && mv {staging} {CONFIG}"))
 
@@ -89,6 +95,41 @@
         machine.wait_for_file(SOCKET)
         machine.wait_until_succeeds(as_user("alice", f"curl --silent --fail --unix-socket {SOCKET} http://l/version"))
         assert get("alice", "/configs")["mode"] == "global"
+
+    def deliver_with_the_app(user):
+        # The app, run headless in a home of its own with one active local profile and no
+        # settings, attaches to the service by itself and hands it that profile at start.
+        home = f"/home/{user}/zone"
+        index = (
+            'active = "p"\n\n[[profiles]]\nid = "p"\nname = "P"\n'
+            'updated-at = 1700000000\nsource = { kind = "local" }\n'
+        )
+        profile = f"proxies: []\nrules:\n  - DOMAIN,{user}.test,DIRECT\n  - MATCH,DIRECT\n"
+        machine.succeed(as_user(user, f"mkdir -p {home}/profiles"))
+        machine.succeed(as_user(user, f"printf %s {shlex.quote(index)} > {home}/profiles.toml"))
+        machine.succeed(as_user(user, f"printf %s {shlex.quote(profile)} > {home}/profiles/p.yaml"))
+        unit = f"zone-{user}"
+        machine.succeed(
+            f"systemd-run --unit={unit} --uid={user} "
+            f"/run/current-system/sw/bin/clash-zone --headless --no-desktop --home {home}"
+        )
+        # The core line comes once the start, delivery included, is over; a notice that the
+        # profile did not reach the core follows it.
+        machine.wait_until_succeeds(f"journalctl -u {unit} | grep -q 'core: '")
+        time.sleep(1)
+        log = machine.succeed(f"journalctl -u {unit}")
+        machine.systemctl(f"stop {unit}")
+        machine.log(log)
+        rules = [rule["payload"] for rule in get(user, "/rules")["rules"]]
+        assert f"{user}.test" in rules, f"{user}'s profile did not reach the core: {rules}\n{log}"
+        mode = machine.succeed(f"stat -c '%a %U:%G' {CONFIG}").strip()
+        assert mode == f"640 {user}:clash-zone", f"{user}'s delivery left {CONFIG} as {mode}"
+
+    with subtest("the app hands the service one member's profile after another's"):
+        deliver_with_the_app("alice")
+        # To deliver, the app first reads the file alice's app wrote, to put back on failure.
+        deliver_with_the_app("carol")
+        machine.fail(as_user("bob", f"cat {CONFIG}"))
 
     with subtest("the sandbox still lets mihomo open a TUN device and route to it"):
         write_config(

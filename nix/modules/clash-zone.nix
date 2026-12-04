@@ -111,7 +111,8 @@ in
 
         The service runs as root in a hardened sandbox with only `CAP_NET_ADMIN`,
         `CAP_NET_RAW` and `CAP_NET_BIND_SERVICE`, plus `CAP_DAC_READ_SEARCH` so it
-        can read the `0600` config files the app writes. Its controller is a unix
+        can also read a config file only its writer may read, as earlier versions
+        of the app wrote them. Its controller is a unix
         socket in {file}`/run/clash-zone`, a directory only the `clash-zone`
         group can enter: mihomo makes the socket itself world-writable, so the
         directory is the access control. Add the people who may control the core
@@ -120,7 +121,10 @@ in
         Configs reach the core through {file}`/var/lib/clash-zone/config`, which
         the `clash-zone` group can write. The service reads
         {file}`config.yaml` there, and mihomo accepts a reload by path only for
-        paths under that directory.
+        paths under that directory. The app writes that file readable by the
+        group, which the setgid directory gives it: before handing the core a
+        config, the app reads the one there, written by any member, to put it
+        back if the new one fails.
 
         The app attaches to the service by itself when its {file}`settings.toml`
         (by default {file}`~/.local/share/io.github.clash_zoner.ClashZone/settings.toml`)
@@ -182,7 +186,8 @@ in
 
         users.groups.${group}.members = cfg.users;
 
-        # The setgid bit keeps every file the app writes here in the group.
+        # The setgid bit keeps every file the app writes here in the group, which
+        # may read it (0640): the next member to deliver a config reads it first.
         systemd.tmpfiles.rules = [ "d ${configDir} 2770 root ${group} -" ];
 
         systemd.services.clash-zone-mihomo = {
@@ -210,8 +215,9 @@ in
               "CAP_NET_ADMIN"
               "CAP_NET_RAW"
               "CAP_NET_BIND_SERVICE"
-              # The app writes config.yaml as 0600 and owned by whoever ran it, and
-              # root without this reads only what its mode allows, so a reload by
+              # The app writes config.yaml readable by this service's group. One
+              # only its writer may read, as earlier versions of the app wrote it,
+              # root without this reads only as its mode allows, so a reload by
               # path fails with "permission denied". This is the read-only bypass,
               # narrower than CAP_DAC_OVERRIDE.
               "CAP_DAC_READ_SEARCH"

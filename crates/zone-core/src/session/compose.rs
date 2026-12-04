@@ -7,7 +7,7 @@ use mihomo_client::ReloadSource;
 use super::{SessionError, listening};
 use crate::{
     AppPaths, ProfileStore,
-    atomic::write_atomic,
+    atomic::{Readers, write_atomic, write_atomic_for},
     overlay::Overlay,
     runtime,
     settings::{ConfigDelivery, CoreSource, Settings},
@@ -148,7 +148,8 @@ pub(super) async fn deliver(
                 .as_deref()
                 .map(|bytes| listening::of(&String::from_utf8_lossy(bytes)))
                 .unwrap_or_default();
-            write_atomic(&file, yaml.as_bytes())?;
+            // The directory's group reads it too: the next member to deliver reads it back first.
+            write_atomic_for(&file, yaml.as_bytes(), Readers::DirectoryGroup)?;
             let reload = ReloadSource::Path(file.clone());
             let reloaded = match client.reload_config(&reload).await {
                 Ok(()) => listening::opened(client, &running, &next).await,
@@ -160,7 +161,9 @@ pub(super) async fn deliver(
                     tracing::warn!(%error, "reload failed; restoring the shared config");
                     // Without an earlier file the new one is only removed: mihomo reloading a
                     // missing path would write and run a default config there.
-                    match previous.map(|bytes| write_atomic(&file, &bytes)) {
+                    match previous
+                        .map(|bytes| write_atomic_for(&file, &bytes, Readers::DirectoryGroup))
+                    {
                         Some(Ok(())) => {
                             let _ = client.reload_config(&reload).await;
                         }
