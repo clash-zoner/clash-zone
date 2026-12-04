@@ -506,6 +506,24 @@ fn the_subscription_controls_save_the_settings(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_font_select_goes_back_to_the_default_font(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    let custom = Settings {
+        ui: UiSettings {
+            font_family: Some("Example Sans".into()),
+            ..UiSettings::default()
+        },
+        ..Settings::default()
+    };
+    open(&mut ui, &custom);
+    // The test platform lists no installed fonts, so "Default" is the select's one row; picking
+    // an installed family cannot be driven here. A saved family it does not list leaves no row
+    // selected, so the cursor moves onto "Default" first.
+    choose(&mut ui, "settings-font", &["down"]);
+    assert_eq!(ui.sent(), vec![save(custom, Settings::default())]);
+}
+
+#[gpui_kit::test]
 fn the_theme_and_language_selects_save_the_settings(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     open(&mut ui, &Settings::default());
