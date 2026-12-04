@@ -822,6 +822,26 @@ fn settings_can_be_fixed_when_the_core_failed_to_start(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn a_settings_file_the_worker_could_not_read_is_saved_over(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    // The settings file did not load, so the worker reports no settings, only the failure.
+    ui.receive(Event::StartFailed("settings file is not valid".into()));
+    prepare(&mut ui);
+    ui.click("open-settings");
+    frames(&mut ui);
+    ui.sent();
+    ui.click("settings-core-allow-lan");
+    let lan = Settings {
+        core: CoreSettings {
+            allow_lan: true,
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    };
+    assert_eq!(ui.sent(), vec![save(Settings::default(), lan)]);
+}
+
+#[gpui_kit::test]
 fn shortcuts_save_set_and_cleared_and_reject_a_dangling_plus(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     open(&mut ui, &Settings::default());

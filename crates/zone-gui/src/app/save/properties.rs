@@ -118,6 +118,28 @@ enum Outcome {
     Refused,
 }
 
+/// How the worker's start went (`Worker::start_session`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Start {
+    /// A session started on the settings on disk.
+    Session,
+    /// The core did not start; the worker reported the settings on disk, then the failure.
+    Failed,
+    /// The core did not start and the settings file did not load: only the failure is reported.
+    Unreadable,
+}
+
+const STARTS: [Start; 3] = [Start::Session, Start::Failed, Start::Unreadable];
+
+/// What a step's save may come to.
+#[derive(Debug, Clone, Copy)]
+enum Asks {
+    /// A click changes what the page shows, so it is saved once the window knows the settings.
+    Change,
+    /// Saving the drafts may change nothing.
+    MaybeNothing,
+}
+
 /// What can happen next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
@@ -180,12 +202,16 @@ struct World {
     worker: Settings,
     /// Whether the worker has a session. Without one, a save writes the file and starts one.
     session: bool,
+    /// Whether the settings file loads; one that does not is replaced by the next save.
+    readable: bool,
     orders: VecDeque<Order>,
     events: VecDeque<Event>,
     /// The saves the window sent whose answer it has not taken in yet, oldest first.
     sent: VecDeque<Settings>,
     /// Whether the window has taken in settings the worker reported.
     reported: bool,
+    /// Whether the last news of the core the window took in is that it did not start.
+    failed: bool,
     /// The settings in effect by the serial specification.
     spec: Settings,
     /// How many steps the user and the tray took.
@@ -201,47 +227,63 @@ fn published(settings: &Settings) -> Vec<Event> {
 }
 
 impl World {
-    /// The worker started a session (`Worker::start_session`), or failed to and reported the
-    /// settings on disk.
-    fn start(outcome: Outcome) -> Self {
-        let events = match outcome {
-            Outcome::Taken => [Event::CoreReplaced]
-                .into_iter()
-                .chain(published(&on_disk()))
-                .collect(),
-            Outcome::Refused => VecDeque::from([
-                Event::Settings(Box::new(on_disk())),
-                Event::StartFailed("the core did not start".into()),
-            ]),
+    /// The worker after `start`. An unreadable file holds nothing; the save that replaces it
+    /// holds what the window built on its defaults.
+    fn start(start: Start) -> Self {
+        let failed = Event::StartFailed("the core did not start".into());
+        let (events, disk) = match start {
+            Start::Session => (
+                [Event::CoreReplaced]
+                    .into_iter()
+                    .chain(published(&on_disk()))
+                    .collect(),
+                on_disk(),
+            ),
+            Start::Failed => (
+                VecDeque::from([Event::Settings(Box::new(on_disk())), failed]),
+                on_disk(),
+            ),
+            Start::Unreadable => (VecDeque::from([failed]), Settings::default()),
         };
         Self {
             store: Store::default(),
             pending: Pending::default(),
-            worker: on_disk(),
-            session: outcome == Outcome::Taken,
+            worker: disk.clone(),
+            session: start == Start::Session,
+            readable: start != Start::Unreadable,
             orders: VecDeque::new(),
             events,
             sent: VecDeque::new(),
             reported: false,
-            spec: on_disk(),
+            failed: false,
+            spec: disk,
             inputs: 0,
         }
     }
 
-    /// `AppView::save`: the real [`Pending::save`], and the command it sends.
-    fn save(&mut self, edit: impl FnOnce(&mut Settings)) -> Result<(), String> {
-        let Some(change) = self.pending.save(&mut self.store, edit) else {
-            return Ok(());
-        };
-        let sets = Set::between(&change.base, &change.next);
-        self.sent.push_back(change.next.clone());
-        self.orders.push_back(Order::Save {
-            change: Box::new(change),
-            sets,
-        });
-        match self.reported {
-            true => Ok(()),
-            false => Err("a save was built before the worker reported the settings".into()),
+    /// `AppView::save`: the real [`Pending::save`], and the command it sends. A save is built
+    /// once the window knows the settings, or knows the core did not start, and only then.
+    fn save(&mut self, asks: Asks, edit: impl FnOnce(&mut Settings)) -> Result<(), String> {
+        let known = self.reported || self.failed;
+        match (self.pending.save(&mut self.store, edit), known, asks) {
+            (Some(change), true, Asks::Change | Asks::MaybeNothing) => {
+                let sets = Set::between(&change.base, &change.next);
+                self.sent.push_back(change.next.clone());
+                self.orders.push_back(Order::Save {
+                    change: Box::new(change),
+                    sets,
+                });
+                Ok(())
+            }
+            (Some(_), false, Asks::Change | Asks::MaybeNothing) => {
+                Err("a save was built before the worker reported the settings".into())
+            }
+            (None, true, Asks::Change) => {
+                Err("a change was dropped though the window knows what it builds on".into())
+            }
+            (None, false, Asks::Change | Asks::MaybeNothing) | (None, true, Asks::MaybeNothing) => {
+                Ok(())
+            }
         }
     }
 
@@ -261,10 +303,14 @@ impl World {
                 self.events.extend(published(&self.worker));
                 self.events.push_back(Event::SaveAnswered);
             }
-            // No session: the change onto the file is written and a session started, which may
-            // fail again.
+            // No session: the change onto the file, or in place of a file that does not load, is
+            // written and a session started, which may fail again.
             (Order::Save { change, sets }, false) => {
-                self.worker = change.onto(&self.worker);
+                self.worker = match self.readable {
+                    true => change.onto(&self.worker),
+                    false => change.next.clone(),
+                };
+                self.readable = true;
                 sets.iter().for_each(|set| set.apply(&mut self.spec));
                 match outcome {
                     Outcome::Taken => {
@@ -300,6 +346,8 @@ impl World {
         };
         match &event {
             Event::Settings(_) => self.reported = true,
+            Event::StartFailed(_) => self.failed = true,
+            Event::Core(_) => self.failed = false,
             Event::SaveAnswered => {
                 self.sent.pop_front();
             }
@@ -319,11 +367,11 @@ impl World {
         match step {
             Step::ClickAllowLan => {
                 let on = !self.store.settings_to_change().core.allow_lan;
-                self.save(|settings| settings.core.allow_lan = on)
+                self.save(Asks::Change, |settings| settings.core.allow_lan = on)
             }
             Step::ClickShowExitIp => {
                 let on = !self.store.settings_to_change().ui.show_exit_ip;
-                self.save(|settings| settings.ui.show_exit_ip = on)
+                self.save(Asks::Change, |settings| settings.ui.show_exit_ip = on)
             }
             Step::Drag(index) => {
                 self.pending.hold(Draft::Accent(Some(color(index))));
@@ -331,7 +379,7 @@ impl World {
             }
             Step::Flush => match self.pending.0.is_empty() {
                 true => Ok(()),
-                false => self.save(|_| {}),
+                false => self.save(Asks::MaybeNothing, |_| {}),
             },
             Step::TrayMode => {
                 self.orders.push_back(Order::Tray(Set::Mode(Mode::Global)));
@@ -450,7 +498,7 @@ impl World {
                 .collect::<Vec<_>>(),
             (
                 self.sent.iter().map(Seen::of).collect::<Vec<_>>(),
-                self.reported,
+                (self.reported, self.failed, self.readable),
                 Seen::of(&self.spec),
                 self.inputs,
             ),
@@ -465,19 +513,20 @@ impl World {
 /// Three inputs are one more than any of the bugs fixed so far needs. With each fix undone, the
 /// search finds the shortest run that breaks it: a save that put a tray change back
 /// (`[Drag(0), TrayMode]`), a save built on the defaults before the settings were reported
-/// (`[Deliver, Deliver, ClickAllowLan]`), a second change built on the settings in effect
-/// (`[Deliver, ClickAllowLan]`), and a count of unanswered saves that drifts
-/// (`[Deliver, ClickAllowLan, ClickAllowLan]`). The search sees 8764 states in about 4 s.
+/// (`[Deliver, Deliver, ClickAllowLan]`), a click dropped after a failed start on a settings file
+/// that does not load (`[Deliver, ClickAllowLan]`), a second change built on the settings in
+/// effect (`[Deliver, ClickAllowLan]`), and a count of unanswered saves that drifts
+/// (`[Deliver, ClickAllowLan, ClickAllowLan]`). The search sees 11658 states in about 4 s.
 const INPUTS: usize = 3;
 
-/// Every run from both ways a start can go with up to [`INPUTS`] inputs, breadth first until no
+/// Every run from each of the [`STARTS`] with up to [`INPUTS`] inputs, breadth first until no
 /// state is new, one run per state. Returns how many states it saw, or the shortest run that
 /// breaks a property.
 fn search() -> Result<usize, String> {
     let mut seen = HashSet::new();
-    let mut frontier: Vec<(World, Vec<Step>)> = [Outcome::Taken, Outcome::Refused]
+    let mut frontier: Vec<(World, Vec<Step>)> = STARTS
         .into_iter()
-        .map(|outcome| (World::start(outcome), Vec::new()))
+        .map(|start| (World::start(start), Vec::new()))
         .collect();
     while !frontier.is_empty() {
         let mut next = Vec::new();
@@ -502,9 +551,10 @@ fn search() -> Result<usize, String> {
 }
 
 /// After every step of every run with up to [`INPUTS`] inputs: the store counts exactly the
-/// saves in flight, a change builds on the last one sent, no save is built before the settings
-/// are reported; and carried on until nothing is left to do, the window shows the settings in
-/// effect, which are the specification's.
+/// saves in flight, a change builds on the last one sent, a save is built once the settings are
+/// reported or the core is known not to have started, and only then; and carried on until
+/// nothing is left to do, the window shows the settings in effect, which are the
+/// specification's.
 #[test]
 fn every_sequence_of_saves_drafts_tray_changes_and_answers_keeps_the_protocol() {
     let states = search().unwrap_or_else(|broken| panic!("{broken}"));
@@ -526,13 +576,10 @@ proptest! {
     /// flight at once. Each step settles the whole run, so a run costs the square of its length.
     #[test]
     fn long_runs_keep_the_protocol(
-        failed_start in any::<bool>(),
+        start in proptest::sample::select(STARTS.to_vec()),
         steps in proptest::collection::vec(step(), 1..80),
     ) {
-        let mut world = World::start(match failed_start {
-            true => Outcome::Refused,
-            false => Outcome::Taken,
-        });
+        let mut world = World::start(start);
         for step in steps {
             world.step(step).map_err(TestCaseError::fail)?;
         }

@@ -26,7 +26,7 @@ use zone_core::{ColumnPreference, Settings};
 use super::AppView;
 use crate::{
     bridge::{Command, SettingsChange},
-    store::Store,
+    store::{Startup, Store},
 };
 
 /// How long the drafts must stand still before they are saved.
@@ -75,7 +75,8 @@ impl Pending {
     /// Nothing is saved before the worker has reported the settings
     /// ([`Store::reported_settings`]), so no change builds on the defaults the store starts with;
     /// a running core does not tell, as a session reports it first. Once the core failed to
-    /// start the worker has reported what is on disk, and a save is how the user fixes it.
+    /// start a save is how the user fixes it: the worker has reported what is on disk, or, when
+    /// the file did not load, nothing, and the save replaces it.
     fn save(
         &mut self,
         store: &mut Store,
@@ -87,9 +88,9 @@ impl Pending {
             .into_iter()
             .for_each(|draft| draft.apply(&mut next));
         edit(&mut next);
-        let next = match (store.reported_settings(), next == base) {
-            (None, true | false) | (Some(_), true) => None,
-            (Some(_), false) => Some(next),
+        let next = match (store.reported_settings(), &store.startup, next == base) {
+            (_, _, true) | (None, Startup::Starting | Startup::Ready, false) => None,
+            (Some(_), _, false) | (None, Startup::Failed(_), false) => Some(next),
         }?;
         store.sent_settings(next.clone());
         Some(SettingsChange { base, next })
