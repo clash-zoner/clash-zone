@@ -164,7 +164,9 @@ rustPlatform.buildRustPackage {
   # `gsettings` (glib.bin) and the GNOME schemas make the GNOME system-proxy
   # backend work on Nix. KDE's `kreadconfig6`/`kwriteconfig6` and `dbus-send`
   # are deliberately not wrapped in: a KDE session ships them, matched to its
-  # own Plasma version, and a second copy would only drift from it.
+  # own Plasma version (NixOS's Plasma 6 module installs `kconfig`), and
+  # wrapping `kdePackages.kconfig` would add its 671 MiB Qt closure to every
+  # install, GNOME ones included.
   postFixup =
     lib.optionalString isLinux ''
       wrapProgram $out/bin/clash-zone \

@@ -109,4 +109,8 @@ The conditions differ, so read it as an order of magnitude:
   window and the shortcuts still work.
 - The KDE system-proxy backend and everything macOS-specific are tested only against recorded
   command output, not on a real KDE or macOS desktop.
+- The macOS bundle is not signed with a Developer ID or notarized. That needs the maintainer's
+  Apple certificate, which a Nix build cannot hold, so it belongs to a release step that does not
+  exist yet. A locally built bundle relies on the ad-hoc signature the linker gives arm64
+  binaries; like the rest of the macOS code, this is untested.
 - There is no in-app updater; the package manager updates the app.
