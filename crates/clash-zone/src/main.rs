@@ -50,9 +50,6 @@ async fn launch(invocation: Invocation) -> Result<(), String> {
             println!("{}", cli::USAGE);
             Ok(())
         }
-        Invocation::Forward { home, message } => Instance::send(&paths(home)?, message)
-            .await
-            .map_err(|error| format!("no running clash-zone to hand this to: {error}")),
         Invocation::Headless { home, desktop } => {
             let paths = paths(home)?;
             claim_free_ports(&paths, BuildFlavor::current())?;
@@ -84,11 +81,16 @@ fn main() -> ExitCode {
         }
     };
     // The window owns the main thread, so it starts outside any tokio runtime; the worker it
-    // starts brings its own.
+    // starts brings its own. It hands the request to an app already running in the home, and
+    // otherwise starts with it, so a link or `--show` also opens a closed app.
     let outcome = match invocation {
-        Invocation::Gui { home, desktop } => paths(home).and_then(|paths| {
+        Invocation::Gui {
+            home,
+            desktop,
+            request,
+        } => paths(home).and_then(|paths| {
             claim_free_ports(&paths, BuildFlavor::current())?;
-            zone_gui::run(paths, desktop)
+            zone_gui::run(paths, desktop, request)
         }),
         other => tokio::runtime::Builder::new_multi_thread()
             .enable_all()

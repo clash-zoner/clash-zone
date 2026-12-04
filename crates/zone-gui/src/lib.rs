@@ -28,7 +28,7 @@ use gpui_kit::{
     component::{Theme, ThemeMode, TitleBar},
     px, size,
 };
-use zone_core::{AppPaths, DesktopIntegration, Settings, ThemeMode as Appearance};
+use zone_core::{AppPaths, DesktopIntegration, InstanceMessage, Settings, ThemeMode as Appearance};
 
 use crate::{
     bridge::{Command, Event, Started, WindowRequest},
@@ -48,11 +48,16 @@ const SYSTEM_FONT: &str = ".SystemUIFont";
 /// worker still stops a managed core; the system proxy is then restored at the next start.
 const QUIT_LAST_RESORT: Duration = Duration::from_secs(8);
 
-/// Open the window and run until the user quits.
-pub fn run(paths: AppPaths, desktop: DesktopIntegration) -> Result<(), String> {
+/// Run the app: hand `request` to the one already running in this home, or start with it and run
+/// until the user quits. A plain launch asks for [`InstanceMessage::Show`].
+pub fn run(
+    paths: AppPaths,
+    desktop: DesktopIntegration,
+    request: InstanceMessage,
+) -> Result<(), String> {
     let settings = Settings::load(&paths.settings_file()).unwrap_or_default();
     Locale::choose(settings.ui.language.as_deref()).initialize();
-    let (bridge, mut events) = match bridge::start(paths, desktop)? {
+    let (bridge, mut events) = match bridge::start(paths, desktop, request)? {
         Started::Running(bridge, events) => (bridge, events),
         Started::AlreadyRunning => return Ok(()),
     };

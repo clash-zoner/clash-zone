@@ -94,7 +94,7 @@ pub struct BridgeThread {
 /// What starting the bridge found.
 pub enum Started {
     Running(BridgeThread, UnboundedReceiver<Event>),
-    /// Another clash-zone already runs in this home; it was asked to show its window.
+    /// Another clash-zone already runs in this home; it was handed this launch's request.
     AlreadyRunning,
 }
 
@@ -106,7 +106,15 @@ enum Claim {
 
 /// Start the worker. It takes the single-instance lock first, inside its own runtime, because the
 /// instance socket belongs to the runtime that opens it.
-pub fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Started, String> {
+///
+/// `request` is what this launch asks of the app. An app already running in the home is handed
+/// it. Otherwise the window opens as the app starts whatever was asked, and a link is also queued
+/// for the worker, which imports it once the core has started.
+pub fn start(
+    paths: AppPaths,
+    desktop: DesktopIntegration,
+    request: InstanceMessage,
+) -> Result<Started, String> {
     let (command_sender, commands) = unbounded_channel();
     let (lifecycle, stop_requests) = watch::channel(Lifecycle::Running);
     let abandon = lifecycle.subscribe();
@@ -114,6 +122,7 @@ pub fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Started, St
     let (ready_sender, ready) = std_mpsc::channel::<Result<Claim, String>>();
     let (ending, ended) = std_mpsc::channel::<()>();
     let tray_commands = command_sender.clone();
+    let handed = request.clone();
     let thread = std::thread::Builder::new()
         .name("zone-worker".into())
         .spawn(move || {
@@ -133,8 +142,13 @@ pub fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Started, St
                         worker::run(paths, desktop, instance, tray, inbox, event_sender).await;
                     }
                     Ok(Instance::Secondary) => {
-                        let _ = Instance::send(&paths, InstanceMessage::Show).await;
-                        let _ = ready_sender.send(Ok(Claim::Secondary));
+                        let sent = Instance::send(&paths, handed)
+                            .await
+                            .map(|()| Claim::Secondary)
+                            .map_err(|error| {
+                                format!("could not hand this to the running clash-zone: {error}")
+                            });
+                        let _ = ready_sender.send(sent);
                     }
                     Err(error) => {
                         let _ = ready_sender.send(Err(error.to_string()));
@@ -147,17 +161,24 @@ pub fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Started, St
         })
         .map_err(|error| error.to_string())?;
     match ready.recv() {
-        Ok(Ok(Claim::Primary)) => Ok(Started::Running(
-            BridgeThread {
-                commands: Commands {
-                    commands: command_sender,
-                    lifecycle,
+        Ok(Ok(Claim::Primary)) => {
+            let commands = Commands {
+                commands: command_sender,
+                lifecycle,
+            };
+            match request {
+                InstanceMessage::OpenUrl(link) => commands.send(Command::OpenLink(link)),
+                InstanceMessage::Show | InstanceMessage::ToggleWindow => {}
+            }
+            Ok(Started::Running(
+                BridgeThread {
+                    commands,
+                    ended,
+                    thread: Some(thread),
                 },
-                ended,
-                thread: Some(thread),
-            },
-            events,
-        )),
+                events,
+            ))
+        }
         Ok(Ok(Claim::Secondary)) => {
             let _ = thread.join();
             Ok(Started::AlreadyRunning)
