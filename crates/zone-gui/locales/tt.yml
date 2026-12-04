@@ -30,6 +30,8 @@ tray.quit: Чыгу
 notice.core_not_running: Үзәк эшләми.
 notice.bad_link: "clash-zone бу сылтаманы аңламый: %{link}"
 notice.update_failed: "%{name} яңартылмады: %{reason}"
+notice.shortcut_taken: "%{shortcut} кайнар төймәсе инде кулланыла"
+notice.shortcut_failed: "%{shortcut} кайнар төймәсен теркәп булмады: %{reason}"
 notice.profile_imported: "%{name} импортланды"
 notice.profile_updated: "%{name} яңартылды"
 notice.config_reloaded: Конфигурация яңадан йөкләнде

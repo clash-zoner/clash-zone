@@ -30,6 +30,8 @@ tray.quit: إنهاء
 notice.core_not_running: النواة لا تعمل.
 notice.bad_link: "رابط لا يفهمه clash-zone: %{link}"
 notice.update_failed: "تعذّر تحديث %{name}: %{reason}"
+notice.shortcut_taken: "الاختصار %{shortcut} مستخدم بالفعل"
+notice.shortcut_failed: "تعذّر تسجيل الاختصار %{shortcut}: %{reason}"
 notice.profile_imported: "تم استيراد %{name}"
 notice.profile_updated: "تم تحديث %{name}"
 notice.config_reloaded: تمت إعادة تحميل التكوين

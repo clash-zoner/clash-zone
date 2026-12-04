@@ -30,6 +30,8 @@ tray.quit: Keluar
 notice.core_not_running: Inti tidak berjalan.
 notice.bad_link: "Tautan tidak dikenali clash-zone: %{link}"
 notice.update_failed: "Gagal memperbarui %{name}: %{reason}"
+notice.shortcut_taken: "Pintasan %{shortcut} sudah digunakan"
+notice.shortcut_failed: "Gagal mendaftarkan pintasan %{shortcut}: %{reason}"
 notice.profile_imported: "%{name} diimpor"
 notice.profile_updated: "%{name} diperbarui"
 notice.config_reloaded: Konfigurasi dimuat ulang

@@ -30,6 +30,8 @@ tray.quit: Beenden
 notice.core_not_running: Der Kern läuft nicht.
 notice.bad_link: "Kein von clash-zone unterstützter Link: %{link}"
 notice.update_failed: "%{name} konnte nicht aktualisiert werden: %{reason}"
+notice.shortcut_taken: "Das Tastenkürzel %{shortcut} wird bereits verwendet"
+notice.shortcut_failed: "Das Tastenkürzel %{shortcut} konnte nicht registriert werden: %{reason}"
 notice.profile_imported: "%{name} importiert"
 notice.profile_updated: "%{name} aktualisiert"
 notice.config_reloaded: Konfiguration neu geladen

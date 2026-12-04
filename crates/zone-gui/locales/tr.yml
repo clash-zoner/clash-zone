@@ -30,6 +30,8 @@ tray.quit: Çık
 notice.core_not_running: Çekirdek çalışmıyor.
 notice.bad_link: "clash-zone bu bağlantıyı tanımıyor: %{link}"
 notice.update_failed: "%{name} güncellenemedi: %{reason}"
+notice.shortcut_taken: "%{shortcut} kısayolu zaten kullanılıyor"
+notice.shortcut_failed: "%{shortcut} kısayolu kaydedilemedi: %{reason}"
 notice.profile_imported: "İçe aktarıldı: %{name}"
 notice.profile_updated: "Güncellendi: %{name}"
 notice.config_reloaded: Yapılandırma yeniden yüklendi

@@ -30,6 +30,8 @@ tray.quit: Выйти
 notice.core_not_running: Ядро не запущено.
 notice.bad_link: "clash-zone не распознаёт эту ссылку: %{link}"
 notice.update_failed: "Не удалось обновить %{name}: %{reason}"
+notice.shortcut_taken: "Сочетание клавиш %{shortcut} уже используется"
+notice.shortcut_failed: "Не удалось зарегистрировать сочетание клавиш %{shortcut}: %{reason}"
 notice.profile_imported: "Профиль %{name} импортирован"
 notice.profile_updated: "Профиль %{name} обновлён"
 notice.config_reloaded: Конфигурация перезагружена

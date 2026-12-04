@@ -30,6 +30,8 @@ tray.quit: 終了
 notice.core_not_running: コアが実行されていません。
 notice.bad_link: "clash-zone が認識できないリンクです：%{link}"
 notice.update_failed: "%{name} を更新できませんでした：%{reason}"
+notice.shortcut_taken: "ショートカット %{shortcut} はすでに使われています"
+notice.shortcut_failed: "ショートカット %{shortcut} を登録できませんでした：%{reason}"
 notice.profile_imported: "%{name} をインポートしました"
 notice.profile_updated: "%{name} を更新しました"
 notice.config_reloaded: 設定を再読み込みしました

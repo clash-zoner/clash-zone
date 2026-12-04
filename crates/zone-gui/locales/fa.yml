@@ -30,6 +30,8 @@ tray.quit: خروج
 notice.core_not_running: هسته در حال اجرا نیست.
 notice.bad_link: "clash-zone این لینک را نمی‌شناسد: %{link}"
 notice.update_failed: "به‌روزرسانی %{name} ناموفق بود: %{reason}"
+notice.shortcut_taken: "میان‌بر %{shortcut} از قبل در حال استفاده است"
+notice.shortcut_failed: "ثبت میان‌بر %{shortcut} ناموفق بود: %{reason}"
 notice.profile_imported: "%{name} وارد شد"
 notice.profile_updated: "%{name} به‌روزرسانی شد"
 notice.config_reloaded: پیکربندی دوباره بارگذاری شد

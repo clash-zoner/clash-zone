@@ -30,6 +30,8 @@ tray.quit: 結束
 notice.core_not_running: 核心未執行。
 notice.bad_link: "clash-zone 無法辨識此連結：%{link}"
 notice.update_failed: "無法更新 %{name}：%{reason}"
+notice.shortcut_taken: "快速鍵 %{shortcut} 已被占用"
+notice.shortcut_failed: "無法註冊快速鍵 %{shortcut}：%{reason}"
 notice.profile_imported: "已匯入 %{name}"
 notice.profile_updated: "已更新 %{name}"
 notice.config_reloaded: 已重新載入設定

@@ -9,14 +9,14 @@ use tokio::sync::{
     watch,
 };
 use zone_core::{
-    AppPaths, CoreEvent, CoreState, DesktopIntegration, HotkeySettings, InstanceMessage,
-    PrimaryInstance, Session, Settings, Switch, UnlockCache,
+    AppPaths, CoreEvent, CoreState, DesktopIntegration, InstanceMessage, PrimaryInstance, Session,
+    Settings, Switch, UnlockCache,
 };
 
 use super::{
     autostart,
     feeds::Feeds,
-    hotkeys::{Action, Hotkeys},
+    hotkeys::{Action, Hotkeys, Report, Unbound, Why},
     protocol::{Command, Data, Event, Severity, WindowRequest},
     replies::CoreGeneration,
     stop::{Critical, StopRequests},
@@ -48,10 +48,6 @@ pub(super) struct Worker {
     state: Option<watch::Receiver<CoreState>>,
     core_events: Option<broadcast::Receiver<CoreEvent>>,
     hotkeys: Hotkeys,
-    /// The shortcuts `hotkeys` registered, so a save that leaves them alone does not re-bind
-    /// them (on Wayland that asks the user again).
-    bound_hotkeys: Option<HotkeySettings>,
-    hotkey_presses: UnboundedSender<Action>,
     /// Permits for delay tests, shared by all of them.
     pub(super) delay_tests: std::sync::Arc<tokio::sync::Semaphore>,
     /// When this process last tried a scheduled backup; see [`Worker::backup_if_due`].
@@ -156,12 +152,7 @@ impl Worker {
         self.send(Event::SystemProxy(session.system_proxy()));
         self.send(profiles_event(session));
         self.tray.update(session);
-        let wanted = session.settings().ui.hotkeys.clone();
-        if self.bound_hotkeys.as_ref() != Some(&wanted) {
-            self.hotkeys = Hotkeys::none();
-            self.hotkeys = Hotkeys::start(&wanted, self.hotkey_presses.clone());
-            self.bound_hotkeys = Some(wanted);
-        }
+        self.hotkeys.bind(&session.settings().ui.hotkeys);
     }
 
     pub(super) async fn refresh_all(&self, data: &[Data]) {
@@ -245,15 +236,34 @@ impl Worker {
         }
     }
 
-    async fn on_hotkey(&mut self, action: Action) {
-        match action {
-            Action::ToggleWindow => self.send(Event::Window(WindowRequest::Toggle)),
-            Action::ToggleSystemProxy => {
+    async fn on_hotkey(&mut self, report: Report) {
+        match report {
+            Report::Pressed(Action::ToggleWindow) => {
+                self.send(Event::Window(WindowRequest::Toggle));
+            }
+            Report::Pressed(Action::ToggleSystemProxy) => {
                 let next = match self.session.as_ref().map(Session::system_proxy) {
                     Some(Switch::On) => Switch::Off,
                     Some(Switch::Off) | None => Switch::On,
                 };
                 self.handle(Command::SetSystemProxy(next)).await;
+            }
+            Report::Unbound(unbound) => {
+                unbound
+                    .into_iter()
+                    .for_each(|Unbound { accelerator, why }| {
+                        let message = match why {
+                            Why::Taken => t!("notice.shortcut_taken", shortcut = accelerator),
+                            Why::Failed(reason) => {
+                                t!(
+                                    "notice.shortcut_failed",
+                                    shortcut = accelerator,
+                                    reason = reason
+                                )
+                            }
+                        };
+                        self.notice(Severity::Error, message);
+                    })
             }
         }
     }
@@ -311,7 +321,7 @@ pub(super) async fn run(
         requeue,
         mut stops,
     } = inbox;
-    let (hotkey_presses, mut hotkeys) = tokio::sync::mpsc::unbounded_channel();
+    let (hotkey_reports, mut hotkeys) = tokio::sync::mpsc::unbounded_channel();
     let critical = Critical::default();
     let mut worker = Worker {
         tray,
@@ -324,9 +334,7 @@ pub(super) async fn run(
         feeds: Feeds::default(),
         state: None,
         core_events: None,
-        hotkeys: Hotkeys::none(),
-        bound_hotkeys: None,
-        hotkey_presses,
+        hotkeys: Hotkeys::new(hotkey_reports),
         delay_tests: std::sync::Arc::new(tokio::sync::Semaphore::new(
             super::delay::DELAY_TESTS_AT_ONCE,
         )),
@@ -394,8 +402,8 @@ pub(super) async fn run(
                     worker.on_instance(message).await;
                     Turn::Continue
                 }
-                Some(action) = hotkeys.recv() => {
-                    worker.on_hotkey(action).await;
+                Some(report) = hotkeys.recv() => {
+                    worker.on_hotkey(report).await;
                     Turn::Continue
                 }
                 _ = backup_check.tick() => {

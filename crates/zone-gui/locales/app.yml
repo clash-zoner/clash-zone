@@ -98,6 +98,12 @@ notice.bad_link:
 notice.update_failed:
   en: "Could not update %{name}: %{reason}"
   zh-CN: "更新 %{name} 失败：%{reason}"
+notice.shortcut_taken:
+  en: "The shortcut %{shortcut} is already in use"
+  zh-CN: "快捷键 %{shortcut} 已被占用"
+notice.shortcut_failed:
+  en: "Could not register the shortcut %{shortcut}: %{reason}"
+  zh-CN: "无法注册快捷键 %{shortcut}：%{reason}"
 notice.profile_imported:
   en: "Imported %{name}"
   zh-CN: "已导入 %{name}"
