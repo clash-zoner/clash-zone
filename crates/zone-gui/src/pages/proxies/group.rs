@@ -7,6 +7,7 @@ use gpui_kit::{
     component::{
         ActiveTheme as _, Icon, Sizable as _, StyledExt as _,
         button::{Button, ButtonVariants as _},
+        list::ListItem,
         tag::Tag,
     },
     div,
@@ -288,7 +289,46 @@ fn card(
             .icon(IconName::Zap)
             .accessibility_label(t!("proxies.untested")),
     };
-    let hover = theme.accent;
+    // The kit's list item brings the hovered and selected fills; standing alone, outside a kit
+    // `List`, it needs its option role and selected state spelled out. Its left corners follow the
+    // card's, so its fill does not square them off.
+    let option = ListItem::new(card_id.clone())
+        .accessibility_id(card_id)
+        .accessibility_label(member.to_owned())
+        .role(Role::ListBoxOption)
+        .aria_selected(selected)
+        .selected(selected)
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .overflow_hidden()
+        .rounded_l_lg()
+        .child(
+            div()
+                .v_flex()
+                .w_full()
+                .min_w_0()
+                .overflow_hidden()
+                .child(div().truncate().text_sm().child(member.to_owned()))
+                .child(
+                    div()
+                        .truncate()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(kind),
+                ),
+        )
+        .when(selectable, |option| {
+            let (group, member) = (group.name.clone(), member.to_owned());
+            option
+                .cursor_pointer()
+                .on_click(cx.listener(move |view, _, _, _| {
+                    view.commands.send(Command::Select {
+                        group: group.clone(),
+                        member: member.clone(),
+                    });
+                }))
+        });
     div()
         .h_flex()
         .flex_1()
@@ -305,39 +345,6 @@ fn card(
             true => theme.accent,
             false => theme.background,
         })
-        .child(
-            div()
-                .id(card_id.clone())
-                .test_support()
-                .accessibility_id(card_id)
-                .role(Role::ListBoxOption)
-                .aria_label(member.to_owned())
-                .aria_selected(selected)
-                .v_flex()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .justify_center()
-                .px_3()
-                .child(div().truncate().text_sm().child(member.to_owned()))
-                .child(
-                    div()
-                        .truncate()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(kind),
-                )
-                .when(selectable, |zone| {
-                    let (group, member) = (group.name.clone(), member.to_owned());
-                    zone.cursor_pointer()
-                        .hover(move |style| style.bg(hover))
-                        .on_click(cx.listener(move |view, _, _, _| {
-                            view.commands.send(Command::Select {
-                                group: group.clone(),
-                                member: member.clone(),
-                            });
-                        }))
-                }),
-        )
+        .child(option)
         .child(delay)
 }
