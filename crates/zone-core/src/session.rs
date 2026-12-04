@@ -103,10 +103,40 @@ pub struct Session {
 }
 
 impl Session {
-    /// Load settings and profiles, undo a system proxy left behind by a crash, start or attach
+    /// Undo a system proxy left behind by a crash, load settings and profiles, start or attach
     /// to the core with the active profile, and turn the system proxy on if the user wants it.
-    #[tracing::instrument(skip_all, fields(home = %paths.home().display()), err)]
+    ///
+    /// The crash recovery comes first and needs only the restore file, so a desktop left pointing
+    /// at a core that died with the last run is put back even when the app's own files no longer
+    /// load and the start fails.
     pub async fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Self, SessionError> {
+        let backend = match desktop {
+            DesktopIntegration::Detect => DesktopProxy::detect(),
+            DesktopIntegration::Disabled => None,
+        };
+        Self::boot(paths, backend).await
+    }
+
+    /// [`Session::start`] with `backend` as the desktop's proxy instead of the one this machine's
+    /// desktop calls for: for callers that run the desktop's tools their own way, such as tests
+    /// that point GNOME's at a throwaway keyfile.
+    pub async fn start_with_desktop(
+        paths: AppPaths,
+        backend: DesktopProxy,
+    ) -> Result<Self, SessionError> {
+        Self::boot(paths, Some(backend)).await
+    }
+
+    #[tracing::instrument(skip_all, fields(home = %paths.home().display()), err)]
+    async fn boot(paths: AppPaths, desktop: Option<DesktopProxy>) -> Result<Self, SessionError> {
+        let (events, startup_events) = broadcast::channel(64);
+        if let Some(backend) = &desktop
+            && let Restoration::Restored = recover_system_proxy(&paths, backend).await?
+        {
+            let _ = events.send(CoreEvent::Notice {
+                message: "Restored the system proxy left on by an earlier run.".into(),
+            });
+        }
         paths.create_private_dirs()?;
         crate::backup::finish_interrupted_restore(&paths)?;
         let settings = detect::service_source(
@@ -116,18 +146,6 @@ impl Session {
         )
         .await?;
         let profiles = ProfileStore::open(paths.clone())?;
-        let (events, startup_events) = broadcast::channel(64);
-        let desktop = match desktop {
-            DesktopIntegration::Detect => DesktopProxy::detect(),
-            DesktopIntegration::Disabled => None,
-        };
-        if let Some(backend) = &desktop
-            && let Restoration::Restored = recover_system_proxy(&paths, backend).await?
-        {
-            let _ = events.send(CoreEvent::Notice {
-                message: "Restored the system proxy left on by an earlier run.".into(),
-            });
-        }
         let supervisor = launch::start(&paths, &settings, &profiles, &events).await?;
         let wanted = match settings.system_proxy.enable {
             true => Switch::On,
