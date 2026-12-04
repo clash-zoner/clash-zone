@@ -196,6 +196,12 @@ mode: rule
 log-level: info
 ipv6: false
 geo-auto-update: false
+# GEO updates download from the local target, never the internet.
+geox-url:
+  geoip: 'http://{target}/geoip.dat'
+  geosite: 'http://{target}/geosite.dat'
+  mmdb: 'http://{target}/country.mmdb'
+  asn: 'http://{target}/asn.mmdb'
 profile: {{ store-selected: false }}
 proxies:
   - {{ name: direct-a, type: direct }}

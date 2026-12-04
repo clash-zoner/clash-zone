@@ -1,6 +1,5 @@
 //! End-to-end tests against a real, isolated mihomo (`MIHOMO_BIN`, set by the devshell).
 //!
-//! `update_geo` is not covered: it downloads GEO databases from the internet.
 //! Setup failures should abort a test loudly, so test helpers may `unwrap`.
 #![allow(clippy::unwrap_used)]
 
@@ -312,11 +311,12 @@ async fn streams_survive_a_core_restart() {
 }
 
 #[tokio::test]
-async fn restarts_and_flushes_caches() {
+async fn restarts_updates_geo_and_flushes_caches() {
     let Some(core) = Core::start().await else {
         return;
     };
     let client = core.client();
+    client.update_geo().await.unwrap();
     client.flush_dns_cache().await.unwrap();
     client.flush_fakeip_cache().await.unwrap();
     client.restart().await.unwrap();

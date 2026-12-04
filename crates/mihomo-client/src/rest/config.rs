@@ -38,7 +38,8 @@ impl Client {
         .map(drop)
     }
 
-    /// Re-download the GEO databases the running config uses.
+    /// Start re-downloading the GEO databases from the config's `geox-url`s. mihomo answers at
+    /// once and downloads in the background, so a failed download shows only in its log.
     pub async fn update_geo(&self) -> Result<()> {
         self.act(
             Method::POST,

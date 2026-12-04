@@ -69,6 +69,8 @@ Observed with mihomo 1.19.34:
   configured mixed port.
 - `mihomo -t` reports errors on stdout as `level=error msg=…` lines and exits 1.
 - Delay tests are not plain GET requests.
+- `POST /configs/geo` answers 204 at once and downloads the GEO databases in the background; a
+  failed download shows only in the core's log.
 - A core run by nixpkgs' `services.mihomo` (`DynamicUser`, `LoadCredential`) can only be controlled
   by attaching over HTTP with its secret: the app cannot write its config, so a profile is
   delivered as a payload. The module's `serviceMode` shares a config directory instead, so
