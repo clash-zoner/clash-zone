@@ -351,6 +351,10 @@ impl Session {
     }
 
     /// Switch the routing mode at once and remember it for the next start.
+    ///
+    /// A managed core restarts on `runtime.yaml`, which gets the mode and nothing else
+    /// ([`runtime::set_mode`]): a profile edited since the core loaded it reaches the core only
+    /// through a reload, which checks it first.
     pub async fn set_mode(&mut self, mode: Mode) -> Result<(), SessionError> {
         self.client()
             .patch_configs(&ConfigPatch {
@@ -361,10 +365,7 @@ impl Session {
         self.settings.core.mode = mode;
         self.settings.save(&self.paths.settings_file())?;
         match &self.settings.core.source {
-            CoreSource::Managed { .. } => Ok(runtime::write(
-                &self.paths,
-                &compose::compose(&self.paths, &self.settings, &self.profiles)?,
-            )?),
+            CoreSource::Managed { .. } => Ok(runtime::set_mode(&self.paths, mode)?),
             CoreSource::Attach { .. } => Ok(()),
         }
     }

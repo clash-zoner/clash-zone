@@ -157,6 +157,49 @@ async fn mode_and_settings_changes_reach_the_core_and_persist() {
 }
 
 #[tokio::test]
+async fn a_mode_change_leaves_the_core_a_config_it_restarts_on() {
+    let Some((_dir, paths)) = home() else { return };
+    let mut session = Session::start(paths, DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let profile = session.profiles().add_local("Local", PROFILE).unwrap();
+    session.activate_profile(&profile.id).await.unwrap();
+    let running = rule_targets(&session).await;
+    // An edit made outside the app, not reloaded yet: the core still runs the profile before it.
+    session
+        .profiles()
+        .replace_content(&profile.id, BROKEN)
+        .unwrap();
+    let changed = session
+        .set_mode(Mode::Global)
+        .await
+        .map_err(|error| error.to_string());
+    let mut state = session.core_state();
+    state.borrow_and_update();
+    session.restart_core().await.unwrap();
+    let restarted = tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        loop {
+            state.changed().await.unwrap();
+            match state.borrow_and_update().clone() {
+                CoreState::Starting => {}
+                settled => break settled,
+            }
+        }
+    })
+    .await
+    .unwrap();
+    let after = match restarted {
+        CoreState::Running { .. } => Ok((
+            session.client().configs().await.unwrap().mode,
+            rule_targets(&session).await,
+        )),
+        other => Err(format!("{other:?}")),
+    };
+    session.shutdown().await;
+    assert_eq!((changed, after), (Ok(()), Ok((Mode::Global, running))));
+}
+
+#[tokio::test]
 async fn a_saved_profile_mihomo_now_rejects_starts_the_last_good_config() {
     let Some((_dir, paths)) = home() else { return };
     let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)

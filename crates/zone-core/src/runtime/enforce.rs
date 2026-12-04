@@ -30,14 +30,7 @@ pub(super) fn enforced(core: &CoreSettings, paths: &AppPaths, platform: Platform
     let set = [
         ("mixed-port", Value::from(core.mixed_port)),
         ("allow-lan", Value::from(core.allow_lan)),
-        (
-            "mode",
-            Value::from(match core.mode {
-                Mode::Rule => "rule",
-                Mode::Global => "global",
-                Mode::Direct => "direct",
-            }),
-        ),
+        ("mode", Value::from(mode_name(core.mode))),
         ("log-level", Value::from(core.log_level.as_str())),
         ("ipv6", Value::from(core.ipv6)),
         (
@@ -87,6 +80,15 @@ pub(super) fn enforced(core: &CoreSettings, paths: &AppPaths, platform: Platform
             .map(String::from)
             .collect(),
         ..Overlay::default()
+    }
+}
+
+/// `mode` as mihomo's config spells it.
+pub(super) const fn mode_name(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Rule => "rule",
+        Mode::Global => "global",
+        Mode::Direct => "direct",
     }
 }
 

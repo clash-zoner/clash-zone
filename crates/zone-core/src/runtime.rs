@@ -14,7 +14,8 @@ mod validate;
 
 use std::{io, path::PathBuf};
 
-use serde_yaml_ng::Value;
+use mihomo_client::Mode;
+use serde_yaml_ng::{Mapping, Value};
 
 use crate::{
     atomic::write_atomic,
@@ -52,6 +53,8 @@ pub enum RuntimeError {
     Overlay(#[from] OverlayError),
     #[error("runtime config could not be encoded: {0}")]
     Encode(serde_yaml_ng::Error),
+    #[error("runtime config could not be read: {0}")]
+    Decode(serde_yaml_ng::Error),
     #[error("runtime config I/O failed: {0}")]
     Io(#[from] io::Error),
     /// There is no earlier working config to go back to, as on the very first start.
@@ -131,6 +134,24 @@ fn build_on(
 /// Store `yaml` as `runtime.yaml` so that mihomo never reads a half-written file.
 pub fn write(paths: &AppPaths, yaml: &str) -> Result<(), RuntimeError> {
     Ok(write_atomic(&paths.runtime_config(), yaml.as_bytes())?)
+}
+
+/// Change only the `mode` of `runtime.yaml`, the config the core runs, for a mode the core took
+/// already, and keep the result as the last good config.
+///
+/// The rest stays as the core runs it: built again from the profile on disk, it could bring in an
+/// edit that nothing checked, which the core's next start would then fail on. Every config takes
+/// every mode, so the file stays one the core starts on.
+pub fn set_mode(paths: &AppPaths, mode: Mode) -> Result<(), RuntimeError> {
+    let mut config =
+        serde_yaml_ng::from_str::<Mapping>(&std::fs::read_to_string(paths.runtime_config())?)
+            .map_err(RuntimeError::Decode)?;
+    config.insert(Value::from("mode"), Value::from(enforce::mode_name(mode)));
+    write(
+        paths,
+        &serde_yaml_ng::to_string(&config).map_err(RuntimeError::Encode)?,
+    )?;
+    promote_last_good(paths)
 }
 
 fn last_good_file(paths: &AppPaths) -> PathBuf {
