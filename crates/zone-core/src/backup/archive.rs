@@ -11,7 +11,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use super::{
     BackupError,
-    restore::{self, SwapError},
+    restore::{Stage, SwapError},
     verify,
 };
 use crate::{APP_ID, AppPaths, Settings, atomic::write_atomic};
@@ -139,11 +139,12 @@ pub fn import(paths: &AppPaths, archive: &Path) -> Result<Manifest, BackupError>
 ///
 /// The archive is checked before anything in the home changes: every entry must be in the backup
 /// layout (no absolute paths, `..`, nesting or symbolic links), within the size limits, and the
-/// manifest acceptable. The files are then staged in a temporary directory inside the home, and
-/// the staged tree must pass the loaders the app runs at startup: the settings, the profile index,
-/// and every profile in it with its overlay. Only then are they swapped in, replacing
-/// `settings.toml`, `profiles.toml`, `profiles/` and `overlays/` and nothing else. If anything
-/// fails the old data is left, or put back, as it was.
+/// manifest acceptable. The files are then staged in `.restore/` inside the home, and the staged
+/// tree must pass the loaders the app runs at startup: the settings, the profile index, and every
+/// profile in it with its overlay. Only then are they swapped in as one journalled transaction,
+/// replacing `settings.toml`, `profiles.toml`, `profiles/` and `overlays/` and nothing else. If
+/// anything fails the old data is left, or put back, as it was; if the process dies part way, the
+/// next start finishes the swap (see `restore`).
 ///
 /// The caller should hold off writers of those files, such as profile updates, for the duration.
 pub fn import_bytes(paths: &AppPaths, bytes: &[u8]) -> Result<Manifest, BackupError> {
@@ -163,26 +164,18 @@ pub fn import_bytes(paths: &AppPaths, bytes: &[u8]) -> Result<Manifest, BackupEr
         .get(SETTINGS)
         .ok_or(BackupError::MissingEntry(SETTINGS))?;
 
-    fs::create_dir_all(paths.home())?;
-    let stage = tempfile::Builder::new()
-        .prefix(".restore-")
-        .tempdir_in(paths.home())?;
-    let (new, old) = (stage.path().join("new"), stage.path().join("old"));
-    fs::create_dir_all(new.join(PROFILES_DIR))?;
-    fs::create_dir_all(new.join(OVERLAYS_DIR))?;
-    fs::create_dir(&old)?;
+    let stage = Stage::begin(paths.home())?;
     for (name, content) in entries.iter().filter(|(name, _)| *name != MANIFEST) {
-        fs::write(new.join(name), content)?;
+        write_atomic(&stage.files().join(name), content)?;
     }
-    verify::staged(&AppPaths::at(&new), paths)?;
-    match restore::swap(paths.home(), &new, &old) {
+    verify::staged(&AppPaths::at(stage.files()), paths)?;
+    match stage.commit() {
         Ok(()) => Ok(manifest),
         Err(SwapError::RolledBack(cause)) => Err(cause.into()),
         Err(SwapError::Stranded(cause)) => {
-            let preserved = stage.keep();
             tracing::error!(
-                preserved = %preserved.display(),
-                "restore could not be undone; the previous data is parked there"
+                %cause,
+                "the restore could not be finished or undone; the next start undoes it"
             );
             Err(cause.into())
         }

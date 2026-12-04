@@ -2,8 +2,9 @@
 //!
 //! A backup is one zip archive holding `manifest.json`, `settings.toml`, `profiles.toml`,
 //! `profiles/*.yaml` and `overlays/*.yaml`. [`import`] validates the whole archive before it touches
-//! the app's home, stages the files inside the home, and only then swaps them into place, so a bad
-//! archive or a failed swap leaves the old data as it was.
+//! the app's home, stages the files inside the home, and only then swaps them into place as one
+//! journalled transaction, so a bad archive or a failed swap leaves the old data as it was, and a
+//! swap cut off by a crash is finished by [`finish_interrupted_restore`] at the next start.
 //!
 //! Both directions are blocking file work: call them from `spawn_blocking`. The WebDAV client is
 //! async and only moves archive bytes; [`export_bytes`] and [`import_bytes`] connect the two.
@@ -17,6 +18,7 @@ mod webdav;
 use std::io;
 
 pub use archive::{Manifest, export, export_bytes, import, import_bytes};
+pub(crate) use restore::finish_interrupted as finish_interrupted_restore;
 pub use schedule::due;
 pub use webdav::{RemoteBackup, WebDavClient};
 

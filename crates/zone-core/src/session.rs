@@ -91,6 +91,7 @@ impl Session {
     #[tracing::instrument(skip_all, fields(home = %paths.home().display()), err)]
     pub async fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Self, SessionError> {
         paths.create_private_dirs()?;
+        crate::backup::finish_interrupted_restore(&paths)?;
         let settings = detect::service_source(
             Settings::load(&paths.settings_file())?,
             &paths.settings_file(),
