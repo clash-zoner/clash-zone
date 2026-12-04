@@ -42,7 +42,7 @@ pub(super) enum SwapError {
 }
 
 /// Which way a committed restore is going.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum Direction {
     /// Put the archive's entries in place of the home's.
@@ -73,11 +73,21 @@ impl Journal {
 
     /// Every rename still needed to reach the journal's direction from where the entries are.
     fn moves(&self, home: &Path, root: &Path) -> io::Result<Vec<(PathBuf, PathBuf)>> {
-        let exists = |path: &Path| match path.symlink_metadata() {
+        self.plan(home, root, |path| match path.symlink_metadata() {
             Ok(_) => Ok(true),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
             Err(error) => Err(error),
-        };
+        })
+    }
+
+    /// [`Journal::moves`], with `exists` saying which paths hold an entry, so that the plan can
+    /// also be worked out on a model of the file system.
+    fn plan(
+        &self,
+        home: &Path,
+        root: &Path,
+        exists: impl Fn(&Path) -> io::Result<bool>,
+    ) -> io::Result<Vec<(PathBuf, PathBuf)>> {
         let ordered = match self.direction {
             Direction::Forward => TARGETS.to_vec(),
             Direction::Back => TARGETS.into_iter().rev().collect(),
@@ -288,5 +298,7 @@ impl Drop for Stage {
     }
 }
 
+#[cfg(test)]
+mod properties;
 #[cfg(test)]
 mod tests;
