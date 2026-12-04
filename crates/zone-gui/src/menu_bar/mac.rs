@@ -4,6 +4,16 @@
 //!
 //! Not built or run on Linux; written from scratch for this app; it is not built or run on Linux.
 
+// The workspace denies unsafe code; AppKit has no safe binding for what this module needs:
+// - `define_class!`: subclassing `NSObject` (`unsafe(super)`), exporting `pick:` to the
+//   Objective-C runtime (`unsafe(method)`) and claiming `NSObjectProtocol` (`unsafe impl`);
+// - `msg_send![super(target), init]`: the target's initializer;
+// - `NSMenuItem::initWithTitle_action_keyEquivalent`: the action must name a selector its
+//   target implements;
+// - `NSMenuItem::setTarget`: the target is weak, so it must outlive the menu.
+// Each site states its SAFETY reasoning.
+#![allow(unsafe_code)]
+
 use std::{cell::RefCell, rc::Rc};
 
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::HotKey};

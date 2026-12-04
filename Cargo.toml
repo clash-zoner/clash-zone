@@ -72,7 +72,10 @@ zip = { version = "9.9", default-features = false, features = [
 ] }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# `deny`, not `forbid`: `forbid` cannot be lifted, and the macOS status item
+# (`zone-gui/src/menu_bar/mac.rs`) must call AppKit through `unsafe` objc2 APIs.
+# That module alone allows it; unsafe code anywhere else is still a compile error.
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 unwrap_used = "deny"
