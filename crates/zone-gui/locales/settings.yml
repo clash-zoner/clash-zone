@@ -194,6 +194,12 @@ settings.network.bypass:
 settings.network.bypass_hint:
   en: Hosts and networks that skip the proxy, one per line.
   zh-CN: 不经过代理的主机和网段，每行一个。
+settings.network.exit_ip:
+  en: Show the exit IP
+  zh-CN: 显示出口 IP
+settings.network.exit_ip_hint:
+  en: Home asks public services for your IP and location through the proxy, every 5 minutes while it is open.
+  zh-CN: 首页打开时，每 5 分钟通过代理向公共服务查询你的 IP 和位置。
 
 settings.subscriptions.title:
   en: Subscriptions

@@ -63,7 +63,11 @@ impl State {
             loop {
                 cx.background_executor().timer(REFRESH_EVERY).await;
                 let alive = this.update(cx, |view, cx| {
-                    if view.page == Page::Home && view.store.read(cx).core_running() {
+                    let store = view.store.read(cx);
+                    if view.page == Page::Home
+                        && store.core_running()
+                        && store.settings.ui.show_exit_ip
+                    {
                         ask(view, cx);
                     }
                 });
@@ -99,7 +103,8 @@ impl State {
     }
 
     /// Take in what the store now holds: end the wait once its answer arrived, and make the
-    /// opening lookup as soon as the core is up, unless an address is already known.
+    /// opening lookup as soon as the core is up, unless an address is already known or the user
+    /// turned the lookup off.
     pub(super) fn sync(&mut self, store: &Store, commands: &Commands, cx: &Context<AppView>) {
         match self.lookup {
             Lookup::Waiting { answers } if answers != store.ip_answers => {
@@ -108,7 +113,11 @@ impl State {
             }
             Lookup::Waiting { .. } | Lookup::Idle => {}
         }
-        match (self.opening, store.core_running(), store.ip.is_some()) {
+        match (
+            self.opening,
+            store.core_running() && store.settings.ui.show_exit_ip,
+            store.ip.is_some(),
+        ) {
             (Opening::Pending, true, false) => {
                 self.opening = Opening::Done;
                 self.look_up(store, commands, cx);

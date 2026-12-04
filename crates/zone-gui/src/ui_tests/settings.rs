@@ -648,3 +648,21 @@ fn shortcuts_save_set_and_cleared_and_reject_a_dangling_plus(cx: &mut TestAppCon
         (with(Some("Ctrl+Alt+P")), Vec::new(), with(None))
     );
 }
+
+#[gpui_kit::test]
+fn the_exit_ip_switch_saves_the_setting(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    ui.click("settings-exit-ip");
+    let off = saved(&mut ui);
+    assert_eq!(
+        off,
+        Settings {
+            ui: UiSettings {
+                show_exit_ip: false,
+                ..UiSettings::default()
+            },
+            ..Settings::default()
+        }
+    );
+}

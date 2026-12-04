@@ -83,7 +83,13 @@ pub fn render(
                 .child(
                     card::row()
                         .child(profile::profile(store, commands, cx))
-                        .child(exit_ip::exit_ip(&state.exit_ip, store, cx)),
+                        .children(
+                            store
+                                .settings
+                                .ui
+                                .show_exit_ip
+                                .then(|| exit_ip::exit_ip(&state.exit_ip, store, cx)),
+                        ),
                 ),
         )
         .into_any_element()

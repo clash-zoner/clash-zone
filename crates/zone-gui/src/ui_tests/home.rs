@@ -442,3 +442,20 @@ fn the_exit_ip_refreshes_every_five_minutes_only_on_home(cx: &mut TestAppContext
         (vec![], vec![Command::LookupIp], vec![])
     );
 }
+
+#[gpui_kit::test]
+fn a_turned_off_exit_ip_hides_the_card_and_never_looks(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    let mut settings = Settings::default();
+    settings.ui.show_exit_ip = false;
+    ui.receive(Event::Settings(Box::new(settings)));
+    ui.receive(running());
+    ui.advance(Duration::from_secs(6 * 60));
+    assert_eq!(
+        (
+            ui.try_find("home-ip").is_some(),
+            ui.sent().contains(&Command::LookupIp),
+        ),
+        (false, false)
+    );
+}

@@ -246,6 +246,8 @@ pub struct UiSettings {
     pub accent: Option<String>,
     pub font_family: Option<String>,
     pub close_to_tray: bool,
+    /// Home looks up the exit IP and its location through the proxy, from public services.
+    pub show_exit_ip: bool,
     pub hotkeys: HotkeySettings,
     /// The connections table's columns as the user left them, in order; empty until they change
     /// something, which leaves the table's own layout.
@@ -260,6 +262,7 @@ impl Default for UiSettings {
             accent: None,
             font_family: None,
             close_to_tray: true,
+            show_exit_ip: true,
             hotkeys: HotkeySettings::default(),
             connection_columns: Vec::new(),
         }
