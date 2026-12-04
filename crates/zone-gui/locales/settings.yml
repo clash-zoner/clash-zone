@@ -211,6 +211,19 @@ settings.subscriptions.update_minutes_hint:
   en: In minutes, for new subscriptions that do not announce their own.
   zh-CN: 单位为分钟，用于未自带更新间隔的新订阅。
 
+settings.shortcuts.title:
+  en: Shortcuts
+  zh-CN: 快捷键
+settings.shortcuts.toggle_window:
+  en: Show or hide the window
+  zh-CN: 显示或隐藏窗口
+settings.shortcuts.toggle_system_proxy:
+  en: Turn the system proxy on or off
+  zh-CN: 开启或关闭系统代理
+settings.shortcuts.hint:
+  en: Keys such as Ctrl+Alt+P, active everywhere. Leave empty for none. On Wayland the desktop asks to confirm them.
+  zh-CN: 例如 Ctrl+Alt+P，在任何地方都有效。留空则不设置。在 Wayland 下桌面会请求确认。
+
 settings.appearance.title:
   en: Appearance
   zh-CN: 外观

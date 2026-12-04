@@ -13,6 +13,7 @@ mod backup;
 mod login;
 mod mihomo;
 mod network;
+mod shortcuts;
 mod subscriptions;
 mod tun;
 mod widgets;
@@ -43,6 +44,7 @@ pub struct State {
     network: network::Controls,
     subscriptions: subscriptions::Controls,
     appearance: appearance::Controls,
+    shortcuts: shortcuts::Controls,
     backup: backup::Controls,
     fills: Rc<Vec<Fill>>,
     /// The settings the controls were last filled from; `None` before the first fill.
@@ -58,6 +60,7 @@ impl State {
         let network = network::Controls::new(&mut binder);
         let subscriptions = subscriptions::Controls::new(&mut binder);
         let appearance = appearance::Controls::new(&mut binder);
+        let shortcuts = shortcuts::Controls::new(&mut binder);
         let backup = backup::Controls::new(&mut binder);
         Self {
             mihomo,
@@ -65,6 +68,7 @@ impl State {
             network,
             subscriptions,
             appearance,
+            shortcuts,
             backup,
             fills: Rc::new(binder.fills),
             filled: None,
@@ -119,6 +123,7 @@ pub fn render(
                 .child(network::render(&state.network, store, cx))
                 .child(subscriptions::render(&state.subscriptions, cx))
                 .child(appearance::render(&state.appearance, &store.settings, cx))
+                .child(shortcuts::render(&state.shortcuts, cx))
                 .child(login::render(store, cx))
                 .child(backup::render(&state.backup, store, cx))
                 .child(about::render(store, cx)),

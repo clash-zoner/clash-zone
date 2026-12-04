@@ -4,8 +4,8 @@ use gpui_kit::{AppContext as _, TestAppContext, px, size};
 use mihomo_client::LogLevel;
 use zone_core::{
     AttachEndpoint, BackupSchedule, BackupSettings, ConfigDelivery, ControllerSettings,
-    CoreSettings, CoreSource, ProfileSettings, RemoteBackup, Settings, Switch, SystemProxySettings,
-    ThemeMode, TunSettings, TunStack, UiSettings, WebDavSettings,
+    CoreSettings, CoreSource, HotkeySettings, ProfileSettings, RemoteBackup, Settings, Switch,
+    SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings, WebDavSettings,
 };
 
 use super::Ui;
@@ -618,5 +618,33 @@ fn settings_can_be_fixed_when_the_core_failed_to_start(cx: &mut TestAppContext) 
                 ..Settings::default()
             },
         )
+    );
+}
+
+#[gpui_kit::test]
+fn shortcuts_save_set_and_cleared_and_reject_a_dangling_plus(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    enter(&mut ui, "settings-shortcut-window", "Ctrl+Alt+P");
+    let set = saved(&mut ui);
+    enter(&mut ui, "settings-shortcut-system-proxy", "Ctrl++X");
+    let rejected = ui.sent();
+    ui.retype("settings-shortcut-window", "");
+    ui.press("backspace");
+    ui.press("enter");
+    let cleared = saved(&mut ui);
+    let with = |toggle_window: Option<&str>| Settings {
+        ui: UiSettings {
+            hotkeys: HotkeySettings {
+                toggle_window: toggle_window.map(str::to_owned),
+                toggle_system_proxy: None,
+            },
+            ..UiSettings::default()
+        },
+        ..Settings::default()
+    };
+    assert_eq!(
+        (set, rejected, cleared),
+        (with(Some("Ctrl+Alt+P")), Vec::new(), with(None))
     );
 }
