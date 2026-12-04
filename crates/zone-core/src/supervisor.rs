@@ -6,6 +6,7 @@
 
 mod managed;
 mod output;
+mod preflight;
 
 use std::{
     ffi::OsString,

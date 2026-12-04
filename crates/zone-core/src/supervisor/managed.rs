@@ -1,8 +1,6 @@
 //! The actor that owns a managed mihomo process: start, readiness, crash restarts, stop.
 
 use std::{
-    io::ErrorKind,
-    net::{Ipv6Addr, SocketAddr},
     path::{Path, PathBuf},
     process::Stdio,
     time::{Duration, Instant},
@@ -15,7 +13,7 @@ use tokio::{
     sync::{mpsc, oneshot, watch},
 };
 
-use super::output::OutputRing;
+use super::{output::OutputRing, preflight};
 use crate::{
     events::CoreState,
     runtime::{self, ListenerKey},
@@ -160,39 +158,7 @@ async fn start(launch: &Launch, output: &OutputRing) -> Result<(Child, String), 
         .map_err(|error| error.to_string())
         .and_then(|yaml| runtime::listeners(&yaml).map_err(|error| error.to_string()))
         .map_err(|error| format!("could not read {}: {error}", launch.config.display()))?;
-    listeners.iter().try_for_each(|listener| {
-        let taken = |address: SocketAddr, error: std::io::Error| {
-            format!(
-                "port {} is not available ({} on {}): {error}",
-                address.port(),
-                listener.key,
-                address.ip()
-            )
-        };
-        match std::net::TcpListener::bind(listener.address) {
-            Ok(_) => Ok(()),
-            // A low port this process may not bind can still be fine for the core: the NixOS
-            // TUN wrapper runs it with CAP_NET_BIND_SERVICE.
-            Err(error) if error.kind() == ErrorKind::PermissionDenied => Ok(()),
-            Err(error) => Err(taken(listener.address, error)),
-        }?;
-        // mihomo binds every interface as `[::]`, which also needs the port free on IPv6: one
-        // taken only there, as on `[::1]`, is free on `0.0.0.0`. A host without IPv6 cannot bind
-        // `[::]` at all, and mihomo falls back to `0.0.0.0` there, so only a taken port counts.
-        let every_ipv6 = match listener.address {
-            SocketAddr::V4(address) if address.ip().is_unspecified() => Some(SocketAddr::new(
-                Ipv6Addr::UNSPECIFIED.into(),
-                address.port(),
-            )),
-            SocketAddr::V4(_) | SocketAddr::V6(_) => None,
-        };
-        match every_ipv6.map(|address| (address, std::net::TcpListener::bind(address))) {
-            Some((address, Err(error))) if error.kind() == ErrorKind::AddrInUse => {
-                Err(taken(address, error))
-            }
-            Some((_, Ok(_) | Err(_))) | None => Ok(()),
-        }
-    })?;
+    preflight::check(&listeners)?;
     let mixed_port = listeners
         .iter()
         .find(|listener| listener.key == ListenerKey::MixedPort)
@@ -369,6 +335,55 @@ mod tests {
                 "port {port} is not available (mixed-port on ::): "
             )),
             "{reason}"
+        );
+    }
+
+    #[tokio::test]
+    async fn ports_the_core_binds_for_udp_or_its_dns_server_are_checked_too() {
+        // One port held on UDP only, one on TCP only.
+        let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let (udp, tcp) = (
+            udp.local_addr().unwrap().port(),
+            tcp.local_addr().unwrap().port(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let mut reasons = Vec::new();
+        for config in [
+            format!("mixed-port: {udp}\n"),
+            format!("mixed-port: 0\ndns: {{enable: true, listen: '127.0.0.1:{tcp}'}}\n"),
+            format!("mixed-port: 0\ndns: {{enable: true, listen: '127.0.0.1:{udp}'}}\n"),
+            // A DNS server that is off opens nothing, and the HTTP port is TCP only.
+            format!("mixed-port: 0\ndns: {{enable: false, listen: '127.0.0.1:{tcp}'}}\n"),
+            format!("mixed-port: 0\nport: {udp}\n"),
+        ] {
+            // The stand-in exits at once, as a core that could not bind would stop.
+            let launch = stand_in(dir.path(), "exit 1", &config);
+            let reason = start(&launch, &OutputRing::default())
+                .await
+                .map(|(_, version)| version)
+                .unwrap_err();
+            // Up to the system's own wording of the error.
+            reasons.push(
+                reason
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .split("): ")
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned(),
+            );
+        }
+        assert_eq!(
+            reasons,
+            [
+                format!("UDP port {udp} is not available (mixed-port on 127.0.0.1"),
+                format!("port {tcp} is not available (dns.listen on 127.0.0.1"),
+                format!("UDP port {udp} is not available (dns.listen on 127.0.0.1"),
+                "mihomo exited (exit status: 1)".to_owned(),
+                "mihomo exited (exit status: 1)".to_owned(),
+            ]
         );
     }
 

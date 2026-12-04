@@ -24,7 +24,7 @@ use crate::{
     settings::CoreSettings,
 };
 
-pub(crate) use listeners::{ListenerKey, listeners};
+pub(crate) use listeners::{Listener, ListenerKey, Transport, listeners};
 pub use unlock::UNLOCK_GROUP;
 pub use validate::{ValidationError, validate};
 

@@ -5,7 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use super::*;
 use crate::{
-    runtime::listeners::Listener,
+    runtime::listeners::{Listener, Transport},
     settings::{AttachEndpoint, ConfigDelivery, CoreSource},
 };
 
@@ -177,14 +177,17 @@ proptest! {
             (core.mixed_port != 0).then(|| Listener {
                 key: ListenerKey::MixedPort,
                 address: SocketAddr::new(inbound, core.mixed_port),
+                transports: &[Transport::Tcp, Transport::Udp],
             }),
             core.controller.tcp.filter(|address| address.port() != 0).map(|address| Listener {
                 key: ListenerKey::ExternalController,
                 address,
+                transports: &[Transport::Tcp],
             }),
             Some(Listener {
                 key: ListenerKey::Listener(UNLOCK_GROUP.to_owned()),
                 address: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), unlock_port),
+                transports: &[Transport::Tcp, Transport::Udp],
             }),
         ];
         let added: Vec<Listener> = added.into_iter().flatten().collect();
