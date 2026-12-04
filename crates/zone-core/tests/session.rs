@@ -613,6 +613,32 @@ async fn settings_reach_an_attached_core_that_runs_its_own_config() {
     process.kill().await.unwrap();
 }
 
+#[tokio::test]
+async fn the_system_proxy_points_at_the_port_an_attached_core_runs_its_own_config_on() {
+    let Some((dir, paths)) = home() else { return };
+    let (mut process, source, core) = own_config_core(dir.path()).await;
+    // The app's own mixed port differs from the one in the core's config.
+    attach_with(&paths, source);
+    let mut session = Session::start(paths, DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let listening = core.configs().await.unwrap().mixed_port;
+    // Without a desktop backend, turning the proxy on names the port it would have set.
+    let outcome = session.set_system_proxy(Switch::On).await;
+    assert_eq!(
+        (
+            outcome.map_err(|error| error.to_string()),
+            session.settings().core.mixed_port == listening
+        ),
+        (
+            Err(SessionError::NoDesktopProxy(listening).to_string()),
+            false
+        )
+    );
+    session.shutdown().await;
+    process.kill().await.unwrap();
+}
+
 /// Save `change` of the current settings into a session attached to a core that runs its own
 /// config, and return what came of it: the error, the session's settings and the saved ones as
 /// they were before, and the core's `/configs` before and after.

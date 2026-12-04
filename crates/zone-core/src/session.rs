@@ -78,6 +78,10 @@ pub enum SessionError {
     SystemProxy(#[from] SysProxyError),
     #[error("this desktop's proxy settings are not supported; point apps at 127.0.0.1:{0}")]
     NoDesktopProxy(u16),
+    /// An attached core runs its own config, which opens no mixed port to point the system
+    /// proxy at.
+    #[error("the attached core's own config opens no mixed port for the system proxy")]
+    NoMixedPort,
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
@@ -380,9 +384,23 @@ impl Session {
         self.supervisor.shutdown().await;
     }
 
+    /// Turn the desktop's proxy on or off. It points at the core's mixed port: the one in the
+    /// settings, or for an attached core that runs its own config, the one that config opens,
+    /// which the settings need not match.
     async fn apply_system_proxy(&mut self, switch: Switch) -> Result<(), SessionError> {
+        let port = match (switch, &self.settings.core.source, self.profiles.active()) {
+            (Switch::On, CoreSource::Attach { .. }, None) => {
+                match self.client().configs().await?.mixed_port {
+                    0 => return Err(SessionError::NoMixedPort),
+                    port => port,
+                }
+            }
+            (Switch::On, CoreSource::Managed { .. }, _)
+            | (Switch::On, CoreSource::Attach { .. }, Some(_))
+            | (Switch::Off, _, _) => self.settings.core.mixed_port,
+        };
         let proxy = ManualProxy {
-            port: self.settings.core.mixed_port,
+            port,
             bypass: self.settings.system_proxy.bypass.clone(),
         };
         match (switch, &self.desktop) {
