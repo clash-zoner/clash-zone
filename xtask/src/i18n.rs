@@ -1,10 +1,12 @@
 //! `cargo xtask i18n-check`: every key exists in every shipped language with the same
-//! `%{placeholders}` as English, and every key the code names exists at all.
+//! `%{placeholders}` as English, and every key the code names exists at all. The same holds for
+//! the kit's widget strings, from the kit itself or from the app's `locales/kit/`.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    path::Path,
+    path::{Path, PathBuf},
+    process::Command,
 };
 
 use serde_yaml_ng::{Mapping, Value};
@@ -69,17 +71,32 @@ pub fn catalog(dir: &Path) -> Result<Catalog, String> {
                     }
                 }
             }
+            // As rust-i18n reads `_version: 2`: a mapping's text values are languages, and its
+            // mapping values nest keys (the kit's `Calendar: week.0: en: Su`).
             None => {
-                for (key, value) in mapping {
-                    let (Some(key), Value::Mapping(languages)) = (key.as_str(), value) else {
-                        continue;
-                    };
-                    let entry = catalog.entry(key.to_owned()).or_default();
-                    languages.iter().for_each(|(language, text)| {
-                        if let Some(language) = language.as_str() {
-                            entry.insert(language.to_owned(), text_of(text));
+                let mut pending = vec![(String::new(), mapping)];
+                while let Some((prefix, mapping)) = pending.pop() {
+                    for (key, value) in mapping {
+                        let (Some(key), Value::Mapping(children)) = (key.as_str(), value) else {
+                            continue;
+                        };
+                        let key = match prefix.as_str() {
+                            "" => key.to_owned(),
+                            prefix => format!("{prefix}.{key}"),
+                        };
+                        for (language, text) in &children {
+                            match (language.as_str(), text) {
+                                (Some(_), Value::Mapping(_)) | (None, _) => {}
+                                (Some(language), text) => {
+                                    catalog
+                                        .entry(key.clone())
+                                        .or_default()
+                                        .insert(language.to_owned(), text_of(text));
+                                }
+                            }
                         }
-                    });
+                        pending.push((key, children));
+                    }
                 }
             }
         }
@@ -164,6 +181,119 @@ pub fn problems(catalog: &Catalog, used: &BTreeSet<String>, languages: &[&str]) 
     incomplete.chain(mismatched).chain(undefined).collect()
 }
 
+/// The key the app's `locales/kit/` files hold the kit's strings under: the namespace
+/// `rust_i18n::extend!(gpui_component)` reads (`zone-gui/src/locale.rs`).
+const KIT_NAMESPACE: &str = "gpui_component";
+
+/// The kit's locale for a shipped language, where the two differ (`Locale::kit_code`).
+fn kit_locale(language: &str) -> &str {
+    match language {
+        "pt" => "pt-BR",
+        other => other,
+    }
+}
+
+/// Runs a tool and returns its standard output.
+fn stdout_of(program: &str, args: &[&str], workspace: &Path) -> Result<Vec<u8>, String> {
+    let output = Command::new(program)
+        .args(args)
+        .current_dir(workspace)
+        .output()
+        .map_err(|error| format!("{program}: {error}"))?;
+    match output.status.success() {
+        true => Ok(output.stdout),
+        false => Err(format!(
+            "{program} {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr)
+        )),
+    }
+}
+
+/// The kit's (gpui-component's) `locales` directory, wherever cargo unpacked it.
+///
+/// The metadata is limited to this host's packages, which a build has already downloaded.
+pub fn kit_locales(workspace: &Path) -> Result<PathBuf, String> {
+    let tool = |variable: &str, default: &str| std::env::var(variable).unwrap_or(default.into());
+    let version = stdout_of(&tool("RUSTC", "rustc"), &["-vV"], workspace)?;
+    let host = String::from_utf8_lossy(&version)
+        .lines()
+        .find_map(|line| line.strip_prefix("host: ").map(str::to_owned))
+        .ok_or("rustc -vV names no host")?;
+    let metadata = stdout_of(
+        &tool("CARGO", "cargo"),
+        &[
+            "metadata",
+            "--format-version",
+            "1",
+            "--filter-platform",
+            &host,
+        ],
+        workspace,
+    )?;
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&metadata).map_err(|error| format!("cargo metadata: {error}"))?;
+    metadata["packages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|package| package["name"] == "gpui-component")
+        .and_then(|package| package["manifest_path"].as_str())
+        .and_then(|manifest| Path::new(manifest).parent())
+        .map(|package| package.join("locales"))
+        .ok_or_else(|| "gpui-component is not a dependency".to_owned())
+}
+
+/// Problems with the kit's widget strings: a kit key some shipped language lacks, counting the
+/// kit's own translations and the app's `locales/kit/` ones (`ours`); a text whose placeholders
+/// differ from the kit's English; and a key in `ours` the kit does not have.
+pub fn kit_problems(kit: &Catalog, ours: &Catalog, languages: &[&str]) -> Vec<String> {
+    let prefix = format!("{KIT_NAMESPACE}.");
+    let supplied: BTreeMap<&str, &BTreeMap<String, String>> = ours
+        .iter()
+        .filter_map(|(key, texts)| Some((key.strip_prefix(&prefix)?, texts)))
+        .collect();
+    // The text a language shows: the app's where it supplies one, else the kit's own.
+    let shown = |key: &str, language: &str| {
+        supplied
+            .get(key)
+            .and_then(|texts| texts.get(language))
+            .or_else(|| kit.get(key)?.get(kit_locale(language)))
+    };
+    let english: Vec<(&String, &String)> = kit
+        .iter()
+        .filter_map(|(key, texts)| Some((key, texts.get(SOURCE)?)))
+        .collect();
+    let incomplete = english.iter().filter_map(|(key, _)| {
+        let missing: Vec<_> = languages
+            .iter()
+            .filter(|language| shown(key, language).is_none())
+            .copied()
+            .collect();
+        match missing.is_empty() {
+            true => None,
+            false => Some(format!("{prefix}{key}: missing {}", missing.join(", "))),
+        }
+    });
+    let mismatched = english.iter().flat_map(|(key, source)| {
+        languages
+            .iter()
+            .filter(|language| {
+                shown(key, language).is_some_and(|text| placeholders(text) != placeholders(source))
+            })
+            .map(|language| format!("{prefix}{key}: {language} placeholders differ from {SOURCE}"))
+            .collect::<Vec<_>>()
+    });
+    let unknown = ours
+        .keys()
+        .filter(|key| {
+            key.strip_prefix(&prefix)
+                .is_none_or(|key| !kit.get(key).is_some_and(|texts| texts.contains_key(SOURCE)))
+        })
+        .map(|key| format!("{key}: not a kit key"));
+    incomplete.chain(mismatched).chain(unknown).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,6 +327,42 @@ mod tests {
                 "nav.logs: missing zh-CN".to_owned(),
                 "core.running: ja placeholders differ from en".to_owned(),
                 "nav.gone: used in code but not translated".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn checks_the_kit_strings_counting_the_kits_own_translations() {
+        let dir = std::env::temp_dir().join(format!("xtask-i18n-kit-{}", std::process::id()));
+        let (kit, ours) = (dir.join("kit"), dir.join("ours"));
+        fs::create_dir_all(&kit).unwrap();
+        fs::create_dir_all(&ours).unwrap();
+        fs::write(
+            kit.join("ui.yml"),
+            "_version: 2\nDialog:\n  ok:\n    en: OK\n    ja: OK\n    pt-BR: OK\n  cancel:\n    \
+             en: Cancel\n    pt-BR: Cancelar\nTable:\n  SortBy:\n    en: \"Sort by %{column}\"\n    \
+             ja: \"%{column} で並べ替え\"\n    pt-BR: \"Ordenar por %{column}\"\n",
+        )
+        .unwrap();
+        fs::write(
+            ours.join("ko.yml"),
+            "gpui_component:\n  Dialog:\n    ok: 확인\n  Table:\n    SortBy: \"%{col} 기준 정렬\"\n  \
+             Gone: 없음\n",
+        )
+        .unwrap();
+        fs::write(
+            ours.join("ja.yml"),
+            "gpui_component:\n  Dialog:\n    cancel: キャンセル\n",
+        )
+        .unwrap();
+        let (kit, ours) = (catalog(&kit).unwrap(), catalog(&ours).unwrap());
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            kit_problems(&kit, &ours, &["en", "ja", "ko", "pt"]),
+            vec![
+                "gpui_component.Dialog.cancel: missing ko".to_owned(),
+                "gpui_component.Table.SortBy: ko placeholders differ from en".to_owned(),
+                "gpui_component.Gone: not a kit key".to_owned(),
             ]
         );
     }

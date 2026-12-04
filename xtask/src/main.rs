@@ -22,11 +22,18 @@ fn i18n_check() -> Result<(), String> {
     let gui = workspace().join("crates/zone-gui");
     let catalog = i18n::catalog(&gui.join("locales"))?;
     let used = i18n::used_keys(&gui.join("src"))?;
-    match i18n::problems(&catalog, &used, &i18n::LOCALES).as_slice() {
+    let kit = i18n::catalog(&i18n::kit_locales(&workspace())?)?;
+    let ours = i18n::catalog(&gui.join("locales/kit"))?;
+    let problems: Vec<_> = i18n::problems(&catalog, &used, &i18n::LOCALES)
+        .into_iter()
+        .chain(i18n::kit_problems(&kit, &ours, &i18n::LOCALES))
+        .collect();
+    match problems.as_slice() {
         [] => {
             println!(
-                "{} keys, all in {} languages",
+                "{} keys and {} kit keys, all in {} languages",
                 catalog.len(),
+                kit.len(),
                 i18n::LOCALES.len()
             );
             Ok(())

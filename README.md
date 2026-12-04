@@ -52,7 +52,7 @@ behind the session's own. It is off by default because it adds about 670 MiB of 
 ```sh
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace      # end-to-end tests start their own mihomo from MIHOMO_BIN
-cargo xtask i18n-check      # every key in all 14 languages, same %{placeholders} as English
+cargo xtask i18n-check      # every key, the kit's too, in all 14 languages, same %{placeholders} as English
 cargo xtask e2e             # the test suites, then the real app under Xvfb
 nix flake check             # the package and two NixOS VM tests
 ```
