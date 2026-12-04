@@ -227,6 +227,8 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(ProptestConfig { failure_persistence: None, cases: 256, ..ProptestConfig::default() })]
+
         #[test]
         fn any_command_line_survives_a_round_trip(
             executable in "[^\\x00]*",

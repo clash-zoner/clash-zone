@@ -147,6 +147,8 @@ fn entries(names: &[String], from: &str) -> Vec<(String, Value)> {
 }
 
 proptest! {
+    #![proptest_config(ProptestConfig { failure_persistence: None, cases: 256, ..ProptestConfig::default() })]
+
     /// The profile's lists may hold anything here, so this also covers a `rules` that is not a
     /// sequence.
     #[test]

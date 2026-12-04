@@ -155,6 +155,8 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(ProptestConfig { failure_persistence: None, cases: 256, ..ProptestConfig::default() })]
+
         #[test]
         fn any_representable_arguments_survive_a_round_trip(
             executable in "[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]*",
