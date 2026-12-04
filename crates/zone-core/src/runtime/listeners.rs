@@ -60,8 +60,8 @@ pub(crate) struct Listener {
 /// - `external-controller` as written, `:port` meaning every interface; a host name is skipped;
 /// - a `listeners` entry on its `listen`, every interface when it has none.
 ///
-/// Every interface is `0.0.0.0`. mihomo binds `[::]`, which on a dual-stack host covers the
-/// same IPv4 ports, and binding `[::]` here would fail on a host without IPv6.
+/// Every interface is `0.0.0.0`, which any host can bind. mihomo binds `[::]` there, which on a
+/// dual-stack host also needs the port free on IPv6, so the preflight checks `[::]` as well.
 pub(crate) fn listeners(yaml: &str) -> Result<Vec<Listener>, serde_yaml_ng::Error> {
     let config = serde_yaml_ng::from_str::<Value>(yaml)?;
     let every = IpAddr::V4(Ipv4Addr::UNSPECIFIED);

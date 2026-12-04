@@ -1,6 +1,8 @@
 //! The actor that owns a managed mihomo process: start, readiness, crash restarts, stop.
 
 use std::{
+    io::ErrorKind,
+    net::{Ipv6Addr, SocketAddr},
     path::{Path, PathBuf},
     process::Stdio,
     time::{Duration, Instant},
@@ -159,17 +161,36 @@ async fn start(launch: &Launch, output: &OutputRing) -> Result<(Child, String), 
         .and_then(|yaml| runtime::listeners(&yaml).map_err(|error| error.to_string()))
         .map_err(|error| format!("could not read {}: {error}", launch.config.display()))?;
     listeners.iter().try_for_each(|listener| {
+        let taken = |address: SocketAddr, error: std::io::Error| {
+            format!(
+                "port {} is not available ({} on {}): {error}",
+                address.port(),
+                listener.key,
+                address.ip()
+            )
+        };
         match std::net::TcpListener::bind(listener.address) {
             Ok(_) => Ok(()),
             // A low port this process may not bind can still be fine for the core: the NixOS
             // TUN wrapper runs it with CAP_NET_BIND_SERVICE.
-            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => Ok(()),
-            Err(error) => Err(format!(
-                "port {} is not available ({} on {}): {error}",
-                listener.address.port(),
-                listener.key,
-                listener.address.ip()
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => Ok(()),
+            Err(error) => Err(taken(listener.address, error)),
+        }?;
+        // mihomo binds every interface as `[::]`, which also needs the port free on IPv6: one
+        // taken only there, as on `[::1]`, is free on `0.0.0.0`. A host without IPv6 cannot bind
+        // `[::]` at all, and mihomo falls back to `0.0.0.0` there, so only a taken port counts.
+        let every_ipv6 = match listener.address {
+            SocketAddr::V4(address) if address.ip().is_unspecified() => Some(SocketAddr::new(
+                Ipv6Addr::UNSPECIFIED.into(),
+                address.port(),
             )),
+            SocketAddr::V4(_) | SocketAddr::V6(_) => None,
+        };
+        match every_ipv6.map(|address| (address, std::net::TcpListener::bind(address))) {
+            Some((address, Err(error))) if error.kind() == ErrorKind::AddrInUse => {
+                Err(taken(address, error))
+            }
+            Some((_, Ok(_) | Err(_))) | None => Ok(()),
         }
     })?;
     let mixed_port = listeners
@@ -320,6 +341,34 @@ mod tests {
                 .map(|(_, version)| version)
                 .map_err(|reason| reason.starts_with("mihomo exited")),
             Err(true)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_port_taken_only_on_ipv6_stops_a_core_that_listens_on_every_interface() {
+        // Taken on `[::1]`: free on `0.0.0.0`, but not on `[::]`, where mihomo binds every
+        // interface. A host without IPv6 has nothing to check here.
+        let Ok(taken) = std::net::TcpListener::bind("[::1]:0") else {
+            eprintln!("no IPv6 loopback; skipping");
+            return;
+        };
+        let port = taken.local_addr().unwrap().port();
+        let dir = tempfile::tempdir().unwrap();
+        // The stand-in exits at once, as a core that cannot bind its mixed port would stop.
+        let launch = stand_in(
+            dir.path(),
+            "exit 1",
+            &format!("mixed-port: {port}\nallow-lan: true\n"),
+        );
+        let reason = start(&launch, &OutputRing::default())
+            .await
+            .map(|(_, version)| version)
+            .unwrap_err();
+        assert!(
+            reason.starts_with(&format!(
+                "port {port} is not available (mixed-port on ::): "
+            )),
+            "{reason}"
         );
     }
 
