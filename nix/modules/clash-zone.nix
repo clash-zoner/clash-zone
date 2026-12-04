@@ -122,8 +122,11 @@ in
         {file}`config.yaml` there, and mihomo accepts a reload by path only for
         paths under that directory.
 
-        Point the app at the service in its {file}`settings.toml`
-        (by default {file}`~/.local/share/io.github.clash_zoner.ClashZone/settings.toml`):
+        The app attaches to the service by itself when its {file}`settings.toml`
+        (by default {file}`~/.local/share/io.github.clash_zoner.ClashZone/settings.toml`)
+        names no core source and the user may use the socket and the config
+        directory. A source chosen in the app is kept. Choosing the service by
+        hand looks like this:
 
         ```toml
         [core.source]

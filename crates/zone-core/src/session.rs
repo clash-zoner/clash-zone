@@ -2,6 +2,7 @@
 //! consistent with each other. The GUI's bridge thread and the headless probe both own one.
 
 mod compose;
+mod detect;
 mod launch;
 mod updates;
 
@@ -90,7 +91,12 @@ impl Session {
     #[tracing::instrument(skip_all, fields(home = %paths.home().display()), err)]
     pub async fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Self, SessionError> {
         paths.create_private_dirs()?;
-        let settings = Settings::load(&paths.settings_file())?;
+        let settings = detect::service_source(
+            Settings::load(&paths.settings_file())?,
+            &paths.settings_file(),
+            &detect::NIXOS_SERVICE,
+        )
+        .await?;
         let profiles = ProfileStore::open(paths.clone())?;
         let (events, startup_events) = broadcast::channel(64);
         let desktop = match desktop {
