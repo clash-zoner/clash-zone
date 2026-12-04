@@ -78,15 +78,17 @@ Observed with mihomo 1.19.34:
 
 ## Memory
 
-`cargo xtask memcmp` sums memory over an app's process tree with the mihomo core left out.
-Measured on GNOME Wayland (Intel Lunar Lake, Vulkan) with the release build: for clash-zone the
-median of five runs of 20 one-second samples, for clash-verge-rev one run.
+`cargo xtask memcmp` sums memory over an app's process tree with the mihomo core left out. Every
+figure is the median of five runs of 20 one-second samples, with the release build on an Intel
+Lunar Lake GPU (Vulkan).
+
+On the GNOME Wayland desktop, against the clash-verge-rev instance that was running there:
 
 | | PSS | RSS | CPU | Wakeups |
 |---|---|---|---|---|
 | clash-zone, window open on Home | 51.5 MB | 74.9 MB | 0.1% | 31/s |
 | clash-zone, tray only (window closed) | 50.9 MB | 74.3 MB | 0.0% | 4/s |
-| clash-verge-rev 2.5.2, app and WebKit processes | unreadable | 408.1 MB | 1.1% | 964/s |
+| clash-verge-rev 2.5.2, app and WebKit processes | unreadable | 409.2 MB | 1.3% | 991/s |
 
 The conditions differ, so read it as an order of magnitude:
 
@@ -94,11 +96,30 @@ The conditions differ, so read it as an order of magnitude:
   process read their PSS. Compare the RSS column. Its RSS is summed over three processes, and RSS
   counts shared libraries once per process, so the figure is an upper bound.
 - clash-zone ran fresh in an empty home: no profile, exit IP off. clash-verge-rev was a running
-  instance, about 90 minutes old, with a real subscription and its webview loaded.
-- The plan's other scenarios were not measured: Proxies after a delay test, Connections with about
-  2000 entries, Logs at debug level. Driving the window from outside needs input injection that
-  this setup lacks.
+  instance, about two hours old, with a real subscription and its webview loaded.
 - Closing the window saves under 1 MB: GPUI keeps its GPU context while the app runs.
+
+The pages under load, driven by a virtual pointer in a headless sway on the same GPU, with a
+synthetic 300-node subscription active (two select groups, nodes on closed local ports):
+
+| | PSS | RSS | CPU | Wakeups |
+|---|---|---|---|---|
+| Home | 54.7 MB | 77.9 MB | 0.0% | 18/s |
+| Proxies, after testing all 300 nodes | 57.9 MB | 81.2 MB | 0.0% | 17/s |
+| Connections, 2000 open | 66.2 MB | 89.7 MB | 0.1% | 40/s |
+| Logs at debug, about 30 lines/s | 56.7 MB | 80.2 MB | 0.2% | 207/s |
+
+- Every delay test failed fast, so Proxies holds 300 results but no real delays.
+- Connections shows about 16 rows of the 2000 and was not scrolled.
+- Wakeups count every context switch of the process, so other load on the machine raises them;
+  they roughly doubled from the third run on. Memory and CPU stayed flat.
+- No tray host, portal or accessibility bus ran in that session, so a desktop session may add a
+  little.
+
+GPUI's wgpu loads every installed Vulkan driver while it looks for an adapter. On NixOS, where
+Mesa installs them all, limiting the loader to the GPU's own driver (`VK_DRIVER_FILES` pointing at
+`intel_icd.x86_64.json`) saved 4–8 MB RSS in two runs. The app does not set it: the right file
+depends on the machine.
 
 ## Known limits
 
