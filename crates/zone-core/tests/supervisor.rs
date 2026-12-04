@@ -120,6 +120,32 @@ async fn manages_the_core_lifecycle() {
     assert!(client.version().await.is_err());
 }
 
+#[tokio::test]
+async fn the_core_creates_its_files_for_this_user_only() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let Some(binary) = mihomo() else { return };
+    // The umask is per process; 022 is the usual default, so other tests see no change.
+    nix::sys::stat::umask(nix::sys::stat::Mode::from_bits_truncate(0o022));
+    let fixture = fixture(binary);
+    let supervisor = Supervisor::launch(&fixture.paths, &fixture.core)
+        .await
+        .unwrap();
+    // mihomo opens its cache of selected nodes while it starts; the file is its own, not ours.
+    let cache = fixture.paths.core_home().join("cache.db");
+    let mode = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match std::fs::metadata(&cache) {
+                Ok(metadata) => return metadata.permissions().mode() & 0o777,
+                Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+            }
+        }
+    })
+    .await;
+    supervisor.shutdown().await;
+    assert_eq!(mode, Ok(0o600));
+}
+
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn restarts_a_crashed_core() {

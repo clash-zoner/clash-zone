@@ -31,6 +31,11 @@ const STABLE_AFTER: Duration = Duration::from_secs(30);
 pub(super) const READY_WITHIN: Duration = Duration::from_secs(10);
 /// How long a core may take to exit after SIGTERM before it is killed.
 const STOP_GRACE: Duration = Duration::from_secs(3);
+/// The shell that starts the core with [`PRIVATE_UMASK`]; POSIX systems all have it at this path.
+const SHELL: &str = "/bin/sh";
+/// Run as `sh -c PRIVATE_UMASK <core> <args>…`: set a private umask, then replace the shell with
+/// the core.
+const PRIVATE_UMASK: &str = r#"umask 077; exec "$0" "$@""#;
 
 /// Requests to the actor.
 pub(crate) enum Command {
@@ -176,7 +181,17 @@ async fn start(launch: &Launch, output: &OutputRing) -> Result<(Child, String), 
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("stale controller socket: {error}")),
     }
-    let mut child = Process::new(&launch.binary)
+    // A missing core would only show as the shell's exit status below.
+    std::fs::metadata(&launch.binary)
+        .map_err(|error| format!("could not run {}: {error}", launch.binary.display()))?;
+    // mihomo creates its cache, provider files and databases with the umask it inherits, and the
+    // app's may let other users read them. The shell sets a private one and then `exec`s the
+    // core, so the child's pid stays the core's own for SIGTERM, and a TUN wrapper still gets its
+    // file capabilities, which come with its own exec.
+    let mut child = Process::new(SHELL)
+        .arg("-c")
+        .arg(PRIVATE_UMASK)
+        .arg(&launch.binary)
         .arg("-d")
         .arg(&launch.home)
         .arg("-f")
@@ -188,7 +203,7 @@ async fn start(launch: &Launch, output: &OutputRing) -> Result<(Child, String), 
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|error| format!("could not run {}: {error}", launch.binary.display()))?;
+        .map_err(|error| format!("could not run {SHELL}: {error}"))?;
     if let Some(pipe) = child.stdout.take() {
         output.drain(pipe);
     }
