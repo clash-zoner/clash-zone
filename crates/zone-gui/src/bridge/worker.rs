@@ -21,6 +21,7 @@ use super::{
     feeds::Feeds,
     hotkeys::{Action, Hotkeys},
     protocol::{Command, Data, Event, Severity, WindowRequest},
+    stop::{Critical, Lifecycle},
     tray::Tray,
 };
 
@@ -57,6 +58,21 @@ pub(super) struct Worker {
     pub(super) delay_tests: std::sync::Arc<tokio::sync::Semaphore>,
     /// When this process last tried a scheduled backup; see [`Worker::backup_if_due`].
     pub(super) last_scheduled_backup: Option<SystemTime>,
+    /// Held through steps a stop must let finish.
+    pub(super) critical: Critical,
+}
+
+/// What reaches the worker: commands from the window and the tray, and the window's request to
+/// stop, which must get through while a command still runs.
+pub(super) struct Inbox {
+    pub(super) commands: UnboundedReceiver<Command>,
+    pub(super) lifecycle: watch::Receiver<Lifecycle>,
+}
+
+/// Where a turn of the worker's loop leaves it.
+enum Turn {
+    Continue,
+    Stop,
 }
 
 impl Worker {
@@ -70,7 +86,13 @@ impl Worker {
 
     /// Start the session and publish everything a window shows first.
     pub(super) async fn start_session(&mut self) {
-        match Session::start(self.paths.clone(), self.desktop).await {
+        // Critical until the session is kept below, with no await in between: dropped earlier, a
+        // core it started would have no owner to stop it.
+        let started = {
+            let _critical = self.critical.enter().await;
+            Session::start(self.paths.clone(), self.desktop).await
+        };
+        match started {
             Ok(session) => {
                 self.session = Some(session);
                 self.resubscribe();
@@ -95,6 +117,7 @@ impl Worker {
     /// Stop the session and start it again from the files on disk, after they were replaced.
     pub(super) async fn restart_session(&mut self) {
         if let Some(session) = self.session.take() {
+            let _critical = self.critical.enter().await;
             session.shutdown().await;
         }
         self.start_session().await;
@@ -238,23 +261,29 @@ pub(super) fn profiles_event(session: &Session) -> Event {
     }
 }
 
-/// Run the worker until the window sends [`Command::Quit`] or goes away.
+/// Run the worker until the window stops it, a signal arrives, or the window goes away.
 pub(super) async fn run(
     paths: AppPaths,
     desktop: DesktopIntegration,
     mut instance: PrimaryInstance,
-    mut commands: UnboundedReceiver<Command>,
-    commands_for_tray: UnboundedSender<Command>,
+    tray: Tray,
+    inbox: Inbox,
     events: UnboundedSender<Event>,
 ) {
+    let Inbox {
+        mut commands,
+        mut lifecycle,
+    } = inbox;
     // A signal quits like the tray's Quit, so the core stops and the proxy is restored. Taken
     // before the core starts: until then the default action would end the process at once and
     // leave a just-started core running; a signal that arrives during startup waits here.
     let mut terminate = signal(SignalKind::terminate()).ok();
     let mut interrupt = signal(SignalKind::interrupt()).ok();
     let (hotkey_presses, mut hotkeys) = tokio::sync::mpsc::unbounded_channel();
+    let window = events.clone();
+    let critical = Critical::default();
     let mut worker = Worker {
-        tray: Tray::start(commands_for_tray, events.clone()).await,
+        tray,
         paths,
         desktop,
         session: None,
@@ -269,6 +298,7 @@ pub(super) async fn run(
             super::handle::DELAY_TESTS_AT_ONCE,
         )),
         last_scheduled_backup: None,
+        critical: critical.clone(),
     };
     worker.start_session().await;
     let mut backup_check = tokio::time::interval(BACKUP_CHECK);
@@ -283,53 +313,90 @@ pub(super) async fn run(
         // unless a command replaced them meanwhile.
         let mut state = worker.state.take();
         let mut core_events = worker.core_events.take();
-        tokio::select! {
-            command = commands.recv() => match command {
-                Some(Command::Quit) | None => break,
-                Some(command) => worker.handle(command).await,
-            },
-            Some(changed) = async { Some(state.as_mut()?.changed().await) } => {
-                let current = state.as_mut().map(|state| state.borrow_and_update().clone());
-                match (changed, current) {
-                    (Ok(()), Some(current)) => {
-                        let running = matches!(current, CoreState::Running { .. } | CoreState::Attached { .. });
-                        worker.send(Event::Core(current));
-                        if running {
-                            worker.refresh_all(&RUNNING_CONFIG).await;
-                        }
+        // Wait for the next thing to do, and do it.
+        let turn = async {
+            tokio::select! {
+                command = commands.recv() => match command {
+                    Some(command) => {
+                        worker.handle(command).await;
+                        Turn::Continue
                     }
-                    // The supervisor behind this receiver is gone; a new one is followed once
-                    // the session resubscribes.
-                    (Err(_), _) | (Ok(()), None) => state = None,
+                    None => Turn::Stop,
+                },
+                Some(changed) = async { Some(state.as_mut()?.changed().await) } => {
+                    let current = state.as_mut().map(|state| state.borrow_and_update().clone());
+                    match (changed, current) {
+                        (Ok(()), Some(current)) => {
+                            let running = matches!(current, CoreState::Running { .. } | CoreState::Attached { .. });
+                            worker.send(Event::Core(current));
+                            if running {
+                                worker.refresh_all(&RUNNING_CONFIG).await;
+                            }
+                        }
+                        // The supervisor behind this receiver is gone; a new one is followed
+                        // once the session resubscribes.
+                        (Err(_), _) | (Ok(()), None) => state = None,
+                    }
+                    Turn::Continue
+                }
+                Some(received) = async { Some(core_events.as_mut()?.recv().await) } => {
+                    match received {
+                        Ok(event) => worker.on_core_event(event),
+                        Err(broadcast::error::RecvError::Lagged(_)) => worker.publish_session(),
+                        Err(broadcast::error::RecvError::Closed) => core_events = None,
+                    }
+                    Turn::Continue
+                }
+                Some(message) = instance.recv() => {
+                    worker.on_instance(message).await;
+                    Turn::Continue
+                }
+                Some(action) = hotkeys.recv() => {
+                    worker.on_hotkey(action).await;
+                    Turn::Continue
+                }
+                _ = backup_check.tick() => {
+                    worker.backup_if_due().await;
+                    Turn::Continue
+                }
+                () = tokio::time::sleep(wake) => {
+                    if let Some(session) = worker.session.as_mut() {
+                        session.update_due_profiles(SystemTime::now()).await;
+                    }
+                    Turn::Continue
                 }
             }
-            Some(received) = async { Some(core_events.as_mut()?.recv().await) } => {
-                match received {
-                    Ok(event) => worker.on_core_event(event),
-                    Err(broadcast::error::RecvError::Lagged(_)) => worker.publish_session(),
-                    Err(broadcast::error::RecvError::Closed) => core_events = None,
+        };
+        // A stop does not wait for the turn, which may be a WebDAV transfer or a subscription
+        // fetch with minutes of timeout: the turn is dropped at its next await. That is safe
+        // because files are written atomically and a dropped request changes nothing; the steps
+        // where it is not are critical, and finish first.
+        let stop = async {
+            tokio::select! {
+                _ = lifecycle.wait_for(|now| *now == Lifecycle::Stopping) => {}
+                Some(()) = async { terminate.as_mut()?.recv().await } => {
+                    let _ = window.send(Event::Window(WindowRequest::Quit));
+                }
+                Some(()) = async { interrupt.as_mut()?.recv().await } => {
+                    let _ = window.send(Event::Window(WindowRequest::Quit));
                 }
             }
-            Some(message) = instance.recv() => worker.on_instance(message).await,
-            Some(action) = hotkeys.recv() => worker.on_hotkey(action).await,
-            Some(()) = async { terminate.as_mut()?.recv().await } => {
-                worker.send(Event::Window(WindowRequest::Quit));
-            }
-            Some(()) = async { interrupt.as_mut()?.recv().await } => {
-                worker.send(Event::Window(WindowRequest::Quit));
-            }
-            _ = backup_check.tick() => worker.backup_if_due().await,
-            () = tokio::time::sleep(wake) => {
-                if let Some(session) = worker.session.as_mut() {
-                    session.update_due_profiles(SystemTime::now()).await;
-                }
-            }
-        }
+            critical.enter().await
+        };
+        let turn = tokio::select! {
+            biased;
+            _held = stop => Turn::Stop,
+            turn = turn => turn,
+        };
         if worker.state.is_none() {
             worker.state = state;
         }
         if worker.core_events.is_none() {
             worker.core_events = core_events;
+        }
+        match turn {
+            Turn::Continue => {}
+            Turn::Stop => break,
         }
     }
     worker.feeds.stop_all();

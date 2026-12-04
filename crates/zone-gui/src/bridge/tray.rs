@@ -51,6 +51,12 @@ mod linux {
             }
         }
 
+        /// No icon, for tests: they must not register one on the user's session bus.
+        #[cfg(test)]
+        pub(in crate::bridge) fn detached(_: UnboundedSender<Event>) -> Self {
+            Self(None)
+        }
+
         pub(in crate::bridge) fn update(&self, session: &Session) {
             if let Some(handle) = self.0.clone() {
                 let state = TrayState::of(session);
@@ -143,6 +149,12 @@ pub(super) struct Tray(UnboundedSender<Event>);
 #[cfg(not(target_os = "linux"))]
 impl Tray {
     pub(super) async fn start(_: UnboundedSender<Command>, events: UnboundedSender<Event>) -> Self {
+        Self(events)
+    }
+
+    /// The same as a started tray here: the status item lives on the main thread.
+    #[cfg(test)]
+    pub(super) fn detached(events: UnboundedSender<Event>) -> Self {
         Self(events)
     }
 

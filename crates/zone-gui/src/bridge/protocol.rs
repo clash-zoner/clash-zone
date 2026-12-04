@@ -102,8 +102,6 @@ pub enum Command {
     DeleteBackup(String),
     /// A `clash://` link the desktop handed the app (macOS delivers them to the running app).
     OpenLink(String),
-    /// Stop the core (restoring the system proxy) and end the worker.
-    Quit,
 }
 
 /// Which file of a profile to edit.

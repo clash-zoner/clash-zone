@@ -84,7 +84,7 @@ impl Worker {
                     }
                 }
                 // Opening a page asks for its data before anything has started; nothing to say.
-                Command::Refresh(_) | Command::Watch(..) | Command::Quit => {}
+                Command::Refresh(_) | Command::Watch(..) => {}
                 // Answered even without a core, so the window stops showing it as running.
                 Command::TestDelay(target) => self.test_delay(target),
                 _ => self.notice(Severity::Error, t!("notice.core_not_running")),
@@ -222,20 +222,30 @@ impl Worker {
                 self.refresh_all(&RUNNING_CONFIG).await;
             }
             Command::SetSystemProxy(switch) => {
-                let done = session.set_system_proxy(switch).await;
+                let done = {
+                    let _critical = self.critical.enter().await;
+                    session.set_system_proxy(switch).await
+                };
                 self.report(done);
                 self.publish_session();
             }
             Command::SetTun(switch) => {
                 let mut settings = session.settings().clone();
                 settings.core.tun.enable = switch == Switch::On;
-                let saved = session.save_settings(settings).await;
+                let saved = {
+                    let _critical = self.critical.enter().await;
+                    session.save_settings(settings).await
+                };
                 self.report(saved);
                 self.after_settings_change().await;
             }
             Command::SaveSettings(settings) => {
                 let core_before = session.settings().core.clone();
-                let saved = session.save_settings(*settings).await;
+                // May relaunch the core and change the desktop's proxy.
+                let saved = {
+                    let _critical = self.critical.enter().await;
+                    session.save_settings(*settings).await
+                };
                 // Only a core change (or a failed one, which relaunches the old core) replaces
                 // what the feeds and data come from; a column width or a theme does not.
                 let core_unchanged = saved.is_ok()
@@ -369,7 +379,7 @@ impl Worker {
                 self.refresh(Data::Backups).await;
             }
             // Handled before the core is needed: autostart directly, a link as an import.
-            Command::SetAutostart(_) | Command::OpenLink(_) | Command::Quit => {}
+            Command::SetAutostart(_) | Command::OpenLink(_) => {}
         }
     }
 

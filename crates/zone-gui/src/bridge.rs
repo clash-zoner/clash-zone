@@ -9,6 +9,9 @@ mod hotkeys;
 pub(crate) use hotkeys::Action as Shortcut;
 mod protocol;
 mod schedule;
+mod stop;
+#[cfg(test)]
+mod tests;
 mod tray;
 mod worker;
 
@@ -17,12 +20,20 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::{
+    mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
+    watch,
+};
 use zone_core::{AppPaths, DesktopIntegration, Instance, InstanceMessage};
 
 pub use protocol::{Command, Data, DelayTarget, EditTarget, Event, Feed, Severity, WindowRequest};
 
-/// How long quitting waits for the worker to restore the system proxy and stop the core.
+use stop::Lifecycle;
+use tray::Tray;
+use worker::Inbox;
+
+/// How long quitting waits for the worker to restore the system proxy and stop the core. The
+/// worker drops slow work to stop, so this is only reached when stopping the core itself hangs.
 const STOP_DEADLINE: Duration = Duration::from_secs(8);
 
 /// Sends commands to the worker. Cheap to clone; sending never blocks.
@@ -45,6 +56,7 @@ impl Commands {
 /// The running worker thread.
 pub struct BridgeThread {
     commands: Commands,
+    lifecycle: watch::Sender<Lifecycle>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -59,6 +71,7 @@ pub enum Started {
 /// instance socket belongs to the runtime that opens it.
 pub fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Started, String> {
     let (command_sender, commands) = unbounded_channel();
+    let (lifecycle, stop_requests) = watch::channel(Lifecycle::Running);
     let (event_sender, events) = unbounded_channel();
     let (ready_sender, ready) = std::sync::mpsc::channel::<Result<bool, String>>();
     let tray_commands = command_sender.clone();
@@ -80,15 +93,12 @@ pub fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Started, St
                 match Instance::acquire(&paths).await {
                     Ok(Instance::Primary(instance)) => {
                         let _ = ready_sender.send(Ok(true));
-                        worker::run(
-                            paths,
-                            desktop,
-                            instance,
+                        let tray = Tray::start(tray_commands, event_sender.clone()).await;
+                        let inbox = Inbox {
                             commands,
-                            tray_commands,
-                            event_sender,
-                        )
-                        .await;
+                            lifecycle: stop_requests,
+                        };
+                        worker::run(paths, desktop, instance, tray, inbox, event_sender).await;
                     }
                     Ok(Instance::Secondary) => {
                         let _ = Instance::send(&paths, InstanceMessage::Show).await;
@@ -105,6 +115,7 @@ pub fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Started, St
         Ok(Ok(true)) => Ok(Started::Running(
             BridgeThread {
                 commands: Commands(command_sender),
+                lifecycle,
                 thread: Some(thread),
             },
             events,
@@ -126,7 +137,7 @@ impl BridgeThread {
     /// Ask the worker to stop (it restores the system proxy and stops a managed core) and wait
     /// for it, up to a deadline so a stuck core cannot keep the app from quitting.
     pub fn stop(&mut self) {
-        self.commands.send(Command::Quit);
+        let _ = self.lifecycle.send(Lifecycle::Stopping);
         if let Some(thread) = self.thread.take() {
             let deadline = Instant::now() + STOP_DEADLINE;
             while !thread.is_finished() && Instant::now() < deadline {
