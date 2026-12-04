@@ -7,6 +7,8 @@ nav.rules: Regeln
 nav.logs: Protokoll
 nav.unlock: Entsperrung
 nav.settings: Einstellungen
+sidebar.collapse: Seitenleiste einklappen
+sidebar.expand: Seitenleiste ausklappen
 core.running: "Kern %{version}"
 core.attached: "Externer Kern %{version}"
 core.starting: Kern wird gestartet…

@@ -7,6 +7,8 @@ nav.rules: Aturan
 nav.logs: Log
 nav.unlock: Uji akses
 nav.settings: Pengaturan
+sidebar.collapse: Ciutkan bilah sisi
+sidebar.expand: Bentangkan bilah sisi
 core.running: "Inti %{version}"
 core.attached: "Inti tersambung %{version}"
 core.starting: Memulai inti…

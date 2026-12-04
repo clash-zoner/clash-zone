@@ -7,6 +7,8 @@ nav.rules: 規則
 nav.logs: 記錄
 nav.unlock: 解鎖檢測
 nav.settings: 設定
+sidebar.collapse: 收合側邊欄
+sidebar.expand: 展開側邊欄
 core.running: "核心 %{version}"
 core.attached: "已連線至核心 %{version}"
 core.starting: 核心啟動中…

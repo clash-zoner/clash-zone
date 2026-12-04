@@ -7,6 +7,8 @@ nav.rules: Kurallar
 nav.logs: Günlükler
 nav.unlock: Erişim testi
 nav.settings: Ayarlar
+sidebar.collapse: Kenar çubuğunu daralt
+sidebar.expand: Kenar çubuğunu genişlet
 core.running: "Çekirdek %{version}"
 core.attached: "Bağlı çekirdek %{version}"
 core.starting: Çekirdek başlatılıyor…

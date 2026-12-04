@@ -7,6 +7,8 @@ nav.rules: قوانین
 nav.logs: گزارش‌ها
 nav.unlock: بررسی دسترسی
 nav.settings: تنظیمات
+sidebar.collapse: جمع کردن نوار کناری
+sidebar.expand: باز کردن نوار کناری
 core.running: "هسته %{version}"
 core.attached: "متصل به هسته %{version}"
 core.starting: در حال راه‌اندازی هسته…

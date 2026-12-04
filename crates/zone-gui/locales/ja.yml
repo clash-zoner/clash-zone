@@ -7,6 +7,8 @@ nav.rules: ルール
 nav.logs: ログ
 nav.unlock: アンロック確認
 nav.settings: 設定
+sidebar.collapse: サイドバーを折りたたむ
+sidebar.expand: サイドバーを展開
 core.running: "コア %{version}"
 core.attached: "接続中のコア %{version}"
 core.starting: コアを起動中…

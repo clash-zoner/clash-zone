@@ -41,9 +41,9 @@ use crate::{
 /// The narrowest a member card is drawn.
 const CARD_MIN_WIDTH: f32 = 200.;
 const MAX_COLUMNS: f32 = 8.;
-/// Everything beside the list's rows at window width: the sidebar, the page's frame, and the
-/// rows' own side padding.
-const SIDE_SPACE: f32 = 188. + 10. + 48.;
+/// Everything beside the list's rows at window width other than the sidebar: the page's frame,
+/// and the rows' own side padding.
+const SIDE_SPACE: f32 = 10. + 48.;
 
 /// What this page keeps while it is open.
 pub struct State {
@@ -184,7 +184,8 @@ pub fn render(
         true => {
             // As many cards as fit across the window, each at least `CARD_MIN_WIDTH` wide.
             let width: f32 = window.viewport_size().width.into();
-            let columns = ((width - SIDE_SPACE + layout::GAP) / (CARD_MIN_WIDTH + layout::GAP))
+            let sides = crate::sidebar::width(store.settings.ui.sidebar) + SIDE_SPACE;
+            let columns = ((width - sides + layout::GAP) / (CARD_MIN_WIDTH + layout::GAP))
                 .floor()
                 .clamp(1., MAX_COLUMNS) as usize;
             let filter = state.filter.read(cx).value().to_string();

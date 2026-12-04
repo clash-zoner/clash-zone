@@ -1,5 +1,6 @@
 use gpui_kit::TestAppContext;
-use zone_core::{CoreState, Switch};
+use mihomo_client::Traffic;
+use zone_core::{CoreState, Settings, SidebarLayout, Switch, UiSettings};
 
 use super::Ui;
 use crate::{
@@ -46,6 +47,75 @@ fn the_sidebar_switches_pages_and_their_feeds(cx: &mut TestAppContext) {
             ],
         )
     );
+}
+
+#[gpui_kit::test]
+fn the_sidebar_graphs_the_traffic_under_its_rates(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    let first = ui.try_find("sidebar-traffic-graph").is_some();
+    [(1024, 2048), (3072, 4096)]
+        .into_iter()
+        .for_each(|(up, down)| {
+            ui.receive(Event::Traffic(Traffic {
+                up,
+                down,
+                up_total: 0,
+                down_total: 0,
+            }));
+        });
+    let rates = ui.find("traffic-meter").label().map(str::to_owned);
+    assert_eq!(
+        (first, ui.try_find("sidebar-traffic-graph").is_some(), rates),
+        (false, true, Some("↑ 3.0 KB/s ↓ 4.0 KB/s".into()))
+    );
+}
+
+fn with_sidebar(sidebar: SidebarLayout) -> Settings {
+    Settings {
+        ui: UiSettings {
+            sidebar,
+            ..UiSettings::default()
+        },
+        ..Settings::default()
+    }
+}
+
+#[gpui_kit::test]
+fn the_sidebar_folds_to_its_icons_and_saves_that(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.receive(Event::Core(CoreState::Stopped));
+    ui.receive(Event::Settings(Box::default()));
+    ui.sent();
+    let wide = ui.find("nav-home").bounds().size.width;
+    ui.click("sidebar-toggle");
+    let collapse = ui.sent();
+    ui.receive(Event::Settings(Box::new(with_sidebar(
+        SidebarLayout::Collapsed,
+    ))));
+    let collapsed = (
+        ui.find("nav-home").bounds().size.width < wide,
+        ui.find("nav-home").label().map(str::to_owned),
+        ui.try_find("traffic-meter").is_some(),
+    );
+    ui.click("sidebar-toggle");
+    assert_eq!(
+        (collapse, collapsed, ui.sent()),
+        (
+            vec![Command::SaveSettings(Box::new(with_sidebar(
+                SidebarLayout::Collapsed
+            )))],
+            (true, Some("Home".into()), false),
+            vec![Command::SaveSettings(Box::default())],
+        )
+    );
+}
+
+#[gpui_kit::test]
+fn the_sidebar_is_not_saved_before_the_worker_reports_the_settings(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.sent();
+    ui.click("sidebar-toggle");
+    assert_eq!(ui.sent(), vec![]);
 }
 
 #[gpui_kit::test]

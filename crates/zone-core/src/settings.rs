@@ -248,6 +248,7 @@ pub struct UiSettings {
     pub close_to_tray: bool,
     /// Home looks up the exit IP and its location through the proxy, from public services.
     pub show_exit_ip: bool,
+    pub sidebar: SidebarLayout,
     pub hotkeys: HotkeySettings,
     /// The connections table's columns as the user left them, in order; empty until they change
     /// something, which leaves the table's own layout.
@@ -263,6 +264,7 @@ impl Default for UiSettings {
             font_family: None,
             close_to_tray: true,
             show_exit_ip: true,
+            sidebar: SidebarLayout::default(),
             hotkeys: HotkeySettings::default(),
             connection_columns: Vec::new(),
         }
@@ -286,6 +288,17 @@ pub struct ColumnPreference {
     pub key: String,
     pub width: u16,
     pub visible: bool,
+}
+
+/// How much of the window the sidebar takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SidebarLayout {
+    /// Each page's icon and name, with the traffic graph at the foot.
+    #[default]
+    Expanded,
+    /// The pages' icons alone, which leaves the pages more room.
+    Collapsed,
 }
 
 /// Light, dark, or following the desktop.
@@ -366,6 +379,7 @@ mod tests {
             ui: UiSettings {
                 language: Some("zh-CN".into()),
                 theme: ThemeMode::Dark,
+                sidebar: SidebarLayout::Collapsed,
                 connection_columns: vec![
                     ColumnPreference {
                         key: "age".into(),

@@ -24,6 +24,12 @@ nav.unlock:
 nav.settings:
   en: Settings
   zh-CN: 设置
+sidebar.collapse:
+  en: Collapse sidebar
+  zh-CN: 收起侧边栏
+sidebar.expand:
+  en: Expand sidebar
+  zh-CN: 展开侧边栏
 
 core.running:
   en: "Core %{version}"

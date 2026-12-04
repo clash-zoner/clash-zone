@@ -7,6 +7,8 @@ nav.rules: Кагыйдәләр
 nav.logs: Журнал
 nav.unlock: Хезмәтләргә керү
 nav.settings: Көйләүләр
+sidebar.collapse: Ян панельне җыю
+sidebar.expand: Ян панельне ачу
 core.running: "Үзәк %{version}"
 core.attached: "Тоташтырылган үзәк %{version}"
 core.starting: Үзәк эшләтеп җибәрелә…

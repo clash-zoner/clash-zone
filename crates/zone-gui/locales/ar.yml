@@ -7,6 +7,8 @@ nav.rules: القواعد
 nav.logs: السجلات
 nav.unlock: إتاحة الخدمات
 nav.settings: الإعدادات
+sidebar.collapse: طي الشريط الجانبي
+sidebar.expand: توسيع الشريط الجانبي
 core.running: "النواة %{version}"
 core.attached: "متصل بالنواة %{version}"
 core.starting: جارٍ تشغيل النواة…

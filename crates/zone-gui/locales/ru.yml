@@ -7,6 +7,8 @@ nav.rules: Правила
 nav.logs: Журнал
 nav.unlock: Разблокировка
 nav.settings: Настройки
+sidebar.collapse: Свернуть боковую панель
+sidebar.expand: Развернуть боковую панель
 core.running: "Ядро %{version}"
 core.attached: "Внешнее ядро %{version}"
 core.starting: Запуск ядра…

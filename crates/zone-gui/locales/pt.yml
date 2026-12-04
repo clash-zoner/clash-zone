@@ -7,6 +7,8 @@ nav.rules: Regras
 nav.logs: Logs
 nav.unlock: Desbloqueio
 nav.settings: Configurações
+sidebar.collapse: Recolher a barra lateral
+sidebar.expand: Expandir a barra lateral
 core.running: "Núcleo %{version}"
 core.attached: "Núcleo conectado %{version}"
 core.starting: Iniciando o núcleo…

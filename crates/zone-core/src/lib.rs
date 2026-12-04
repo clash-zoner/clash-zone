@@ -51,8 +51,8 @@ pub use session::{DesktopIntegration, Session, SessionError, Switch};
 pub use settings::{
     AttachEndpoint, BackupSchedule, BackupSettings, ColumnPreference, ConfigDelivery,
     ControllerSettings, CoreSettings, CoreSource, HotkeySettings, ProfileSettings, Settings,
-    SettingsError, SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings,
-    WebDavSettings,
+    SettingsError, SidebarLayout, SystemProxySettings, ThemeMode, TunSettings, TunStack,
+    UiSettings, WebDavSettings,
 };
 pub use supervisor::{Ownership, Supervisor, SupervisorError};
 pub use sysproxy::{
