@@ -12,6 +12,9 @@
 //! - `-getwebproxy` and its siblings print `Enabled: Yes|No`, `Server: <host>` and `Port: <n>`.
 //! - `-getproxybypassdomains` prints one domain per line, or a sentence starting "There aren't
 //!   any" when the list is empty; `-setproxybypassdomains <service> Empty` clears it.
+//! - `-setwebproxy` and its siblings turn the proxy on. The manual gives no way to clear a
+//!   proxy's server: an empty server, which a never-configured proxy reads back as, is passed
+//!   unconfirmed, and its refusal is tolerated.
 //! - Setting a proxy needs the user to be allowed to change network settings, which is the case
 //!   for administrators; the backend does not ask for elevation.
 //!
@@ -141,7 +144,13 @@ impl<R: CommandRunner> MacosProxy<R> {
         })
     }
 
-    /// Writes one proxy and its on/off state; a never-configured proxy only gets its state.
+    /// Writes one proxy's server and port, then its on/off state: setting a server turns the proxy
+    /// on.
+    ///
+    /// A never-configured proxy was saved with an empty server. `networksetup` documents no way to
+    /// clear one, so restoring it passes the empty server and port as saved. If `networksetup`
+    /// refuses them, the proxy is still turned off and the restore goes on: the core's server and
+    /// port stay behind, unused, rather than every later restore failing at the same step.
     async fn write_entry(
         &self,
         service: &str,
@@ -149,13 +158,19 @@ impl<R: CommandRunner> MacosProxy<R> {
         entry: &MacosProxyEntry,
     ) -> Result<(), SysProxyError> {
         let option = protocol.option();
-        match entry.host.as_str() {
-            "" => {}
-            host => {
-                let port = entry.port.to_string();
-                let set = networksetup([format!("-set{option}").as_str(), service, host, &port]);
-                self.runner.run(&set).await?;
+        let port = entry.port.to_string();
+        let set = networksetup([
+            format!("-set{option}").as_str(),
+            service,
+            &entry.host,
+            &port,
+        ]);
+        match (entry.host.as_str(), self.runner.run(&set).await) {
+            (_, Ok(_)) => {}
+            ("", Err(error)) => {
+                tracing::warn!(%error, "could not clear the proxy server; turning the proxy off");
             }
+            (_, Err(error)) => return Err(error),
         }
         let state = match entry.enabled {
             true => "on",
@@ -228,10 +243,140 @@ impl<R: CommandRunner> SystemProxy for MacosProxy<R> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{disable_system_proxy, enable_system_proxy, runner::fake::FakeRunner};
+    use std::{
+        collections::BTreeMap,
+        sync::{Arc, Mutex},
+    };
+
+    use super::super::{
+        Restoration, disable_system_proxy, enable_system_proxy, runner::fake::FakeRunner,
+    };
     use crate::paths::AppPaths;
 
     use super::*;
+
+    /// What the fake `networksetup` does with an empty server, which its manual does not cover.
+    #[derive(Debug, Clone, Copy)]
+    enum EmptyServer {
+        Stored,
+        Refused,
+    }
+
+    /// A `networksetup` that keeps its settings as its manual describes them: `-set…proxy` stores
+    /// the server and port and turns the proxy on, `-set…proxystate` turns it on or off, and
+    /// `-setproxybypassdomains … Empty` clears the bypass list. A disabled service is listed too.
+    #[derive(Debug, Clone)]
+    struct Networksetup {
+        proxies: Arc<Mutex<BTreeMap<(String, String), MacosProxyEntry>>>,
+        bypass: Arc<Mutex<BTreeMap<String, Vec<String>>>>,
+        empty_server: EmptyServer,
+    }
+
+    impl Networksetup {
+        fn new(state: &MacosSnapshot, empty_server: EmptyServer) -> Self {
+            let proxies = state.services.iter().flat_map(|service| {
+                [
+                    (Protocol::Web, &service.web),
+                    (Protocol::SecureWeb, &service.secure_web),
+                    (Protocol::Socks, &service.socks),
+                ]
+                .map(|(protocol, entry)| {
+                    let key = (service.service.clone(), protocol.option().to_owned());
+                    (key, entry.clone())
+                })
+            });
+            let bypass = state
+                .services
+                .iter()
+                .map(|service| (service.service.clone(), service.bypass.clone()));
+            Self {
+                proxies: Arc::new(Mutex::new(proxies.collect())),
+                bypass: Arc::new(Mutex::new(bypass.collect())),
+                empty_server,
+            }
+        }
+    }
+
+    impl CommandRunner for Networksetup {
+        async fn run(&self, command: &Command) -> Result<String, SysProxyError> {
+            let failed = |stderr: &str| SysProxyError::CommandFailed {
+                command: command.to_string(),
+                status: "exit status: 4".to_owned(),
+                stderr: stderr.to_owned(),
+            };
+            let mut proxies = self.proxies.lock().unwrap();
+            let mut bypass = self.bypass.lock().unwrap();
+            let args: Vec<&str> = command.args.iter().map(String::as_str).collect();
+            let key = |verb: &str, service: &str| {
+                let option = verb.trim_start_matches("-get").trim_start_matches("-set");
+                (
+                    service.to_owned(),
+                    option.trim_end_matches("state").to_owned(),
+                )
+            };
+            match args.as_slice() {
+                ["-listallnetworkservices"] => {
+                    let services: Vec<_> = bypass.keys().map(String::as_str).collect();
+                    Ok(format!(
+                        "An asterisk (*) denotes that a network service is disabled.\n{}\n\
+                         *Thunderbolt Bridge\n",
+                        services.join("\n")
+                    ))
+                }
+                ["-getproxybypassdomains", service] => match bypass.get(*service) {
+                    Some(domains) if !domains.is_empty() => Ok(format!("{}\n", domains.join("\n"))),
+                    Some(_) | None => Ok(format!(
+                        "There aren't any bypass domains set on {service}.\n"
+                    )),
+                },
+                ["-setproxybypassdomains", service, "Empty"] => {
+                    bypass.insert((*service).to_owned(), Vec::new());
+                    Ok(String::new())
+                }
+                ["-setproxybypassdomains", service, domains @ ..] => {
+                    let domains = domains.iter().map(|domain| (*domain).to_owned()).collect();
+                    bypass.insert((*service).to_owned(), domains);
+                    Ok(String::new())
+                }
+                [get, service] => proxies
+                    .get(&key(get, service))
+                    .map(|entry| {
+                        let enabled = match entry.enabled {
+                            true => "Yes",
+                            false => "No",
+                        };
+                        format!(
+                            "Enabled: {enabled}\nServer: {}\nPort: {}\n\
+                             Authenticated Proxy Enabled: 0\n",
+                            entry.host, entry.port
+                        )
+                    })
+                    .ok_or_else(|| failed("unknown proxy")),
+                [set, service, state] => {
+                    let entry = proxies
+                        .get_mut(&key(set, service))
+                        .ok_or_else(|| failed("unknown proxy"))?;
+                    entry.enabled = *state == "on";
+                    Ok(String::new())
+                }
+                [set, service, host, port] => match (*host, self.empty_server) {
+                    ("", EmptyServer::Refused) => {
+                        Err(failed("** Error: The parameters were not valid."))
+                    }
+                    (host, EmptyServer::Stored | EmptyServer::Refused) => {
+                        let entry = MacosProxyEntry {
+                            enabled: true,
+                            host: host.to_owned(),
+                            port: port.parse().map_err(|_| failed("bad port"))?,
+                        };
+                        proxies.insert(key(set, service), entry);
+                        Ok(String::new())
+                    }
+                },
+                _ => Err(failed("unknown command")),
+            }
+        }
+    }
 
     fn run<'a>(args: impl IntoIterator<Item = &'a str>) -> Command {
         networksetup(args)
@@ -345,17 +490,105 @@ mod tests {
             (
                 expected_enable,
                 vec![
+                    run(["-setwebproxy", "Wi-Fi", "", "0"]),
                     run(["-setwebproxystate", "Wi-Fi", "off"]),
                     run(["-setsecurewebproxy", "Wi-Fi", "proxy.corp", "3128"]),
                     run(["-setsecurewebproxystate", "Wi-Fi", "on"]),
+                    run(["-setsocksfirewallproxy", "Wi-Fi", "", "0"]),
                     run(["-setsocksfirewallproxystate", "Wi-Fi", "off"]),
                     run(["-setproxybypassdomains", "Wi-Fi", "*.local", "169.254/16"]),
+                    run(["-setwebproxy", "USB LAN", "", "0"]),
                     run(["-setwebproxystate", "USB LAN", "off"]),
+                    run(["-setsecurewebproxy", "USB LAN", "", "0"]),
                     run(["-setsecurewebproxystate", "USB LAN", "off"]),
+                    run(["-setsocksfirewallproxy", "USB LAN", "", "0"]),
                     run(["-setsocksfirewallproxystate", "USB LAN", "off"]),
                     run(["-setproxybypassdomains", "USB LAN", "Empty"]),
                 ]
             )
+        );
+    }
+
+    /// Wi-Fi with a corporate HTTPS proxy and a bypass list, and a USB LAN that never had a proxy.
+    fn office() -> MacosSnapshot {
+        let never_set = || entry(false, "", 0);
+        MacosSnapshot {
+            services: vec![
+                MacosServiceSnapshot {
+                    service: "USB LAN".to_owned(),
+                    web: never_set(),
+                    secure_web: never_set(),
+                    socks: never_set(),
+                    bypass: vec![],
+                },
+                MacosServiceSnapshot {
+                    service: "Wi-Fi".to_owned(),
+                    web: never_set(),
+                    secure_web: entry(true, "proxy.corp", 3128),
+                    socks: never_set(),
+                    bypass: vec!["*.local".to_owned(), "169.254/16".to_owned()],
+                },
+            ],
+        }
+    }
+
+    #[tokio::test]
+    async fn an_enable_and_disable_cycle_leaves_every_proxy_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::at(dir.path());
+        let backend = MacosProxy::new(Networksetup::new(&office(), EmptyServer::Stored));
+        let proxy = ManualProxy {
+            port: 7890,
+            bypass: vec!["localhost".to_owned()],
+        };
+
+        enable_system_proxy(&paths, &backend, &proxy).await.unwrap();
+        let enabled = backend.snapshot().await.unwrap();
+        disable_system_proxy(&paths, &backend).await.unwrap();
+
+        let core = || entry(true, "127.0.0.1", 7890);
+        let pointed_at_the_core = |service: &str| MacosServiceSnapshot {
+            service: service.to_owned(),
+            web: core(),
+            secure_web: core(),
+            socks: core(),
+            bypass: vec!["localhost".to_owned()],
+        };
+        assert_eq!(
+            (enabled, backend.snapshot().await.unwrap()),
+            (
+                MacosSnapshot {
+                    services: vec![pointed_at_the_core("USB LAN"), pointed_at_the_core("Wi-Fi")]
+                },
+                office()
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refused_empty_server_still_turns_the_proxy_off_and_finishes_the_restore() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::at(dir.path());
+        let backend = MacosProxy::new(Networksetup::new(&office(), EmptyServer::Refused));
+        let proxy = ManualProxy {
+            port: 7890,
+            bypass: vec![],
+        };
+
+        enable_system_proxy(&paths, &backend, &proxy).await.unwrap();
+        let restoration = disable_system_proxy(&paths, &backend).await.unwrap();
+
+        // The proxies that had no server keep the core's, unused.
+        let left_over = || entry(false, "127.0.0.1", 7890);
+        let mut office = office();
+        let [usb, wifi] = &mut office.services[..] else {
+            unreachable!("office() has two services");
+        };
+        (usb.web, usb.secure_web, usb.socks) = (left_over(), left_over(), left_over());
+        (wifi.web, wifi.socks) = (left_over(), left_over());
+        assert_eq!(
+            (restoration, backend.snapshot().await.unwrap()),
+            (Restoration::Restored, office)
         );
     }
 
