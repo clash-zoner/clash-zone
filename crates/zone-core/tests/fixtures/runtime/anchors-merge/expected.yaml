@@ -18,5 +18,8 @@ proxy-groups:
   - { name: MEDIA, type: select, proxies: [jp-01] }
   - { name: AUTO, type: url-test, proxies: [hk-01, jp-01], url: "https://www.gstatic.com/generate_204", interval: 300 }
   - { name: PROXY, type: select, proxies: [DIRECT, hk-01] }
+  - { name: clash-zone-unlock, type: select, include-all: true, hidden: true }
 rules:
   - MATCH,PROXY
+listeners:
+  - { name: clash-zone-unlock, type: mixed, listen: 127.0.0.1, port: 7889, proxy: clash-zone-unlock }

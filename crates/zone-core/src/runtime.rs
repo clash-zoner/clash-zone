@@ -9,6 +9,7 @@ mod enforce;
 mod listeners;
 #[cfg(test)]
 mod tests;
+mod unlock;
 mod validate;
 
 use std::{io, path::PathBuf};
@@ -24,6 +25,7 @@ use crate::{
 };
 
 pub(crate) use listeners::{ListenerKey, listeners};
+pub use unlock::UNLOCK_GROUP;
 pub use validate::{ValidationError, validate};
 
 /// Listener ports a profile may declare besides `mixed-port`.
@@ -64,7 +66,8 @@ pub enum RuntimeError {
 /// settings: the controller keys of the core the app talks to (its own socket for a managed core,
 /// the attached endpoint otherwise), `mixed-port`,
 /// `allow-lan`, `mode`, `log-level`, `ipv6` and `tun`. Those win over anything the profile or the
-/// overlay says. The profile's `external-controller-tls` is always removed.
+/// overlay says. The profile's `external-controller-tls` is always removed. Last, the group and
+/// listener that unlock checks use to reach a chosen node are added ([`UNLOCK_GROUP`]).
 ///
 /// The result is not checked against mihomo; run [`validate`] on it.
 pub fn build(
@@ -97,6 +100,7 @@ fn build_on(
     let config = compose(profile, &without_ports)?;
     let config = compose(&config, overlay)?;
     let config = compose(&config, &enforce::enforced(core, paths, platform))?;
+    let config = unlock::route_checks(&config, core)?;
     serde_yaml_ng::to_string(&config).map_err(RuntimeError::Encode)
 }
 

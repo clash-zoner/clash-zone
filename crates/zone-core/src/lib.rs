@@ -46,7 +46,7 @@ pub use profiles::{
     SubscriptionUsage, UpdatePolicy,
 };
 pub use runtime::{
-    RuntimeError, ValidationError, build as build_runtime_config, promote_last_good,
+    RuntimeError, UNLOCK_GROUP, ValidationError, build as build_runtime_config, promote_last_good,
     restore_last_good, validate as validate_runtime_config, write as write_runtime_config,
 };
 pub use session::{DesktopIntegration, Session, SessionError, Switch};
@@ -64,6 +64,6 @@ pub use sysproxy::{
     SysProxyError, SystemProxy, disable_system_proxy, enable_system_proxy, recover_system_proxy,
 };
 pub use unlock::{
-    CheckResult as UnlockCheckResult, Probe as UnlockProbe, Service as UnlockService,
-    Status as UnlockStatus, UnlockCache, UnlockError, UnlockRunner,
+    CheckResult as UnlockCheckResult, Probe as UnlockProbe, Route as UnlockRoute,
+    Service as UnlockService, Status as UnlockStatus, UnlockCache, UnlockError, UnlockRunner,
 };

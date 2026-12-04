@@ -26,16 +26,16 @@ pub struct Probe {
 }
 
 impl Probe {
-    /// A probe that goes through the core's mixed port on `127.0.0.1`.
+    /// A probe that goes through the core's listener at `127.0.0.1:port`, the one a [`Route`]
+    /// names.
     ///
     /// Requests follow up to five redirects, so a check sees the page a browser would end up on.
-    pub fn through_mixed_port(mixed_port: u16) -> Result<Self, UnlockError> {
+    ///
+    /// [`Route`]: super::Route
+    pub fn through_port(port: u16) -> Result<Self, UnlockError> {
         Ok(Self {
             client: Client::builder()
-                .proxy(
-                    Proxy::all(format!("http://127.0.0.1:{mixed_port}"))
-                        .map_err(UnlockError::Client)?,
-                )
+                .proxy(Proxy::all(format!("http://127.0.0.1:{port}")).map_err(UnlockError::Client)?)
                 .user_agent(BROWSER_USER_AGENT)
                 .default_headers(HeaderMap::from_iter([(
                     ACCEPT_LANGUAGE,

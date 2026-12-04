@@ -381,8 +381,9 @@ settings.about.core_version: 核心版本
 settings.about.core_unknown: 未執行
 
 # unlock.yml
-unlock.hint: "每項檢測都會依核心目前的模式與規則連線至該服務。在此選擇節點會切換該群組的所有流量，而不只是檢測。"
-unlock.node: "%{group} 節點：%{node}"
+unlock.hint: "依核心自身路由時，檢測會像目前的流量一樣，依模式與規則連線至各服務。選擇節點後，只有檢測會經由該節點，不受規則影響；你的群組維持不變。"
+unlock.through: "經由：%{route}"
+unlock.core_routing: "核心自身路由"
 unlock.core_off: 請先啟動核心再進行檢測。
 unlock.check_all: 全部檢測
 unlock.check: 檢測

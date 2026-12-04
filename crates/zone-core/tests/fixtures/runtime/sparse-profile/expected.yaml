@@ -9,6 +9,7 @@ rules:
   - MATCH,PROXY
 proxy-groups:
   - { name: PROXY, type: select, use: [sub] }
+  - { name: clash-zone-unlock, type: select, include-all: true, hidden: true }
 mixed-port: 7890
 allow-lan: false
 mode: rule
@@ -22,3 +23,5 @@ tun:
   auto-detect-interface: true
   dns-hijack:
     - any:53
+listeners:
+  - { name: clash-zone-unlock, type: mixed, listen: 127.0.0.1, port: 7889, proxy: clash-zone-unlock }

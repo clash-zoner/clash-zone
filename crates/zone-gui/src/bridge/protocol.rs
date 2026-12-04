@@ -12,7 +12,7 @@ use mihomo_client::{
 };
 use zone_core::{
     CoreState, IpInfo, Profile, ProfileId, RemoteBackup, Settings, Switch, UnlockCheckResult,
-    UnlockService, UpdatePolicy,
+    UnlockRoute, UnlockService, UpdatePolicy,
 };
 
 use crate::tray_menu::TrayState;
@@ -94,7 +94,11 @@ pub enum Command {
     FlushDns,
     FlushFakeIp,
     RestartCore,
-    CheckUnlock(Vec<UnlockService>),
+    /// Check `services`, sending their requests the way `route` says.
+    CheckUnlock {
+        services: Vec<UnlockService>,
+        route: UnlockRoute,
+    },
     LookupIp,
     ExportBackup(std::path::PathBuf),
     ImportBackup(std::path::PathBuf),

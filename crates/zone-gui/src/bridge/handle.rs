@@ -300,12 +300,12 @@ impl Worker {
                 let restarted = session.restart_core().await;
                 self.report(restarted);
             }
-            Command::CheckUnlock(services) => {
-                let port = session.settings().core.mixed_port;
+            Command::CheckUnlock { services, route } => {
+                let port = route.port(&session.settings().core);
                 let cache = self.paths.unlock_cache();
                 let events = self.events.clone();
                 tokio::spawn(async move {
-                    let outcome = match UnlockProbe::through_mixed_port(port) {
+                    let outcome = match UnlockProbe::through_port(port) {
                         Ok(probe) => UnlockRunner::new(probe).refresh(&cache, &services).await,
                         Err(error) => Err(error),
                     };

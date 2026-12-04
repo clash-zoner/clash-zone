@@ -1,8 +1,10 @@
 //! Media-unlock checks: whether streaming and AI services are reachable, and unlocked, through
 //! the proxy.
 //!
-//! Every check sends a few ordinary requests through the mixed port of the local core, so it sees
-//! what the currently selected node sees; switching nodes is the caller's job. A check never
+//! Every check sends a few ordinary requests through a listener of the local core, the one its
+//! [`Route`] names: the mixed port, where the core routes them like any other traffic, or the
+//! unlock listener, which sends them to the node selected in the hidden unlock group (see
+//! `runtime::unlock`); selecting that node is the caller's job. A check never
 //! fails: whatever stops it from reaching a verdict is reported as [`Status::Unavailable`] with a
 //! reason. Each service lives in its own module as a unit type implementing [`UnlockCheck`], plus
 //! a pure `classify` function over the facts the requests returned, which the module's tests feed
@@ -27,7 +29,7 @@ use std::io;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error_chain::error_chain;
+use crate::{error_chain::error_chain, settings::CoreSettings};
 
 pub use cache::UnlockCache;
 pub use probe::Probe;
@@ -67,6 +69,27 @@ impl Service {
         Self::BilibiliHk,
         Self::BilibiliTw,
     ];
+}
+
+/// Which way a check's requests leave the core.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Route {
+    /// Through the mixed port, routed by the core's mode and rules like the user's traffic.
+    #[default]
+    CoreRouting,
+    /// Through the unlock listener, to the node selected in the hidden unlock group whatever the
+    /// rules say.
+    ChosenNode,
+}
+
+impl Route {
+    /// The port of the listener this route uses, from the core's settings.
+    pub fn port(self, core: &CoreSettings) -> u16 {
+        match self {
+            Self::CoreRouting => core.mixed_port,
+            Self::ChosenNode => core.unlock_port,
+        }
+    }
 }
 
 /// The verdict of one check.

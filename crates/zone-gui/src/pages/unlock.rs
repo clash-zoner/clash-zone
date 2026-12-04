@@ -1,9 +1,9 @@
-//! Unlock: which streaming and AI services work through the current proxy.
+//! Unlock: which streaming and AI services work by the core's routing, or through a chosen node.
 
 use std::{collections::HashMap, time::Duration};
 
 use gpui_kit::{
-    AnyElement, Context, Role, SharedString, Task, Window,
+    AnyElement, App, Context, Role, SharedString, Task, Window,
     base::TestSupportExt as _,
     component::{
         ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _,
@@ -16,9 +16,8 @@ use gpui_kit::{
     px,
 };
 use jiff::tz::TimeZone;
-use mihomo_client::{Mode, ProxyKind};
 use rust_i18n::t;
-use zone_core::{UnlockCheckResult, UnlockService, UnlockStatus};
+use zone_core::{UNLOCK_GROUP, UnlockCheckResult, UnlockRoute, UnlockService, UnlockStatus};
 
 use crate::{
     app::AppView,
@@ -31,55 +30,91 @@ use crate::{
 /// only, so after this the rows stop waiting and can be checked again.
 const GIVE_UP_AFTER: Duration = Duration::from_secs(30);
 
-/// The control that switches the node the checks most likely leave by: the members of `GLOBAL`
-/// in global mode, else of the first selector in config order, which is the group most profiles
-/// route by default. Choosing one selects it in that group for all traffic, as the proxies page
-/// does; a rule may still send a checked service through another group, as the hint says. Direct
-/// mode uses no group, so the control is left out there.
-fn through(store: &Store, commands: &Commands) -> Option<impl IntoElement + use<>> {
-    let group = match store.configs.as_ref().map(|configs| configs.mode) {
-        Some(Mode::Direct) => None,
-        Some(Mode::Rule | Mode::Global) | None => store
-            .groups()
-            .into_iter()
-            .find(|group| group.kind == ProxyKind::Selector),
-    }?;
-    let (name, now) = (group.name.clone(), group.now.clone().unwrap_or_default());
-    let members = group.all.clone();
-    let commands = commands.clone();
-    let label = t!("unlock.node", group = name, node = now).to_string();
-    Some(
-        Button::new("unlock-through")
-            .small()
-            .label(label)
-            .dropdown_menu(move |menu, _, _| {
-                members.iter().fold(
-                    menu.min_w(px(220.)).max_h(px(360.)).scrollable(true),
-                    |menu, member| {
-                        let key = SharedString::from(format!("unlock-through-{member}"));
-                        let text = SharedString::from(member.clone());
-                        let select = Command::Select {
-                            group: name.clone(),
-                            member: member.clone(),
-                        };
-                        let commands = commands.clone();
-                        menu.item(
-                            PopupMenuItem::element(move |_, _| {
-                                div()
-                                    .id(key.clone())
-                                    .test_support()
-                                    .accessibility_id(key.clone())
-                                    .role(Role::Label)
-                                    .aria_label(text.clone())
-                                    .child(text.clone())
-                            })
-                            .checked(*member == now)
-                            .on_click(move |_, _, _| commands.send(select.clone())),
-                        )
-                    },
+/// The route the checks take: a chosen node only while the core has the unlock group, as a core
+/// that runs a config the app did not build may not.
+fn effective(route: UnlockRoute, store: &Store) -> UnlockRoute {
+    match (route, store.proxies.contains_key(UNLOCK_GROUP)) {
+        (UnlockRoute::ChosenNode, true) => UnlockRoute::ChosenNode,
+        (UnlockRoute::ChosenNode, false) | (UnlockRoute::CoreRouting, _) => {
+            UnlockRoute::CoreRouting
+        }
+    }
+}
+
+/// The control that picks how the checks leave the core: by the core's own routing, as the
+/// user's traffic does, or through one node whatever the mode and rules say. A node is selected
+/// in the hidden unlock group, which only the checks' listener uses, so the user's own groups
+/// and traffic stay as they are.
+fn through(
+    route: UnlockRoute,
+    store: &Store,
+    commands: &Commands,
+    cx: &Context<AppView>,
+) -> impl IntoElement + use<> {
+    let group = store.proxies.get(UNLOCK_GROUP);
+    let now = group.and_then(|group| group.now.clone());
+    let members = group.map(|group| group.all.clone()).unwrap_or_default();
+    let core_routing = t!("unlock.core_routing").to_string();
+    let shown = match (route, &now) {
+        (UnlockRoute::ChosenNode, Some(node)) => node.clone(),
+        (UnlockRoute::ChosenNode, None) | (UnlockRoute::CoreRouting, _) => core_routing.clone(),
+    };
+    let label = t!("unlock.through", route = shown).to_string();
+    let (commands, owner) = (commands.clone(), cx.entity().downgrade());
+    Button::new("unlock-through")
+        .small()
+        .label(label)
+        .dropdown_menu(move |menu, _, _| {
+            let entry = |id: String, text: String| {
+                let (id, text) = (SharedString::from(id), SharedString::from(text));
+                PopupMenuItem::element(move |_, _| {
+                    div()
+                        .id(id.clone())
+                        .test_support()
+                        .accessibility_id(id.clone())
+                        .role(Role::Label)
+                        .aria_label(text.clone())
+                        .child(text.clone())
+                })
+            };
+            let choose = |chosen: UnlockRoute| {
+                let owner = owner.clone();
+                move |cx: &mut App| {
+                    let _ = owner.update(cx, |view, cx| {
+                        view.pages
+                            .unlock
+                            .iter_mut()
+                            .for_each(|unlock| unlock.route = chosen);
+                        cx.notify();
+                    });
+                }
+            };
+            let core = choose(UnlockRoute::CoreRouting);
+            let menu = menu.min_w(px(220.)).max_h(px(360.)).scrollable(true).item(
+                entry("unlock-route-core".into(), core_routing.clone())
+                    .checked(route == UnlockRoute::CoreRouting)
+                    .on_click(move |_, _, cx| core(cx)),
+            );
+            let menu = match members.is_empty() {
+                true => menu,
+                false => menu.separator(),
+            };
+            members.iter().fold(menu, |menu, member| {
+                let select = Command::Select {
+                    group: UNLOCK_GROUP.to_owned(),
+                    member: member.clone(),
+                };
+                let (commands, node) = (commands.clone(), choose(UnlockRoute::ChosenNode));
+                menu.item(
+                    entry(format!("unlock-through-{member}"), member.clone())
+                        .checked(route == UnlockRoute::ChosenNode && now.as_ref() == Some(member))
+                        .on_click(move |_, _, cx| {
+                            commands.send(select.clone());
+                            node(cx);
+                        }),
                 )
-            }),
-    )
+            })
+        })
 }
 
 /// What this page keeps while it is open.
@@ -89,6 +124,8 @@ pub struct State {
     pending: HashMap<UnlockService, Option<UnlockCheckResult>>,
     /// Ends the wait for answers that never come.
     give_up: Option<Task<()>>,
+    /// How the checks leave the core, as picked in the menu.
+    route: UnlockRoute,
 }
 
 impl State {
@@ -96,6 +133,7 @@ impl State {
         Self {
             pending: HashMap::new(),
             give_up: None,
+            route: UnlockRoute::default(),
         }
     }
 
@@ -125,7 +163,10 @@ impl State {
                 cx.notify();
             });
         }));
-        commands.send(Command::CheckUnlock(services));
+        commands.send(Command::CheckUnlock {
+            services,
+            route: effective(self.route, store),
+        });
     }
 }
 
@@ -311,7 +352,7 @@ pub fn render(
                                 .child(t!("unlock.hint").to_string())
                                 .children((!running).then(|| t!("unlock.core_off").to_string())),
                         )
-                        .children(through(store, commands))
+                        .child(through(effective(state.route, store), store, commands, cx))
                         .child(
                             Button::new("unlock-check-all")
                                 .primary()

@@ -69,13 +69,16 @@ fn gui_smoke(workspace: &Path, mihomo: &str) -> Result<(), String> {
     )?;
     let home = std::env::temp_dir().join(format!("clash-zone-e2e-{}", std::process::id()));
     fs::create_dir_all(&home).map_err(|error| error.to_string())?;
-    let port = TcpListener::bind("127.0.0.1:0")
-        .and_then(|listener| listener.local_addr())
-        .map(|address| address.port())
-        .map_err(|error| error.to_string())?;
+    let free_port = || {
+        TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .map(|address| address.port())
+            .map_err(|error| error.to_string())
+    };
+    let (port, unlock_port) = (free_port()?, free_port()?);
     fs::write(
         home.join("settings.toml"),
-        format!("[core]\nmixed-port = {port}\n[core.source]\nkind = \"managed\"\nbinary = \"{mihomo}\"\n"),
+        format!("[core]\nmixed-port = {port}\nunlock-port = {unlock_port}\n[core.source]\nkind = \"managed\"\nbinary = \"{mihomo}\"\n"),
     )
     .map_err(|error| error.to_string())?;
     let display = (90..140)

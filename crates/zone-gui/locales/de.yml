@@ -381,8 +381,9 @@ settings.about.core_version: Kernversion
 settings.about.core_unknown: Läuft nicht
 
 # unlock
-unlock.hint: "Jede Prüfung ruft den Dienst so auf, wie der Kern den Verkehr gerade leitet, nach Modus und Regeln. Ein hier gewählter Knoten gilt für den gesamten Verkehr dieser Gruppe, nicht nur für die Prüfungen."
-unlock.node: "Knoten in %{group}: %{node}"
+unlock.hint: "Mit dem Routing des Kerns ruft jede Prüfung den Dienst so auf, wie der Verkehr gerade läuft, nach Modus und Regeln. Mit einem gewählten Knoten laufen nur die Prüfungen über ihn, unabhängig von den Regeln; die eigenen Gruppen bleiben unverändert."
+unlock.through: "Über: %{route}"
+unlock.core_routing: "Routing des Kerns"
 unlock.core_off: Den Kern starten, um Prüfungen auszuführen.
 unlock.check_all: Alle prüfen
 unlock.check: Prüfen

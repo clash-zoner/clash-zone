@@ -27,8 +27,11 @@ proxies:
 proxy-groups:
   - { name: PROXY, type: select, proxies: [my-vps, hk-01, jp-01] }
   - { name: AUTO, type: url-test, proxies: [hk-01, jp-01], url: "https://www.gstatic.com/generate_204", interval: 300 }
+  - { name: clash-zone-unlock, type: select, include-all: true, hidden: true }
 rules:
   - DOMAIN,ads.example.com,REJECT
   - DOMAIN-SUFFIX,example.org,PROXY
   - MATCH,PROXY
   - GEOSITE,private,DIRECT
+listeners:
+  - { name: clash-zone-unlock, type: mixed, listen: 127.0.0.1, port: 7889, proxy: clash-zone-unlock }

@@ -25,6 +25,9 @@ pub struct CoreSettings {
     pub source: CoreSource,
     pub mode: Mode,
     pub mixed_port: u16,
+    /// A second listener, on `127.0.0.1` only, that sends everything through the node picked for
+    /// the unlock checks, whatever the mode and the rules say.
+    pub unlock_port: u16,
     pub allow_lan: bool,
     pub log_level: LogLevel,
     pub ipv6: bool,
@@ -38,6 +41,8 @@ impl Default for CoreSettings {
             source: CoreSource::default(),
             mode: Mode::Rule,
             mixed_port: 7890,
+            // Next to the mixed port, and clear of the ports other Clash clients default to.
+            unlock_port: 7889,
             allow_lan: false,
             log_level: LogLevel::Info,
             ipv6: false,

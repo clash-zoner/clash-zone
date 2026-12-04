@@ -381,8 +381,9 @@ settings.about.core_version: Versão do núcleo
 settings.about.core_unknown: Inativo
 
 # unlock.yml
-unlock.hint: "Cada verificação acessa o serviço do jeito que o núcleo roteia o tráfego agora, conforme o modo e as regras. Escolher um nó aqui troca esse grupo para todo o tráfego, não só para as verificações."
-unlock.node: "Nó em %{group}: %{node}"
+unlock.hint: "Com o roteamento do próprio núcleo, cada verificação acessa o serviço do jeito que o tráfego vai agora, conforme o modo e as regras. Ao escolher um nó, só as verificações passam por ele, sejam quais forem as regras; seus grupos continuam como estão."
+unlock.through: "Via: %{route}"
+unlock.core_routing: "Roteamento do núcleo"
 unlock.core_off: Inicie o núcleo para executar as verificações.
 unlock.check_all: Verificar todos
 unlock.check: Verificar

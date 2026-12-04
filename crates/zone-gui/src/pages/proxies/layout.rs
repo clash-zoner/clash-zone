@@ -99,7 +99,9 @@ pub fn rows(store: &Store, query: &Query) -> Vec<Row> {
                 .all
                 .iter()
                 .filter(|member| {
-                    needle.is_empty() || member.to_lowercase().contains(needle.as_str())
+                    // A hidden group, such as the one unlock checks use, is no member to pick.
+                    store.proxies.get(*member).is_none_or(|proxy| !proxy.hidden)
+                        && (needle.is_empty() || member.to_lowercase().contains(needle.as_str()))
                 })
                 .collect();
             let fold = query
@@ -241,6 +243,34 @@ mod tests {
         assert_eq!(
             row_names(&rows(&store, &query("", Sort::Config, &folds, 3))),
             ["Auto:4:Expanded", "hk,Jp,us", "sg", "Pick:2:Collapsed"]
+        );
+    }
+
+    #[test]
+    fn hidden_groups_are_not_listed_as_members() {
+        let mut store = Store::default();
+        store.apply(Event::Proxies(BTreeMap::from([
+            (
+                "GLOBAL".into(),
+                proxy("GLOBAL", ProxyKind::Selector, &["Pick", "Unlock"], &[]),
+            ),
+            (
+                "Pick".into(),
+                proxy("Pick", ProxyKind::Selector, &["hk", "Unlock"], &[]),
+            ),
+            (
+                "Unlock".into(),
+                Proxy {
+                    hidden: true,
+                    ..proxy("Unlock", ProxyKind::Selector, &["hk"], &[])
+                },
+            ),
+            ("hk".into(), proxy("hk", ProxyKind::Vmess, &[], &[])),
+        ])));
+        let folds = HashMap::new();
+        assert_eq!(
+            row_names(&rows(&store, &query("", Sort::Config, &folds, 4))),
+            ["Pick:1:Expanded", "hk"]
         );
     }
 

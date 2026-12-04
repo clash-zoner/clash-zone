@@ -381,8 +381,9 @@ settings.about.core_version: Versión del núcleo
 settings.about.core_unknown: Inactivo
 
 # unlock
-unlock.hint: "Cada comprobación accede al servicio tal como el núcleo enruta ahora el tráfico, según su modo y sus reglas. Elegir aquí un nodo cambia ese grupo para todo el tráfico, no solo para las comprobaciones."
-unlock.node: "Nodo en %{group}: %{node}"
+unlock.hint: "Con el enrutamiento propio del núcleo, cada comprobación accede al servicio como va ahora el tráfico, según el modo y las reglas. Al elegir un nodo, solo las comprobaciones pasan por él, sin importar las reglas; los grupos no cambian."
+unlock.through: "Vía: %{route}"
+unlock.core_routing: "Enrutamiento del núcleo"
 unlock.core_off: El núcleo debe estar en ejecución para hacer comprobaciones.
 unlock.check_all: Comprobar todos
 unlock.check: Comprobar

@@ -381,8 +381,9 @@ settings.about.core_version: 코어 버전
 settings.about.core_unknown: 실행 안 됨
 
 # unlock.yml
-unlock.hint: "각 확인은 코어의 현재 모드와 규칙에 따라 서비스에 접속합니다. 여기서 노드를 고르면 확인뿐 아니라 그 그룹의 모든 트래픽이 바뀝니다."
-unlock.node: "%{group} 노드: %{node}"
+unlock.hint: "코어 자체 라우팅에서는 각 확인이 지금의 트래픽처럼 모드와 규칙에 따라 서비스에 접속합니다. 노드를 고르면 규칙과 관계없이 확인만 그 노드를 거치며, 그룹은 그대로 유지됩니다."
+unlock.through: "경유: %{route}"
+unlock.core_routing: "코어 자체 라우팅"
 unlock.core_off: 확인을 실행하려면 코어를 시작하세요.
 unlock.check_all: 모두 확인
 unlock.check: 확인

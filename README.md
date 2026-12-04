@@ -85,6 +85,13 @@ Observed with mihomo 1.19.34:
 - Delay tests are not plain GET requests.
 - `POST /configs/geo` answers 204 at once and downloads the GEO databases in the background; a
   failed download shows only in the core's log.
+- A `listeners:` entry with a `proxy:` group sends all of its traffic through that group, in every
+  mode and before any rule; selecting a member with `PUT /proxies/<group>` takes effect without a
+  reload. The unlock checks rely on this (`crates/zone-core/tests/unlock_route.rs`). A group with
+  `include-all: true` does not list the nodes in config order (sorted by name in every case
+  seen), and one without any nodes holds only
+  `COMPATIBLE`, which goes direct. A listener whose port is taken is only logged
+  (`listen err`): the core still starts and `mihomo -t` still passes.
 - A core run by nixpkgs' `services.mihomo` (`DynamicUser`, `LoadCredential`) can only be controlled
   by attaching over HTTP with its secret: the app cannot write its config, so a profile is
   delivered as a payload. The module's `serviceMode` shares a config directory instead, so

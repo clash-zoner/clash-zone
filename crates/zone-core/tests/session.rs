@@ -55,6 +55,7 @@ fn home() -> Option<(TempDir, AppPaths)> {
                 binary: Some(binary),
             },
             mixed_port: free_port(),
+            unlock_port: free_port(),
             ..CoreSettings::default()
         },
         ..Settings::default()

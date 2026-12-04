@@ -2,7 +2,9 @@ use std::time::Duration;
 
 use gpui_kit::TestAppContext;
 use jiff::tz::TimeZone;
-use zone_core::{CoreState, Switch, UnlockCheckResult, UnlockService, UnlockStatus};
+use zone_core::{
+    CoreState, Switch, UNLOCK_GROUP, UnlockCheckResult, UnlockRoute, UnlockService, UnlockStatus,
+};
 
 use super::Ui;
 use crate::{
@@ -152,11 +154,20 @@ fn checking_one_or_all_waits_for_the_results(cx: &mut TestAppContext) {
         ),
         (
             (Some(true), Some(true)),
-            vec![Command::CheckUnlock(vec![UnlockService::Netflix])],
+            vec![Command::CheckUnlock {
+                services: vec![UnlockService::Netflix],
+                route: UnlockRoute::CoreRouting
+            }],
             vec![],
-            vec![Command::CheckUnlock(UnlockService::ALL.to_vec())],
+            vec![Command::CheckUnlock {
+                services: UnlockService::ALL.to_vec(),
+                route: UnlockRoute::CoreRouting
+            }],
             vec![],
-            vec![Command::CheckUnlock(vec![UnlockService::Spotify])],
+            vec![Command::CheckUnlock {
+                services: vec![UnlockService::Spotify],
+                route: UnlockRoute::CoreRouting
+            }],
         )
     );
 }
@@ -174,15 +185,21 @@ fn a_check_that_never_answers_stops_waiting(cx: &mut TestAppContext) {
     assert_eq!(
         (first, while_waiting, ui.sent()),
         (
-            vec![Command::CheckUnlock(vec![UnlockService::Gemini])],
+            vec![Command::CheckUnlock {
+                services: vec![UnlockService::Gemini],
+                route: UnlockRoute::CoreRouting
+            }],
             vec![],
-            vec![Command::CheckUnlock(vec![UnlockService::Gemini])],
+            vec![Command::CheckUnlock {
+                services: vec![UnlockService::Gemini],
+                route: UnlockRoute::CoreRouting
+            }],
         )
     );
 }
 
 #[gpui_kit::test]
-fn the_node_menu_selects_in_the_main_group_and_is_gone_in_direct_mode(cx: &mut TestAppContext) {
+fn a_chosen_node_takes_only_the_checks_in_every_mode(cx: &mut TestAppContext) {
     use std::collections::BTreeMap;
 
     use mihomo_client::{Mode, Proxy, ProxyKind};
@@ -204,52 +221,99 @@ fn the_node_menu_selects_in_the_main_group_and_is_gone_in_direct_mode(cx: &mut T
         hidden: false,
         icon: None,
     };
-    let mut ui = Ui::open(cx);
-    open_unlock(&mut ui);
-    ui.receive(Event::Proxies(BTreeMap::from([
-        (
-            "GLOBAL".into(),
-            proxy(
-                "GLOBAL",
-                ProxyKind::Selector,
-                &["Auto", "Pick"],
-                Some("DIRECT"),
+    let proxies = |unlock_now: &str| {
+        Event::Proxies(BTreeMap::from([
+            (
+                "GLOBAL".into(),
+                proxy(
+                    "GLOBAL",
+                    ProxyKind::Selector,
+                    &["Pick", UNLOCK_GROUP],
+                    Some("Pick"),
+                ),
             ),
-        ),
-        (
-            "Auto".into(),
-            proxy("Auto", ProxyKind::UrlTest, &["us", "jp"], Some("us")),
-        ),
-        (
-            "Pick".into(),
-            proxy("Pick", ProxyKind::Selector, &["us", "jp"], Some("us")),
-        ),
-        ("us".into(), proxy("us", ProxyKind::Shadowsocks, &[], None)),
-        ("jp".into(), proxy("jp", ProxyKind::Shadowsocks, &[], None)),
-    ])));
+            (
+                "Pick".into(),
+                proxy("Pick", ProxyKind::Selector, &["us", "jp"], Some("us")),
+            ),
+            (
+                UNLOCK_GROUP.into(),
+                Proxy {
+                    hidden: true,
+                    ..proxy(
+                        UNLOCK_GROUP,
+                        ProxyKind::Selector,
+                        &["jp", "us"],
+                        Some(unlock_now),
+                    )
+                },
+            ),
+            ("us".into(), proxy("us", ProxyKind::Shadowsocks, &[], None)),
+            ("jp".into(), proxy("jp", ProxyKind::Shadowsocks, &[], None)),
+        ]))
+    };
     let label = |ui: &mut Ui| {
         ui.try_find("unlock-through")
             .and_then(|button| button.label().map(str::to_owned))
     };
+    let check = |route| Command::CheckUnlock {
+        services: vec![UnlockService::Netflix],
+        route,
+    };
+    let mut ui = Ui::open(cx);
+    open_unlock(&mut ui);
+    ui.receive(proxies("jp"));
     ui.receive(configs(Mode::Rule));
-    let in_rule_mode = label(&mut ui);
+    let at_first = label(&mut ui);
     ui.click("unlock-through");
-    ui.click("unlock-through-jp");
-    let sent = ui.sent();
-    ui.receive(configs(Mode::Global));
-    let in_global_mode = label(&mut ui);
+    ui.click("unlock-through-us");
+    let picked = ui.sent();
+    ui.receive(proxies("us"));
+    let through_us = label(&mut ui);
+    ui.click("unlock-check-netflix");
+    let checked_through_us = ui.sent();
+    ui.receive(result(
+        UnlockService::Netflix,
+        UnlockStatus::Blocked,
+        CHECKED_AT,
+    ));
+    // Direct mode routes nothing through a group, yet the chosen node still takes the checks.
     ui.receive(configs(Mode::Direct));
     let in_direct_mode = label(&mut ui);
+    ui.click("unlock-check-netflix");
+    let checked_in_direct_mode = ui.sent();
+    ui.receive(result(
+        UnlockService::Netflix,
+        UnlockStatus::Blocked,
+        CHECKED_AT + 1,
+    ));
+    ui.click("unlock-through");
+    ui.click("unlock-route-core");
+    let back_to_the_core = (ui.sent(), label(&mut ui));
+    ui.click("unlock-check-netflix");
     assert_eq!(
-        (in_rule_mode, sent, in_global_mode, in_direct_mode),
         (
-            Some("Node in Pick: us".to_owned()),
+            at_first,
+            picked,
+            through_us,
+            checked_through_us,
+            in_direct_mode,
+            checked_in_direct_mode,
+            back_to_the_core,
+            ui.sent(),
+        ),
+        (
+            Some("Through: Core's own routing".to_owned()),
             vec![Command::Select {
-                group: "Pick".into(),
-                member: "jp".into(),
+                group: UNLOCK_GROUP.into(),
+                member: "us".into(),
             }],
-            Some("Node in GLOBAL: DIRECT".to_owned()),
-            None,
+            Some("Through: us".to_owned()),
+            vec![check(UnlockRoute::ChosenNode)],
+            Some("Through: us".to_owned()),
+            vec![check(UnlockRoute::ChosenNode)],
+            (vec![], Some("Through: Core's own routing".to_owned())),
+            vec![check(UnlockRoute::CoreRouting)],
         )
     );
 }

@@ -1,11 +1,14 @@
 _version: 2
 
 unlock.hint:
-  en: Each check visits the service the way the core routes traffic now, by its mode and rules. Choosing a node here switches that group for all traffic, not only for the checks.
-  zh-CN: 检测会按内核当前的模式和规则访问各服务。在此选择节点会切换该策略组的全部流量，而不只是检测。
-unlock.node:
-  en: "Node in %{group}: %{node}"
-  zh-CN: "%{group} 节点：%{node}"
+  en: By the core's own routing, each check visits the service the way your traffic goes now, by mode and rules. Choose a node to send only the checks through it, whatever the rules say; your groups stay as they are.
+  zh-CN: 按内核自身路由时，检测会像当前流量一样，按模式和规则访问各服务。选择节点后，只有检测经由该节点，不受规则影响；你的策略组保持不变。
+unlock.through:
+  en: "Through: %{route}"
+  zh-CN: "经由：%{route}"
+unlock.core_routing:
+  en: Core's own routing
+  zh-CN: 内核自身路由
 unlock.core_off:
   en: Start the core to run checks.
   zh-CN: 请先启动内核再进行检测。
