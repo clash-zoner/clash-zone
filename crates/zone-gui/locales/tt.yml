@@ -298,6 +298,7 @@ settings.core.flush_fakeip: Fake-IP кэшын чистарту
 settings.tun.title: TUN һәм тышкы контроллер
 settings.tun.enable: TUN режимы
 settings.tun.enable_hint: Бөтен трафикны виртуаль челтәр интерфейсы аша үткәрә. Махсус хокуклар кирәк булырга мөмкин.
+settings.tun.attach_only_hint: macOS-та TUN өчен root хокуклары белән эшләүче үзәк кирәк. Үзәк чыганагын «Тоташу» итеп куегыз һәм шундый үзәккә тоташыгыз.
 settings.tun.stack: TUN стегы
 settings.tun.stack_hint: TUN җайланмасы куллана торган челтәр стегы.
 settings.tun.stack_system: System

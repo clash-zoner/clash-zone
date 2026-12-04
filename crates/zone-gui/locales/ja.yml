@@ -298,6 +298,7 @@ settings.core.flush_fakeip: Fake-IP キャッシュをクリア
 settings.tun.title: TUN と外部コントローラー
 settings.tun.enable: TUN モード
 settings.tun.enable_hint: 仮想ネットワークインターフェースですべての通信を転送します。権限が必要な場合があります。
+settings.tun.attach_only_hint: macOS では、TUN には root で動作するコアが必要です。コアの実行方法を「外部に接続」にして、そのようなコアに接続してください。
 settings.tun.stack: TUN スタック
 settings.tun.stack_hint: TUN デバイスが使うネットワークスタックです。
 settings.tun.stack_system: System

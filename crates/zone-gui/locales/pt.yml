@@ -298,6 +298,7 @@ settings.core.flush_fakeip: Limpar cache de Fake-IP
 settings.tun.title: TUN e controlador externo
 settings.tun.enable: Modo TUN
 settings.tun.enable_hint: Roteia todo o tráfego por uma interface de rede virtual. Pode exigir privilégios.
+settings.tun.attach_only_hint: No macOS, o TUN precisa de um núcleo executado como root. Mude a origem do núcleo para «Conectar» e conecte-se a um.
 settings.tun.stack: Pilha TUN
 settings.tun.stack_hint: A pilha de rede usada pelo dispositivo TUN.
 settings.tun.stack_system: System

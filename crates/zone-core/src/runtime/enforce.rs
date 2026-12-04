@@ -4,6 +4,7 @@ use serde_yaml_ng::{Mapping, Value};
 use crate::{
     overlay::Overlay,
     paths::AppPaths,
+    platform::{Platform, TunSupport},
     settings::{AttachEndpoint, CoreSettings, CoreSource},
 };
 
@@ -15,8 +16,9 @@ use crate::{
 ///   controller by itself, so `external-controller-tls` is always removed.
 /// - `mixed-port`, `allow-lan`, `mode`, `log-level` and `ipv6` come straight from the settings.
 /// - `tun` merges the settings' keys over whatever else the profile configures there (`device`,
-///   `mtu`, `strict-route`, ...).
-pub(super) fn enforced(core: &CoreSettings, paths: &AppPaths) -> Overlay {
+///   `mtu`, `strict-route`, ...). `enable` stays off where [`TunSupport::of`] says TUN is not
+///   available for this core, whatever the settings say.
+pub(super) fn enforced(core: &CoreSettings, paths: &AppPaths, platform: Platform) -> Overlay {
     let tun = &core.tun;
     let controller = controller_keys(core, paths);
     let removed = controller
@@ -42,7 +44,13 @@ pub(super) fn enforced(core: &CoreSettings, paths: &AppPaths) -> Overlay {
             "tun",
             Value::Mapping(
                 [
-                    ("enable", Value::from(tun.enable)),
+                    (
+                        "enable",
+                        Value::from(match TunSupport::of(&core.source, platform) {
+                            TunSupport::Available => tun.enable,
+                            TunSupport::AttachOnly => false,
+                        }),
+                    ),
                     ("stack", Value::from(tun.stack.as_str())),
                     ("auto-route", Value::from(tun.auto_route)),
                     (

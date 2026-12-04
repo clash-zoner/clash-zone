@@ -298,6 +298,7 @@ settings.core.flush_fakeip: Bersihkan cache Fake-IP
 settings.tun.title: TUN dan pengontrol eksternal
 settings.tun.enable: Mode TUN
 settings.tun.enable_hint: Alihkan semua lalu lintas melalui antarmuka jaringan virtual. Mungkin perlu hak akses khusus.
+settings.tun.attach_only_hint: Di macOS, TUN memerlukan inti yang berjalan sebagai root. Ubah sumber inti ke «Sambungkan» dan sambungkan ke inti seperti itu.
 settings.tun.stack: Stack TUN
 settings.tun.stack_hint: Stack jaringan yang dipakai perangkat TUN.
 settings.tun.stack_system: System

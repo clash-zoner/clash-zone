@@ -298,6 +298,7 @@ settings.core.flush_fakeip: Очистить кэш Fake-IP
 settings.tun.title: TUN и внешний контроллер
 settings.tun.enable: Режим TUN
 settings.tun.enable_hint: Направлять весь трафик через виртуальный сетевой интерфейс. Могут потребоваться повышенные права.
+settings.tun.attach_only_hint: В macOS для TUN нужно ядро, запущенное от root. Выберите источник ядра «Внешнее» и подключитесь к такому ядру.
 settings.tun.stack: Стек TUN
 settings.tun.stack_hint: Сетевой стек, который использует устройство TUN.
 settings.tun.stack_system: System

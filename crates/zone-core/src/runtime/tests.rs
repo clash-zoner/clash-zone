@@ -9,7 +9,10 @@ use proptest::{collection::vec, prelude::*, sample::select};
 use serde_yaml_ng::{Mapping, Value};
 
 use super::*;
-use crate::settings::{ControllerSettings, TunSettings, TunStack};
+use crate::{
+    platform::TunSupport,
+    settings::{ControllerSettings, TunSettings, TunStack},
+};
 
 /// A short home, so the controller socket stays where `AppPaths` first puts it.
 fn paths() -> AppPaths {
@@ -38,7 +41,15 @@ fn golden_fixtures() {
             let core = read("core.toml")
                 .map(|text| toml::from_str::<CoreSettings>(&text).unwrap())
                 .unwrap_or_default();
-            let yaml = build(&read("profile.yaml").unwrap(), &overlay, &core, &paths()).unwrap();
+            // The expected files describe Linux; macOS differs only where TUN needs an attached core.
+            let yaml = build_on(
+                &read("profile.yaml").unwrap(),
+                &overlay,
+                &core,
+                &paths(),
+                Platform::Linux,
+            )
+            .unwrap();
             (
                 (
                     name.clone(),
@@ -256,8 +267,16 @@ proptest! {
             enforced
         );
 
-        // Whatever the profile or the overlay put in `tun`, the five keys the app sets win.
-        let tun = serde_yaml_ng::to_value(&core.tun).unwrap();
+        // Whatever the profile or the overlay put in `tun`, the five keys the app sets win;
+        // `enable` only where this platform offers TUN for the core.
+        let tun = serde_yaml_ng::to_value(TunSettings {
+            enable: match TunSupport::of(&core.source, Platform::current()) {
+                TunSupport::Available => core.tun.enable,
+                TunSupport::AttachOnly => false,
+            },
+            ..core.tun.clone()
+        })
+        .unwrap();
         let built_tun = built.get("tun").and_then(Value::as_mapping).cloned().unwrap_or_default();
         prop_assert_eq!(
             tun.as_mapping().unwrap().keys().map(|key| (key.clone(), built_tun.get(key).cloned())).collect::<Vec<_>>(),
@@ -290,6 +309,41 @@ proptest! {
             ([None, None, None, None], Some(Value::from(port)))
         );
     }
+}
+
+#[test]
+fn macos_keeps_tun_off_for_the_apps_own_core() {
+    use crate::settings::{AttachEndpoint, ConfigDelivery, CoreSource};
+
+    let tun_on = |source| CoreSettings {
+        source,
+        tun: TunSettings {
+            enable: true,
+            ..TunSettings::default()
+        },
+        ..CoreSettings::default()
+    };
+    let attached = CoreSource::Attach {
+        endpoint: AttachEndpoint::Unix {
+            path: "/var/run/clash-zone.sock".into(),
+        },
+        delivery: ConfigDelivery::Payload,
+    };
+    let tun_enabled = |core: &CoreSettings, platform| {
+        enforce::enforced(core, &paths(), platform)
+            .overrides
+            .get("tun")
+            .and_then(|tun| tun.get("enable"))
+            .cloned()
+    };
+    assert_eq!(
+        [
+            tun_enabled(&tun_on(CoreSource::default()), Platform::Linux),
+            tun_enabled(&tun_on(CoreSource::default()), Platform::Macos),
+            tun_enabled(&tun_on(attached), Platform::Macos),
+        ],
+        [true, false, true].map(|enabled| Some(Value::from(enabled)))
+    );
 }
 
 #[test]

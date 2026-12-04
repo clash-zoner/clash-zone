@@ -298,6 +298,7 @@ settings.core.flush_fakeip: Fake-IP önbelleğini temizle
 settings.tun.title: TUN ve harici denetleyici
 settings.tun.enable: TUN modu
 settings.tun.enable_hint: Tüm trafiği sanal bir ağ arabirimi üzerinden yönlendirir. Yetki gerekebilir.
+settings.tun.attach_only_hint: macOS'ta TUN, root olarak çalışan bir çekirdek gerektirir. Çekirdek kaynağını «Bağlan» yapın ve böyle bir çekirdeğe bağlanın.
 settings.tun.stack: TUN yığını
 settings.tun.stack_hint: TUN aygıtının kullandığı ağ yığını.
 settings.tun.stack_system: System

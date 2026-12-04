@@ -19,6 +19,7 @@ use crate::{
     atomic::write_atomic,
     overlay::{Overlay, OverlayError, compose},
     paths::AppPaths,
+    platform::Platform,
     settings::CoreSettings,
 };
 
@@ -72,6 +73,17 @@ pub fn build(
     core: &CoreSettings,
     paths: &AppPaths,
 ) -> Result<String, RuntimeError> {
+    build_on(profile_yaml, overlay, core, paths, Platform::current())
+}
+
+/// [`build`] as it runs on `platform`, whose rules decide whether TUN may be on.
+fn build_on(
+    profile_yaml: &str,
+    overlay: &Overlay,
+    core: &CoreSettings,
+    paths: &AppPaths,
+    platform: Platform,
+) -> Result<String, RuntimeError> {
     let mut profile =
         serde_yaml_ng::from_str::<Value>(profile_yaml).map_err(RuntimeError::Profile)?;
     profile.apply_merge().map_err(RuntimeError::Profile)?;
@@ -84,7 +96,7 @@ pub fn build(
     };
     let config = compose(profile, &without_ports)?;
     let config = compose(&config, overlay)?;
-    let config = compose(&config, &enforce::enforced(core, paths))?;
+    let config = compose(&config, &enforce::enforced(core, paths, platform))?;
     serde_yaml_ng::to_string(&config).map_err(RuntimeError::Encode)
 }
 

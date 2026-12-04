@@ -133,6 +133,9 @@ settings.tun.enable:
 settings.tun.enable_hint:
   en: Route all traffic through a virtual network interface. May need privileges.
   zh-CN: 通过虚拟网卡转发所有流量，可能需要权限。
+settings.tun.attach_only_hint:
+  en: On macOS, TUN needs a core that runs as root. Set Core source to Attach and connect to one.
+  zh-CN: 在 macOS 上，TUN 需要以 root 身份运行的内核。请将内核来源设为“连接”，连接到这样的内核。
 settings.tun.stack:
   en: TUN stack
   zh-CN: TUN 协议栈

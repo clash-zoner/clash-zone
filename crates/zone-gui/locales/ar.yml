@@ -298,6 +298,7 @@ settings.core.flush_fakeip: مسح ذاكرة Fake-IP المؤقتة
 settings.tun.title: TUN ووحدة التحكم الخارجية
 settings.tun.enable: وضع TUN
 settings.tun.enable_hint: توجيه كل حركة البيانات عبر واجهة شبكة افتراضية. قد يتطلب صلاحيات خاصة.
+settings.tun.attach_only_hint: على macOS يحتاج TUN إلى نواة تعمل بصلاحيات root. اجعل مصدر النواة «اتصال» واتصل بنواة كهذه.
 settings.tun.stack: مكدس TUN
 settings.tun.stack_hint: مكدس الشبكة الذي يستخدمه جهاز TUN.
 settings.tun.stack_system: System

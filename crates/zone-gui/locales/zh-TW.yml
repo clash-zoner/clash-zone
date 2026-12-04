@@ -298,6 +298,7 @@ settings.core.flush_fakeip: 清除 Fake-IP 快取
 settings.tun.title: TUN 與外部控制器
 settings.tun.enable: TUN 模式
 settings.tun.enable_hint: 透過虛擬網路介面轉送所有流量，可能需要權限。
+settings.tun.attach_only_hint: 在 macOS 上，TUN 需要以 root 身分執行的核心。請將核心來源設為「連接外部」，連接到這樣的核心。
 settings.tun.stack: TUN 堆疊
 settings.tun.stack_hint: TUN 裝置使用的網路堆疊。
 settings.tun.stack_system: System

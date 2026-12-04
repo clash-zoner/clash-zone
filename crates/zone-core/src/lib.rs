@@ -16,6 +16,7 @@ mod instance;
 mod ipinfo;
 mod overlay;
 mod paths;
+mod platform;
 mod profiles;
 mod runtime;
 mod session;
@@ -39,6 +40,7 @@ pub use ipinfo::{
 };
 pub use overlay::{Insertions, Overlay, OverlayError, compose as compose_overlay};
 pub use paths::{APP_ID, AppPaths, BuildFlavor};
+pub use platform::{Platform, TunSupport};
 pub use profiles::{
     FetchRoute, Profile, ProfileError, ProfileId, ProfileIndex, ProfileSource, ProfileStore,
     SubscriptionUsage, UpdatePolicy,

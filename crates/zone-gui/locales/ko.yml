@@ -298,6 +298,7 @@ settings.core.flush_fakeip: Fake-IP 캐시 비우기
 settings.tun.title: TUN 및 외부 컨트롤러
 settings.tun.enable: TUN 모드
 settings.tun.enable_hint: 가상 네트워크 인터페이스로 모든 트래픽을 라우팅합니다. 권한이 필요할 수 있습니다.
+settings.tun.attach_only_hint: macOS에서 TUN을 쓰려면 root로 실행되는 코어가 필요합니다. 코어 실행 방식을 '외부 연결'로 바꿔 그런 코어에 연결하세요.
 settings.tun.stack: TUN 스택
 settings.tun.stack_hint: TUN 장치가 사용하는 네트워크 스택입니다.
 settings.tun.stack_system: System

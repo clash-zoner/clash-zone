@@ -2,12 +2,15 @@
 
 use std::net::SocketAddr;
 
-use gpui_kit::{AnyElement, Context};
+use gpui_kit::{
+    AnyElement, Context,
+    component::{Disableable as _, switch::Switch as Toggle},
+};
 use rust_i18n::t;
-use zone_core::{Settings, Switch, TunStack};
+use zone_core::{Platform, Settings, Switch, TunStack, TunSupport};
 
 use super::widgets::{
-    Binder, Choice, Invalid, Kind, Pick, Text, field_row, lines, pick_row, save, section,
+    Binder, Choice, Invalid, Kind, Pick, Text, field_row, lines, pick_row, save, section, setting,
     switch_row, toggled,
 };
 use crate::app::AppView;
@@ -80,18 +83,31 @@ impl Controls {
 
 pub fn render(controls: &Controls, settings: &Settings, cx: &Context<AppView>) -> AnyElement {
     let tun = &settings.core.tun;
+    let enable = match TunSupport::of(&settings.core.source, Platform::current()) {
+        TunSupport::Available => switch_row(
+            t!("settings.tun.enable"),
+            t!("settings.tun.enable_hint"),
+            "settings-tun-enable",
+            toggled(tun.enable),
+            |settings, switch| settings.core.tun.enable = switch == Switch::On,
+            cx,
+        ),
+        // Shown off, as the core runs it, whatever the settings say.
+        TunSupport::AttachOnly => setting(
+            t!("settings.tun.enable"),
+            t!("settings.tun.attach_only_hint"),
+            Toggle::new("settings-tun-enable")
+                .checked(false)
+                .disabled(true)
+                .accessibility_label(t!("settings.tun.enable")),
+            cx,
+        ),
+    };
     section(
         "settings-tun",
         t!("settings.tun.title"),
         [
-            switch_row(
-                t!("settings.tun.enable"),
-                t!("settings.tun.enable_hint"),
-                "settings-tun-enable",
-                toggled(tun.enable),
-                |settings, switch| settings.core.tun.enable = switch == Switch::On,
-                cx,
-            ),
+            enable,
             pick_row(
                 t!("settings.tun.stack"),
                 t!("settings.tun.stack_hint"),
