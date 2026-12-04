@@ -34,9 +34,10 @@ let
   version = (lib.importTOML ../../Cargo.toml).workspace.package.version;
   # Where GLib looks for the GNOME proxy schema (`org.gnome.system.proxy`).
   gsettingsSchemas = "${gsettings-desktop-schemas}/share/gsettings-schemas/${gsettings-desktop-schemas.name}";
-  # Both platforms run the app through a wrapper that points it at the packaged core.
+  # Both platforms run the app through a wrapper that points it at the packaged
+  # core: mihomo's own store path on Linux, the bundle's copy on macOS.
   # `--set-default` leaves a `CLASH_ZONE_MIHOMO` the user exported alone.
-  coreWrapperArgs = "--set-default CLASH_ZONE_MIHOMO ${mihomo}/bin/mihomo";
+  coreWrapperArgs = core: "--set-default CLASH_ZONE_MIHOMO ${core}";
   # The directory the macOS bundle is assembled in.
   contents = "$out/Applications/ClashZone.app/Contents";
 in
@@ -125,9 +126,10 @@ rustPlatform.buildRustPackage {
     ''
     # UNTESTED: this branch cannot be built on the machine it was written on.
     # The real executable moves into the .app and
-    # bin/clash-zone becomes a symlink into it. A Finder launch has no shell
+    # bin/clash-zone becomes a symlink into it. The core is copied in beside
+    # it, so the bundle carries its own mihomo. A Finder launch has no shell
     # environment, so postFixup wraps the bundle's executable to hand the app
-    # the packaged core.
+    # that copy.
     + lib.optionalString isDarwin ''
       install -Dm644 data/Info.plist -t ${contents}
       substituteInPlace ${contents}/Info.plist \
@@ -136,6 +138,7 @@ rustPlatform.buildRustPackage {
 
       mkdir -p ${contents}/MacOS ${contents}/Resources
       mv $out/bin/clash-zone ${contents}/MacOS/clash-zone
+      install -m755 ${mihomo}/bin/mihomo ${contents}/MacOS/mihomo
 
       # png2icns accepts only the sizes icns has a slot for; 64 is not one.
       iconset=$(mktemp -d)
@@ -163,6 +166,9 @@ rustPlatform.buildRustPackage {
   + lib.optionalString isDarwin ''
     test -x ${contents}/MacOS/clash-zone
     test "$(realpath $out/bin/clash-zone)" = "$(realpath ${contents}/MacOS/clash-zone)"
+    # The bundle's own core runs, and the wrapper hands the app that copy.
+    ${contents}/MacOS/mihomo -v >/dev/null
+    grep -q "CLASH_ZONE_MIHOMO.*${contents}/MacOS/mihomo" ${contents}/MacOS/clash-zone
     plistutil --infile ${contents}/Info.plist --outfile /dev/null
     ! grep -q '@[A-Za-z]*@' ${contents}/Info.plist
     grep -q "<string>clash</string>" ${contents}/Info.plist
@@ -182,7 +188,7 @@ rustPlatform.buildRustPackage {
   postFixup =
     lib.optionalString isLinux ''
       wrapProgram $out/bin/clash-zone \
-        ${coreWrapperArgs} \
+        ${coreWrapperArgs "${mihomo}/bin/mihomo"} \
         --prefix PATH : ${lib.makeBinPath [ glib.bin ]} \
         ${lib.optionalString withKdeTools "--suffix PATH : ${
           lib.makeBinPath [
@@ -200,8 +206,12 @@ rustPlatform.buildRustPackage {
         }
     ''
     # UNTESTED, like the bundle itself. macOS has `networksetup` on the system PATH.
+    # wrapProgram turns Contents/MacOS/clash-zone into a shell script that execs
+    # the real binary, now `.clash-zone-wrapped` beside it. The script names its
+    # shell, the binary and the core by store path, so the bundle runs from the
+    # Nix store, not as a copy outside it.
     + lib.optionalString isDarwin ''
-      wrapProgram ${contents}/MacOS/clash-zone ${coreWrapperArgs}
+      wrapProgram ${contents}/MacOS/clash-zone ${coreWrapperArgs "${contents}/MacOS/mihomo"}
       mkdir -p $out/bin
       ln -s ${contents}/MacOS/clash-zone $out/bin/clash-zone
     '';
