@@ -45,12 +45,16 @@ fn effective(route: UnlockRoute, store: &Store) -> UnlockRoute {
 /// user's traffic does, or through one node whatever the mode and rules say. A node is selected
 /// in the hidden unlock group, which only the checks' listener uses, so the user's own groups
 /// and traffic stay as they are.
+///
+/// A selection takes effect at once, also for requests of checks still running, so the control
+/// is disabled until every check is answered: one result never mixes two nodes.
 fn through(
-    route: UnlockRoute,
+    state: &State,
     store: &Store,
     commands: &Commands,
     cx: &Context<AppView>,
 ) -> impl IntoElement + use<> {
+    let route = effective(state.route, store);
     let group = store.proxies.get(UNLOCK_GROUP);
     let now = group.and_then(|group| group.now.clone());
     let members = group.map(|group| group.all.clone()).unwrap_or_default();
@@ -64,6 +68,7 @@ fn through(
     Button::new("unlock-through")
         .small()
         .label(label)
+        .disabled(!state.pending.is_empty())
         .dropdown_menu(move |menu, _, _| {
             let entry = |id: String, text: String| {
                 let (id, text) = (SharedString::from(id), SharedString::from(text));
@@ -361,7 +366,7 @@ pub fn render(
                                 .child(t!("unlock.hint").to_string())
                                 .children((!running).then(|| t!("unlock.core_off").to_string())),
                         )
-                        .child(through(effective(state.route, store), store, commands, cx))
+                        .child(through(state, store, commands, cx))
                         .child(
                             Button::new("unlock-check-all")
                                 .primary()

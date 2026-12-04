@@ -1,12 +1,13 @@
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
 use gpui_kit::TestAppContext;
 use jiff::tz::TimeZone;
+use mihomo_client::{Mode, Proxy, ProxyKind};
 use zone_core::{
     CoreState, Switch, UNLOCK_GROUP, UnlockCheckResult, UnlockRoute, UnlockService, UnlockStatus,
 };
 
-use super::Ui;
+use super::{Ui, home::configs};
 use crate::{
     bridge::{Command, Data, Event, Feed},
     format,
@@ -29,6 +30,55 @@ fn open_unlock(ui: &mut Ui) {
         version: "1.19.34".into(),
     }));
     ui.sent();
+}
+
+/// A core's proxies: nodes `us` and `jp`, the user's group on `us`, and the unlock group on
+/// `unlock_now`.
+fn proxies(unlock_now: &str) -> Event {
+    let proxy = |name: &str, kind: ProxyKind, all: &[&str], now: Option<&str>| Proxy {
+        name: name.into(),
+        kind,
+        alive: true,
+        udp: true,
+        history: Vec::new(),
+        extra: BTreeMap::new(),
+        provider_name: None,
+        now: now.map(str::to_owned),
+        all: all.iter().map(|member| (*member).into()).collect(),
+        fixed: None,
+        test_url: None,
+        hidden: false,
+        icon: None,
+    };
+    Event::Proxies(BTreeMap::from([
+        (
+            "GLOBAL".into(),
+            proxy(
+                "GLOBAL",
+                ProxyKind::Selector,
+                &["Pick", UNLOCK_GROUP],
+                Some("Pick"),
+            ),
+        ),
+        (
+            "Pick".into(),
+            proxy("Pick", ProxyKind::Selector, &["us", "jp"], Some("us")),
+        ),
+        (
+            UNLOCK_GROUP.into(),
+            Proxy {
+                hidden: true,
+                ..proxy(
+                    UNLOCK_GROUP,
+                    ProxyKind::Selector,
+                    &["jp", "us"],
+                    Some(unlock_now),
+                )
+            },
+        ),
+        ("us".into(), proxy("us", ProxyKind::Shadowsocks, &[], None)),
+        ("jp".into(), proxy("jp", ProxyKind::Shadowsocks, &[], None)),
+    ]))
 }
 
 fn label(ui: &mut Ui, id: &str) -> Option<String> {
@@ -218,58 +268,6 @@ fn a_replaced_core_ends_the_wait_for_the_checks_sent_to_the_old_one(cx: &mut Tes
 
 #[gpui_kit::test]
 fn a_chosen_node_takes_only_the_checks_in_every_mode(cx: &mut TestAppContext) {
-    use std::collections::BTreeMap;
-
-    use mihomo_client::{Mode, Proxy, ProxyKind};
-
-    use super::home::configs;
-
-    let proxy = |name: &str, kind: ProxyKind, all: &[&str], now: Option<&str>| Proxy {
-        name: name.into(),
-        kind,
-        alive: true,
-        udp: true,
-        history: Vec::new(),
-        extra: BTreeMap::new(),
-        provider_name: None,
-        now: now.map(str::to_owned),
-        all: all.iter().map(|member| (*member).into()).collect(),
-        fixed: None,
-        test_url: None,
-        hidden: false,
-        icon: None,
-    };
-    let proxies = |unlock_now: &str| {
-        Event::Proxies(BTreeMap::from([
-            (
-                "GLOBAL".into(),
-                proxy(
-                    "GLOBAL",
-                    ProxyKind::Selector,
-                    &["Pick", UNLOCK_GROUP],
-                    Some("Pick"),
-                ),
-            ),
-            (
-                "Pick".into(),
-                proxy("Pick", ProxyKind::Selector, &["us", "jp"], Some("us")),
-            ),
-            (
-                UNLOCK_GROUP.into(),
-                Proxy {
-                    hidden: true,
-                    ..proxy(
-                        UNLOCK_GROUP,
-                        ProxyKind::Selector,
-                        &["jp", "us"],
-                        Some(unlock_now),
-                    )
-                },
-            ),
-            ("us".into(), proxy("us", ProxyKind::Shadowsocks, &[], None)),
-            ("jp".into(), proxy("jp", ProxyKind::Shadowsocks, &[], None)),
-        ]))
-    };
     let label = |ui: &mut Ui| {
         ui.try_find("unlock-through")
             .and_then(|button| button.label().map(str::to_owned))
@@ -332,6 +330,46 @@ fn a_chosen_node_takes_only_the_checks_in_every_mode(cx: &mut TestAppContext) {
             vec![check(UnlockRoute::ChosenNode)],
             (vec![], Some("Through: Core's own routing".to_owned())),
             vec![check(UnlockRoute::CoreRouting)],
+        )
+    );
+}
+
+#[gpui_kit::test]
+fn the_node_stays_fixed_while_a_check_runs(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open_unlock(&mut ui);
+    ui.receive(proxies("jp"));
+    ui.click("unlock-through");
+    ui.click("unlock-through-jp");
+    ui.click("unlock-check-netflix");
+    ui.sent();
+    // The check's requests go through the unlock group: another node picked now would take the
+    // rest of them.
+    let fixed_while_checking = ui.find("unlock-through").disabled();
+    ui.click("unlock-through");
+    let picked_while_checking = match ui.try_find("unlock-through-us") {
+        Some(_) => {
+            ui.click("unlock-through-us");
+            ui.sent()
+        }
+        None => ui.sent(),
+    };
+    ui.receive(result(
+        UnlockService::Netflix,
+        UnlockStatus::Blocked,
+        CHECKED_AT,
+    ));
+    ui.click("unlock-through");
+    ui.click("unlock-through-us");
+    assert_eq!(
+        (fixed_while_checking, picked_while_checking, ui.sent()),
+        (
+            Some(true),
+            vec![],
+            vec![Command::Select {
+                group: UNLOCK_GROUP.into(),
+                member: "us".into(),
+            }],
         )
     );
 }
