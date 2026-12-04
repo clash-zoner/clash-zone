@@ -49,8 +49,10 @@ fn load<S: serde::de::DeserializeOwned>(file: &Path) -> Result<Option<S>, SysPro
 ///
 /// If a restore file is already there, from an earlier enable or a crash, it is kept: the desktop
 /// now holds this app's own proxy, and snapshotting that would lose the user's original
-/// settings. A restore file that cannot be read is replaced. When applying fails the saved
-/// settings are put back, so an error leaves the desktop as it was.
+/// settings. It only gains, before anything changes, the settings of what this apply would change
+/// that it does not hold yet ([`SystemProxy::widen`]), so that disable puts those back too. A
+/// restore file that cannot be read is replaced. When applying fails the saved settings are put
+/// back, so an error leaves the desktop as it was.
 #[tracing::instrument(skip_all)]
 pub async fn enable_system_proxy<B: SystemProxy>(
     paths: &AppPaths,
@@ -59,11 +61,20 @@ pub async fn enable_system_proxy<B: SystemProxy>(
 ) -> Result<(), SysProxyError> {
     let file = paths.sysproxy_restore_file();
     match load::<B::Snapshot>(&file) {
-        Ok(Some(_)) => tracing::debug!("keeping the saved proxy state from an earlier enable"),
-        Ok(None) => save_snapshot(&file, backend).await?,
+        Ok(Some(saved)) => {
+            let widened = backend.widen(&saved).await?;
+            match widened == saved {
+                true => tracing::debug!("keeping the saved proxy state from an earlier enable"),
+                false => {
+                    tracing::debug!("adding what changes now to the saved proxy state");
+                    store(&file, &widened)?;
+                }
+            }
+        }
+        Ok(None) => store(&file, &backend.snapshot().await?)?,
         Err(error @ SysProxyError::CorruptSnapshot { .. }) => {
             tracing::warn!(%error, "replacing the unreadable saved proxy state");
-            save_snapshot(&file, backend).await?;
+            store(&file, &backend.snapshot().await?)?;
         }
         Err(error) => return Err(error),
     }
@@ -81,10 +92,9 @@ pub async fn enable_system_proxy<B: SystemProxy>(
     }
 }
 
-/// Takes `backend`'s snapshot and writes it to `file` before returning.
-async fn save_snapshot<B: SystemProxy>(file: &Path, backend: &B) -> Result<(), SysProxyError> {
-    let snapshot = backend.snapshot().await?;
-    let json = serde_json::to_vec_pretty(&snapshot).map_err(SysProxyError::Encode)?;
+/// Writes `snapshot` to `file` before returning.
+fn store<S: serde::Serialize>(file: &Path, snapshot: &S) -> Result<(), SysProxyError> {
+    let json = serde_json::to_vec_pretty(snapshot).map_err(SysProxyError::Encode)?;
     write_atomic(file, &json).map_err(|source| SysProxyError::Store {
         path: file.to_owned(),
         source,
@@ -173,6 +183,10 @@ mod tests {
 
         async fn snapshot(&self) -> Result<FakeSnapshot, SysProxyError> {
             Ok(FakeSnapshot(self.state()))
+        }
+
+        async fn widen(&self, saved: &FakeSnapshot) -> Result<FakeSnapshot, SysProxyError> {
+            Ok(saved.clone())
         }
 
         async fn apply(

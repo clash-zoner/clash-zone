@@ -63,6 +63,25 @@ impl SystemProxy for DesktopProxy {
         }
     }
 
+    async fn widen(&self, saved: &DesktopSnapshot) -> Result<DesktopSnapshot, SysProxyError> {
+        match (self, saved) {
+            (Self::Gnome(backend), DesktopSnapshot::Gnome(saved)) => {
+                backend.widen(saved).await.map(DesktopSnapshot::Gnome)
+            }
+            (Self::Kde(backend), DesktopSnapshot::Kde(saved)) => {
+                backend.widen(saved).await.map(DesktopSnapshot::Kde)
+            }
+            (Self::Macos(backend), DesktopSnapshot::Macos(saved)) => {
+                backend.widen(saved).await.map(DesktopSnapshot::Macos)
+            }
+            (Self::Gnome(_), DesktopSnapshot::Kde(_) | DesktopSnapshot::Macos(_))
+            | (Self::Kde(_), DesktopSnapshot::Gnome(_) | DesktopSnapshot::Macos(_))
+            | (Self::Macos(_), DesktopSnapshot::Gnome(_) | DesktopSnapshot::Kde(_)) => {
+                Err(SysProxyError::SnapshotMismatch)
+            }
+        }
+    }
+
     async fn apply(&self, proxy: &ManualProxy, saved: SnapshotSaved) -> Result<(), SysProxyError> {
         match self {
             Self::Gnome(backend) => backend.apply(proxy, saved).await,

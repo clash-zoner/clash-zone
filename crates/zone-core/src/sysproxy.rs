@@ -48,10 +48,24 @@ pub struct ManualProxy {
 pub trait SystemProxy: Send + Sync {
     /// Everything [`SystemProxy::apply`] overwrites, in a form [`SystemProxy::restore`] can put
     /// back. It is written to the restore file as JSON, so it must round-trip through serde.
-    type Snapshot: Serialize + DeserializeOwned + Send + Sync;
+    type Snapshot: Serialize + DeserializeOwned + PartialEq + Send + Sync;
 
     /// Reads the desktop's current proxy settings.
     fn snapshot(&self) -> impl Future<Output = Result<Self::Snapshot, SysProxyError>> + Send;
+
+    /// `saved`, plus the current settings of whatever [`SystemProxy::apply`] would now change
+    /// that `saved` does not hold.
+    ///
+    /// [`enable_system_proxy`] keeps the snapshot of an earlier enable, since the desktop holds
+    /// this app's proxy by then, and saves what this returns before it applies again: the desktop
+    /// may have more for `apply` to change than when the snapshot was taken, such as a macOS
+    /// network service enabled since, whose own settings have to come back on disable too.
+    /// Implementations read only what `saved` lacks and keep what it holds as it is. A backend
+    /// whose `apply` always changes the settings its snapshot reads returns `saved` unchanged.
+    fn widen(
+        &self,
+        saved: &Self::Snapshot,
+    ) -> impl Future<Output = Result<Self::Snapshot, SysProxyError>> + Send;
 
     /// Points the desktop at `proxy`.
     ///

@@ -110,6 +110,11 @@ impl<R: CommandRunner> SystemProxy for KdeProxy<R> {
         Ok(KdeSnapshot { entries })
     }
 
+    /// `apply` writes the same keys the snapshot reads, so a saved snapshot covers it already.
+    async fn widen(&self, saved: &KdeSnapshot) -> Result<KdeSnapshot, SysProxyError> {
+        Ok(saved.clone())
+    }
+
     #[tracing::instrument(skip_all)]
     async fn apply(&self, proxy: &ManualProxy, _saved: SnapshotSaved) -> Result<(), SysProxyError> {
         let port = proxy.port;

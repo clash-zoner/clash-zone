@@ -102,6 +102,11 @@ impl<R: CommandRunner> SystemProxy for GnomeProxy<R> {
         Ok(GnomeSnapshot { settings })
     }
 
+    /// `apply` writes the same keys the snapshot reads, so a saved snapshot covers it already.
+    async fn widen(&self, saved: &GnomeSnapshot) -> Result<GnomeSnapshot, SysProxyError> {
+        Ok(saved.clone())
+    }
+
     #[tracing::instrument(skip_all)]
     async fn apply(&self, proxy: &ManualProxy, _saved: SnapshotSaved) -> Result<(), SysProxyError> {
         let host = quote(PROXY_HOST);

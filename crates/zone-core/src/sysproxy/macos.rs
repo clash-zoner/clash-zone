@@ -2,7 +2,8 @@
 //!
 //! Only enabled services are touched. For each, the web (HTTP), secure web (HTTPS) and SOCKS
 //! firewall proxies are read and written with `-get…`, `-set…` and `-set…state`, and the bypass
-//! list with `-getproxybypassdomains` and `-setproxybypassdomains`.
+//! list with `-getproxybypassdomains` and `-setproxybypassdomains`. A service enabled while the
+//! proxy is on is read and saved with the rest before the proxy is pointed at the core again.
 //!
 //! Assumptions, written from `networksetup`'s documented output and checked against fakes only
 //! (this crate's tests run on Linux):
@@ -144,6 +145,29 @@ impl<R: CommandRunner> MacosProxy<R> {
         })
     }
 
+    /// The proxy settings and bypass list of one network service.
+    async fn service_snapshot(
+        &self,
+        service: String,
+    ) -> Result<MacosServiceSnapshot, SysProxyError> {
+        let bypass = self
+            .runner
+            .run(&networksetup(["-getproxybypassdomains", &service]))
+            .await?
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with("There aren't any"))
+            .map(str::to_owned)
+            .collect();
+        Ok(MacosServiceSnapshot {
+            web: self.entry(&service, Protocol::Web).await?,
+            secure_web: self.entry(&service, Protocol::SecureWeb).await?,
+            socks: self.entry(&service, Protocol::Socks).await?,
+            bypass,
+            service,
+        })
+    }
+
     /// Writes one proxy's server and port, then its on/off state: setting a server turns the proxy
     /// on.
     ///
@@ -188,22 +212,21 @@ impl<R: CommandRunner> SystemProxy for MacosProxy<R> {
     async fn snapshot(&self) -> Result<MacosSnapshot, SysProxyError> {
         let mut services = Vec::new();
         for service in self.services().await? {
-            let bypass = self
-                .runner
-                .run(&networksetup(["-getproxybypassdomains", &service]))
-                .await?
-                .lines()
-                .map(str::trim)
-                .filter(|line| !line.is_empty() && !line.starts_with("There aren't any"))
-                .map(str::to_owned)
-                .collect();
-            services.push(MacosServiceSnapshot {
-                web: self.entry(&service, Protocol::Web).await?,
-                secure_web: self.entry(&service, Protocol::SecureWeb).await?,
-                socks: self.entry(&service, Protocol::Socks).await?,
-                bypass,
-                service,
-            });
+            services.push(self.service_snapshot(service).await?);
+        }
+        Ok(MacosSnapshot { services })
+    }
+
+    /// `apply` changes every service enabled at the time, which can be one enabled after `saved`
+    /// was taken: those are read and added, while the saved ones keep the settings from before.
+    #[tracing::instrument(skip_all)]
+    async fn widen(&self, saved: &MacosSnapshot) -> Result<MacosSnapshot, SysProxyError> {
+        let mut services = saved.services.clone();
+        for service in self.services().await? {
+            match saved.services.iter().any(|known| known.service == service) {
+                true => {}
+                false => services.push(self.service_snapshot(service).await?),
+            }
         }
         Ok(MacosSnapshot { services })
     }
@@ -255,6 +278,7 @@ mod tests {
 
     use super::*;
 
+    mod new_services;
     mod properties;
 
     /// What the fake `networksetup` does with an empty server, which its manual does not cover.
