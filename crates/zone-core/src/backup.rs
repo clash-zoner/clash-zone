@@ -11,6 +11,7 @@
 mod archive;
 mod restore;
 mod schedule;
+mod verify;
 mod webdav;
 
 use std::io;
@@ -19,7 +20,7 @@ pub use archive::{Manifest, export, export_bytes, import, import_bytes};
 pub use schedule::due;
 pub use webdav::{RemoteBackup, WebDavClient};
 
-use crate::settings::SettingsError;
+use crate::{ProfileError, ProfileId, runtime::RuntimeError, settings::SettingsError};
 
 /// Why a backup could not be made, restored, or moved to or from a WebDAV server.
 #[derive(Debug, thiserror::Error)]
@@ -47,9 +48,23 @@ pub enum BackupError {
     #[error("archive is too large: `{0}` exceeds the size limit")]
     TooLarge(String),
     #[error("settings in the archive are not valid: {0}")]
-    InvalidSettings(#[source] toml::de::Error),
+    InvalidSettings(#[source] SettingsError),
     #[error("profiles index is not valid: {0}")]
     InvalidProfilesIndex(#[source] toml::de::Error),
+    #[error("profiles in the archive are not valid: {0}")]
+    InvalidProfiles(#[source] ProfileError),
+    #[error("profile {id} in the archive cannot be read: {source}")]
+    UnreadableProfile {
+        id: ProfileId,
+        #[source]
+        source: ProfileError,
+    },
+    #[error("profile {id} in the archive would not start: {source}")]
+    UnusableProfile {
+        id: ProfileId,
+        #[source]
+        source: RuntimeError,
+    },
     #[error("WebDAV URL is not valid: {0}")]
     Url(#[from] url::ParseError),
     #[error("`{0}` is not a usable backup name")]

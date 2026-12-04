@@ -12,6 +12,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 use super::{
     BackupError,
     restore::{self, SwapError},
+    verify,
 };
 use crate::{APP_ID, AppPaths, Settings, atomic::write_atomic};
 
@@ -136,12 +137,13 @@ pub fn import(paths: &AppPaths, archive: &Path) -> Result<Manifest, BackupError>
 
 /// Restore a backup archive into the app's home and return its manifest.
 ///
-/// The archive is validated in full before anything is written: every entry must be in the backup
+/// The archive is checked before anything in the home changes: every entry must be in the backup
 /// layout (no absolute paths, `..`, nesting or symbolic links), within the size limits, and the
-/// manifest, settings and profiles index must be acceptable. The files are then staged in a
-/// temporary directory inside the home and swapped in, replacing `settings.toml`,
-/// `profiles.toml`, `profiles/` and `overlays/` and nothing else. If anything fails the old data is
-/// left, or put back, as it was.
+/// manifest acceptable. The files are then staged in a temporary directory inside the home, and
+/// the staged tree must pass the loaders the app runs at startup: the settings, the profile index,
+/// and every profile in it with its overlay. Only then are they swapped in, replacing
+/// `settings.toml`, `profiles.toml`, `profiles/` and `overlays/` and nothing else. If anything
+/// fails the old data is left, or put back, as it was.
 ///
 /// The caller should hold off writers of those files, such as profile updates, for the duration.
 pub fn import_bytes(paths: &AppPaths, bytes: &[u8]) -> Result<Manifest, BackupError> {
@@ -157,17 +159,9 @@ pub fn import_bytes(paths: &AppPaths, bytes: &[u8]) -> Result<Manifest, BackupEr
         (APP_ID, version) => return Err(BackupError::UnsupportedVersion(version)),
         (app_id, _) => return Err(BackupError::ForeignApp(app_id.to_owned())),
     }
-    toml::from_slice::<Settings>(
-        entries
-            .get(SETTINGS)
-            .ok_or(BackupError::MissingEntry(SETTINGS))?,
-    )
-    .map_err(BackupError::InvalidSettings)?;
     entries
-        .get(PROFILES_INDEX)
-        .map(|index| toml::from_slice::<toml::Table>(index))
-        .transpose()
-        .map_err(BackupError::InvalidProfilesIndex)?;
+        .get(SETTINGS)
+        .ok_or(BackupError::MissingEntry(SETTINGS))?;
 
     fs::create_dir_all(paths.home())?;
     let stage = tempfile::Builder::new()
@@ -180,6 +174,7 @@ pub fn import_bytes(paths: &AppPaths, bytes: &[u8]) -> Result<Manifest, BackupEr
     for (name, content) in entries.iter().filter(|(name, _)| *name != MANIFEST) {
         fs::write(new.join(name), content)?;
     }
+    verify::staged(&AppPaths::at(&new), paths)?;
     match restore::swap(paths.home(), &new, &old) {
         Ok(()) => Ok(manifest),
         Err(SwapError::RolledBack(cause)) => Err(cause.into()),
@@ -298,7 +293,11 @@ mod tests {
         writer.finish().unwrap().into_inner()
     }
 
-    const INDEX: &[u8] = b"active = \"work\"\n\n[[profile]]\nid = \"work\"\n";
+    /// A profiles index naming `work`, a profile the app would load at startup.
+    const WORK_INDEX: &[u8] =
+        b"active = \"work\"\n\n[[profiles]]\nid = \"work\"\nname = \"Work\"\n\
+        updated-at = 1700000000\nsource = { kind = \"local\" }\n";
+    const WORK_PROFILE: &[u8] = b"proxies: [{name: a, type: direct}]\nrules: ['MATCH,a']\n";
 
     #[test]
     fn export_then_import_reproduces_the_files() {
@@ -325,10 +324,13 @@ mod tests {
         lay_out(
             source.path(),
             &[
-                ("profiles.toml", INDEX),
+                ("profiles.toml", WORK_INDEX),
                 ("profiles/work.yaml", b"proxies: []\n"),
                 ("profiles/home.yaml", b"mixed-port: 1\n"),
-                ("overlays/work.yaml", b"rules: []\n"),
+                (
+                    "overlays/work.yaml",
+                    b"prepend: {rules: ['DOMAIN,x,DIRECT']}\n",
+                ),
                 ("profiles/notes.txt", b"not a profile"),
                 ("core/runtime.yaml", b"not backed up"),
             ],
@@ -496,7 +498,7 @@ mod tests {
             home.path(),
             &[
                 ("settings.toml", b"[core]\nmixed-port = 1234\n"),
-                ("profiles.toml", INDEX),
+                ("profiles.toml", WORK_INDEX),
                 ("profiles/keep.yaml", b"keep"),
                 ("overlays/keep.yaml", b"keep"),
             ],
@@ -545,9 +547,113 @@ mod tests {
             ),
             matches!(
                 import_bytes(&paths, &bad_index),
-                Err(BackupError::InvalidProfilesIndex(_))
+                Err(BackupError::InvalidProfiles(_))
             ),
         ];
         assert_eq!((kinds, tree(home.path())), ([true, true], before));
+    }
+
+    #[test]
+    fn archives_the_app_could_not_start_from_are_rejected() {
+        let good = manifest_json(APP_ID, 1);
+        let settings: &[u8] = b"[core]\nmixed-port = 7890\n";
+        let with = |extra: &[(&str, &[u8])]| {
+            zip_of(
+                &[
+                    [(MANIFEST, good.as_slice()), (SETTINGS, settings)].as_slice(),
+                    extra,
+                ]
+                .concat(),
+            )
+        };
+        let cases: Vec<(Vec<u8>, &str)> = vec![
+            (
+                with(&[(PROFILES_INDEX, b"profiles = \"nope\"\n")]),
+                "profiles in the archive are not valid",
+            ),
+            (
+                with(&[(
+                    PROFILES_INDEX,
+                    b"[[profiles]]\nid = \"../x\"\nname = \"x\"\n",
+                )]),
+                "profiles in the archive are not valid",
+            ),
+            (
+                with(&[(PROFILES_INDEX, WORK_INDEX)]),
+                "profile work in the archive cannot be read",
+            ),
+            (
+                with(&[
+                    (PROFILES_INDEX, WORK_INDEX),
+                    ("profiles/work.yaml", b"- not\n- a mapping\n"),
+                ]),
+                "profile work in the archive would not start: profile is not a YAML mapping",
+            ),
+            (
+                with(&[
+                    (PROFILES_INDEX, WORK_INDEX),
+                    ("profiles/work.yaml", b"proxies: [\n"),
+                ]),
+                "profile work in the archive would not start: profile is not valid YAML",
+            ),
+            (
+                with(&[
+                    (PROFILES_INDEX, WORK_INDEX),
+                    ("profiles/work.yaml", WORK_PROFILE),
+                    ("overlays/work.yaml", b"prepand: {}\n"),
+                ]),
+                "profile work in the archive would not start: overlay is not valid",
+            ),
+            (
+                with(&[
+                    (PROFILES_INDEX, WORK_INDEX),
+                    ("profiles/work.yaml", b"proxies: []\nrules: nope\n"),
+                    ("overlays/work.yaml", b"append: {rules: ['MATCH,DIRECT']}\n"),
+                ]),
+                "profile work in the archive would not start: rules is not a sequence",
+            ),
+        ];
+        let home = tempfile::tempdir().unwrap();
+        lay_out(
+            home.path(),
+            &[
+                ("settings.toml", b"[core]\nmixed-port = 1234\n"),
+                ("profiles.toml", WORK_INDEX),
+                ("profiles/work.yaml", WORK_PROFILE),
+                (
+                    "overlays/work.yaml",
+                    b"prepend: {rules: ['DOMAIN,x,DIRECT']}\n",
+                ),
+            ],
+        );
+        let before = tree(home.path());
+        let paths = AppPaths::at(home.path());
+        let outcomes: Vec<String> = cases
+            .iter()
+            .map(|(archive, _)| match import_bytes(&paths, archive) {
+                Ok(_) => "accepted".to_owned(),
+                Err(error) => error.to_string(),
+            })
+            .collect();
+        let expected: Vec<String> = cases
+            .iter()
+            .map(|(_, message)| (*message).to_owned())
+            .collect();
+        assert_eq!(
+            (
+                outcomes
+                    .iter()
+                    .zip(&expected)
+                    .map(
+                        |(outcome, message)| match outcome.starts_with(message.as_str()) {
+                            true => message.clone(),
+                            false => outcome.clone(),
+                        }
+                    )
+                    .collect::<Vec<_>>(),
+                tree(home.path())
+            ),
+            (expected, before)
+        );
     }
 }
