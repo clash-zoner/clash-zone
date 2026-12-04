@@ -3,7 +3,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Entity,
+    AnyWindowHandle, App, AppContext as _, Entity, WeakEntity,
     component::{WindowExt as _, notification::Notification},
 };
 
@@ -13,10 +13,13 @@ use crate::{
     store::Store,
 };
 
-/// What it takes to show the window: its handle while open, and what a new one draws from.
+/// The window last opened and the view it draws.
+type Opened = (AnyWindowHandle, WeakEntity<AppView>);
+
+/// What it takes to show the window: the one opened last, and what a new one draws from.
 #[derive(Clone)]
 pub(crate) struct Shell {
-    window: Rc<RefCell<Option<AnyWindowHandle>>>,
+    window: Rc<RefCell<Option<Opened>>>,
     pub(crate) store: Entity<Store>,
     pub(crate) commands: Commands,
 }
@@ -31,8 +34,19 @@ impl Shell {
     }
 
     fn open(&self, cx: &App) -> Option<AnyWindowHandle> {
-        let handle = (*self.window.borrow())?;
+        let (handle, _) = self.window.borrow().clone()?;
         cx.windows().contains(&handle).then_some(handle)
+    }
+
+    /// Save the settings the open window still holds as drafts. The app's quit handler calls this
+    /// before it stops the worker, which a window's own quit handler cannot be relied on to do:
+    /// quit handlers run in the order they were added, so a window opened again after the app's
+    /// handler was added would save after the worker stopped.
+    pub(crate) fn flush(&self, cx: &mut App) {
+        let view = self.window.borrow().as_ref().map(|(_, view)| view.clone());
+        if let Some(view) = view {
+            _ = view.update(cx, |view, cx| view.flush(cx));
+        }
     }
 
     /// Bring the window forward, opening it again if it was closed.
@@ -46,7 +60,9 @@ impl Shell {
                     cx.new(|cx| AppView::new(self.store.clone(), self.commands.clone(), window, cx))
                 });
                 match opened {
-                    Ok((handle, _)) => *self.window.borrow_mut() = Some(handle),
+                    Ok((handle, view)) => {
+                        *self.window.borrow_mut() = Some((handle, view.downgrade()))
+                    }
                     Err(error) => tracing::error!(%error, "could not open the window"),
                 }
             }

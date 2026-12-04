@@ -411,6 +411,28 @@ pub(super) async fn run(
             Turn::Stop => break,
         }
     }
+    // The window saves the drafts it still holds and then asks to stop, so that save is queued
+    // behind the stop, which wins. The last one queued is written, but with the settings the core
+    // runs on: a core change would relaunch a core that is about to stop, and on the next start
+    // it would bypass the check that puts rejected core settings back.
+    let queued = std::iter::from_fn(|| commands.try_recv().ok())
+        .filter_map(|command| match command {
+            Command::SaveSettings(settings) => Some(*settings),
+            _ => None,
+        })
+        .last()
+        .map(|settings| match worker.session.as_ref() {
+            Some(session) => Settings {
+                core: session.settings().core.clone(),
+                ..settings
+            },
+            None => settings,
+        });
+    if let Some(settings) = queued
+        && let Err(error) = settings.save(&worker.paths.settings_file())
+    {
+        tracing::warn!(%error, "could not save the settings on the way out");
+    }
     worker.feeds.stop_all();
     if let Some(session) = worker.session.take() {
         session.shutdown().await;

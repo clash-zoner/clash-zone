@@ -8,10 +8,9 @@
 //! for [`SAVE_DELAY`]. Each save writes and syncs the settings file, so a drag saves once.
 //!
 //! The drafts belong to the window, not to the page that made them, and they are saved at once
-//! when the page is left, when the window closes, and with any other save. They are saved when
-//! the app quits too, but only from the window the app opened first: the quit handlers run in the
-//! order they were added, and the app's own, which stops the worker, comes after that window's but
-//! before the one of a window opened again later.
+//! when the page is left, when the window closes, and with any other save. When the app quits,
+//! its quit handler saves them through [`crate::shell::Shell::flush`] before it stops the worker,
+//! and the worker writes a save that arrives with the stop.
 
 use std::{mem, time::Duration};
 

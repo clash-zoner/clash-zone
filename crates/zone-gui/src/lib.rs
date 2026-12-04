@@ -83,7 +83,9 @@ pub fn run(paths: AppPaths, desktop: DesktopIntegration) -> Result<(), String> {
         shell.show(cx);
         let menu_bar = MenuBar::install(shell.clone(), cx);
         let stopping = Rc::clone(&bridge);
-        cx.on_app_quit(move |_| {
+        let saving = shell.clone();
+        cx.on_app_quit(move |cx| {
+            saving.flush(cx);
             stopping.borrow_mut().stop();
             async {}
         })

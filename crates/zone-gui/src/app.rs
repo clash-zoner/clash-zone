@@ -81,7 +81,7 @@ pub struct AppView {
     /// Settings changes waiting for their control to stand still (see [`save`]).
     drafts: save::Drafts,
     /// The store changing, this window closing, and the app quitting.
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 2],
 }
 
 impl AppView {
@@ -103,11 +103,6 @@ impl AppView {
                 _ = this.update(cx, |view, cx| view.flush(cx));
             }
         });
-        // In time for the worker only from the first window (see `save`).
-        let quitting = cx.on_app_quit(|view: &mut Self, cx| {
-            view.flush(cx);
-            async {}
-        });
         let mut view = Self {
             store,
             commands,
@@ -115,7 +110,7 @@ impl AppView {
             pages: PageStates::default(),
             feeds: HashSet::new(),
             drafts: save::Drafts::default(),
-            _subscriptions: [observed, closed, quitting],
+            _subscriptions: [observed, closed],
         };
         view.enter(Page::Home, window, cx);
         cx.on_release(|view: &mut Self, _| {

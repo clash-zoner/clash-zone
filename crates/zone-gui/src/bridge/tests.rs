@@ -140,6 +140,61 @@ async fn quitting_during_a_slow_command_still_shuts_the_core_down_promptly() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_save_sent_just_before_quitting_is_written_without_its_core_change() {
+    let Some(binary) = std::env::var_os("MIHOMO_BIN").map(PathBuf::from) else {
+        eprintln!("MIHOMO_BIN is unset; skipping");
+        return;
+    };
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    Settings {
+        core: CoreSettings {
+            source: CoreSource::Managed {
+                binary: Some(binary),
+            },
+            mixed_port: free_port(),
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+    let before = Settings::load(&paths.settings_file()).unwrap();
+    let (worker, mut window) = start(&paths).await;
+    // The window flushes the drafts it holds and then asks the worker to stop, in one go.
+    let script = async {
+        while !matches!(
+            window.events.recv().await,
+            Some(Event::Core(CoreState::Running { .. }))
+        ) {}
+        let mut last = before.clone();
+        last.ui.accent = Some("#123456".into());
+        last.core.mixed_port = free_port();
+        window
+            .commands
+            .send(Command::SaveSettings(Box::new(last)))
+            .unwrap();
+        window.lifecycle.send(Lifecycle::Stopping).unwrap();
+        while window
+            .events
+            .recv()
+            .await
+            .is_some_and(|event| event != Event::Stopped)
+        {}
+    };
+    let (finished, ()) = tokio::join!(worker, script);
+    let mut expected = before.clone();
+    expected.ui.accent = Some("#123456".into());
+    assert_eq!(
+        (
+            finished.is_ok(),
+            Settings::load(&paths.settings_file()).unwrap()
+        ),
+        (true, expected)
+    );
+}
+
 /// A stand-in for an attached core's HTTP controller: its version, its `proxies`, and a delay
 /// test that answers after `delay_after`. The paths it was asked for are logged.
 struct FakeCore {
