@@ -5,3 +5,5 @@
 /clash-verge-rev
 # Local agent worktrees and tool state.
 /.claude
+
+.direnv/
