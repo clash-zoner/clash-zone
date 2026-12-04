@@ -13,5 +13,8 @@ tracing-subscriber.workspace = true
 zone-core.workspace = true
 zone-gui.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

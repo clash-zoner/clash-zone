@@ -22,10 +22,19 @@ been built or run yet.
 
 ```sh
 nix develop                 # Rust, GPUI's libraries, mihomo for tests
-cargo run -p clash-zone     # the window; a debug build uses its own data directory
+cargo run -p clash-zone     # the window, isolated as a debug build (see below)
+cargo run -p clash-zone -- --desktop   # the same, but it may set the system proxy
 cargo run -p clash-zone -- --headless --home /tmp/zone   # no window, an isolated home
 nix build .#clash-zone      # the package
 ```
+
+A debug build keeps out of the way of an installed clash-zone and of other proxy clients:
+
+- It uses its own data directory, `…ClashZone.dev`.
+- It never changes the desktop's proxy settings unless given `--desktop`. Release builds may change
+  them, unless given `--no-desktop`.
+- Its first run in a home without settings picks a free mixed port instead of 7890 and saves it,
+  so later runs keep that port. The settings page shows it.
 
 A second launch hands its request to the running app: `clash-zone --toggle-window`, `--show`,
 `--open-url clash://install-config?url=…`, or a bare `clash://` link as passed by the desktop.

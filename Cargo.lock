@@ -990,6 +990,7 @@ name = "clash-zone"
 version = "0.1.0"
 dependencies = [
  "mihomo-client",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",
