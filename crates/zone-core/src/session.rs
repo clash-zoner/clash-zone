@@ -453,9 +453,15 @@ impl Session {
         }
     }
 
-    /// Restore the desktop's proxy if the session set it, and stop a managed core.
+    /// Restore the desktop's proxy wherever a restore file says the app changed it, and stop a
+    /// managed core.
+    ///
+    /// The file decides, not [`Session::system_proxy`]: an enable that changed part of the
+    /// desktop and could not put it back leaves the file and the switch off, and the desktop may
+    /// take the restore by now. Without the file nothing is touched, as at the start's crash
+    /// recovery, which runs the same restore.
     pub async fn shutdown(self) {
-        if let (Some(_), Some(backend)) = (&self.system_proxy, &self.desktop)
+        if let Some(backend) = &self.desktop
             && let Err(error) = disable_system_proxy(&self.paths, backend).await
         {
             tracing::warn!(%error, "could not restore the system proxy");

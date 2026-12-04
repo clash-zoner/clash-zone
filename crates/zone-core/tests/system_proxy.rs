@@ -34,9 +34,10 @@ fn keyfile_desktop(config_home: &Path) -> DesktopProxy {
     ])))
 }
 
-/// [`keyfile_desktop`] through a `gsettings` in `bin` that refuses to set any port to `refused`,
-/// as a desktop that fails part way through pointing its proxy does.
-fn refusing_desktop(config_home: &Path, bin: &Path, refused: u16) -> DesktopProxy {
+/// [`keyfile_desktop`] through a `gsettings` in `bin` that refuses every call the shell condition
+/// `refuses` holds for, with the call's arguments in `$*`, as a desktop that fails part way
+/// through pointing its proxy does.
+fn refusing_desktop(config_home: &Path, bin: &Path, refuses: &str) -> DesktopProxy {
     use std::os::unix::fs::PermissionsExt as _;
 
     let path = std::env::var_os("PATH").unwrap();
@@ -48,8 +49,7 @@ fn refusing_desktop(config_home: &Path, bin: &Path, refused: u16) -> DesktopProx
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\ncase \"$*\" in *\" port {refused}\") echo refused >&2; exit 1;; esac\n\
-             exec {} \"$@\"\n",
+            "#!/bin/sh\nif {refuses}; then echo refused >&2; exit 1; fi\nexec {} \"$@\"\n",
             real.display()
         ),
     )
@@ -571,7 +571,11 @@ async fn a_re_point_the_desktop_refuses_reports_the_proxy_as_the_desktop_has_it(
         .await
         .unwrap();
     let refused = free_port();
-    let desktop = refusing_desktop(config_home.path(), bin.path(), refused);
+    let desktop = refusing_desktop(
+        config_home.path(),
+        bin.path(),
+        &format!("case \"$*\" in *\" port {refused}\") true;; *) false;; esac"),
+    );
     let mut session = Session::start(paths.clone(), DesktopIntegration::Backend(desktop.clone()))
         .await
         .unwrap();
@@ -605,6 +609,68 @@ async fn a_re_point_the_desktop_refuses_reports_the_proxy_as_the_desktop_has_it(
             )),
             (Switch::Off, users_own, false),
         )
+    );
+}
+
+#[tokio::test]
+async fn quitting_restores_what_a_first_enable_left_when_its_rollback_failed() {
+    let Some((_dir, paths)) = home() else { return };
+    proxy_on(&paths);
+    let (config_home, bin) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let users_own = keyfile_desktop(config_home.path())
+        .snapshot()
+        .await
+        .unwrap();
+    // While `broken` is there the desktop takes the proxy's host and refuses every other write,
+    // those of the rollback too.
+    let broken = bin.path().join("broken");
+    std::fs::write(&broken, "").unwrap();
+    let desktop = refusing_desktop(
+        config_home.path(),
+        bin.path(),
+        &format!(
+            "[ -e '{}' ] && case \"$*\" in \"set \"*\"'127.0.0.1'\") false;; \"set \"*) true;; \
+             *) false;; esac",
+            broken.display()
+        ),
+    );
+    let session = Session::start(paths.clone(), DesktopIntegration::Backend(desktop.clone()))
+        .await
+        .unwrap();
+    let started = (
+        session.system_proxy(),
+        desktop.snapshot().await.unwrap(),
+        paths.sysproxy_restore_file().exists(),
+    );
+    // The desktop's tools work again by the time the app quits.
+    std::fs::remove_file(&broken).unwrap();
+    session.shutdown().await;
+    let quit = (
+        desktop.snapshot().await.unwrap(),
+        paths.sysproxy_restore_file().exists(),
+    );
+    let DesktopSnapshot::Gnome(own) = &users_own else {
+        unreachable!("the keyfile desktop is GNOME's")
+    };
+    let host_only = DesktopSnapshot::Gnome(GnomeSnapshot {
+        settings: own
+            .settings
+            .iter()
+            .cloned()
+            .map(|setting| {
+                match setting.schema == "org.gnome.system.proxy.http" && setting.key == "host" {
+                    true => GnomeSetting {
+                        value: "'127.0.0.1'".to_owned(),
+                        ..setting
+                    },
+                    false => setting,
+                }
+            })
+            .collect(),
+    });
+    assert_eq!(
+        (started, quit),
+        ((Switch::Off, host_only, true), (users_own, false))
     );
 }
 
