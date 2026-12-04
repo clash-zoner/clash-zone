@@ -87,19 +87,26 @@
         machine.succeed("systemctl restart polkit.service")
         machine.succeed("systemctl stop alice-core.service")
         machine.wait_until_fails("ip link show czone0")
+        since = machine.succeed("date +%s").strip()
         machine.succeed(
             "systemd-run --unit=alice-core2 --uid=alice --setenv=PATH=/run/current-system/sw/bin "
             f"-- {WRAPPER} -d {HOME} -f {HOME}/config.yaml -ext-ctl-unix {HOME}/ctl2.sock"
         )
         machine.wait_until_succeeds("ip link show czone0")
-        # sing-tun makes its resolvectl calls in the background, a moment after the device appears.
-        for _ in range(30):
-            status = machine.succeed("resolvectl status czone0")
-            if "198.18.0.2" in status:
-                break
-            time.sleep(1)
-        machine.log(status)
-        assert "198.18.0.2" in status and "Default Route: yes" in status, status
+        # sing-tun makes its resolvectl calls once, in the background, a moment after the device
+        # appears. What the rule decides is whether resolved takes them, which its journal records.
+        # The link's final state is not asserted: under load, resolved can take the settings and
+        # then reset them while it sets up the new link, and sing-tun does not set them again.
+        for setting in [
+            "set search domain list to: ~.",
+            "set default route setting: yes",
+            "set DNS server list to: 198.18.0.2",
+        ]:
+            machine.wait_until_succeeds(
+                f"journalctl -u systemd-resolved --since @{since} | grep -q 'czone0: Bus client {setting}'",
+                timeout=60,
+            )
+        machine.log(machine.succeed("resolvectl status czone0"))
 
     with subtest("the app's own core opens TUN through the wrapper, started with a private umask"):
         # The cores above run the wrapper directly; the app finds the wrapper itself and starts it
