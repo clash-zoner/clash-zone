@@ -353,16 +353,15 @@ impl Worker {
             }
             // The core stops and starts again: its tasks fall silent first, and the feeds follow
             // the new one. An attached core comes back on another mixed port, which the system
-            // proxy follows, or turns off at when the desktop refuses.
+            // proxy follows, or turns off at when the desktop refuses. It also comes back on the
+            // config it was started with, its own mode in it, and tells no state change that
+            // would fetch that: what it runs is fetched here, also when the restart or handing
+            // it the active profile failed, since the process may have restarted all the same.
             Command::RestartCore => {
                 self.core.advance();
                 let restarted = session.restart_core().await;
-                self.feeds
-                    .restart_all(session.client(), &self.core.replies());
-                self.tray.update(session);
-                let proxy = session.system_proxy();
-                self.send(Event::SystemProxy(proxy));
                 self.report(restarted);
+                self.after_profile_change().await;
             }
             // Both go through a port of the current core, and report only while it is still the
             // worker's: the answer of a core replaced meanwhile describes another way out.

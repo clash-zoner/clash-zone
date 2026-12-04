@@ -8,7 +8,6 @@ use std::{
     time::Duration,
 };
 
-use mihomo_client::{Client, Endpoint};
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::TcpListener,
@@ -19,7 +18,7 @@ use zone_core::{
     SystemProxySettings,
 };
 
-use super::{free_port, start_with};
+use super::{attached::own_config_core, free_port, start_with};
 use crate::{
     bridge::{Command, Event, stop::Lifecycle},
     store::Store,
@@ -72,47 +71,6 @@ fn refusing_desktop(config_home: &Path, bin: &Path, refused: u16) -> DesktopProx
         ("XDG_CONFIG_HOME", config_home.display().to_string()),
         ("PATH", path.to_string_lossy().into_owned()),
     ])))
-}
-
-/// mihomo on a config of its own in `dir`, with a unix controller; returns once that config is
-/// in place, with the process and its socket.
-async fn own_config_core(binary: &Path, dir: &Path) -> (tokio::process::Child, PathBuf) {
-    let port = free_port();
-    let config = dir.join("own.yaml");
-    std::fs::write(
-        &config,
-        format!(
-            "mixed-port: {port}\nipv6: false\nlog-level: warning\ngeo-auto-update: false\n\
-             rules:\n  - MATCH,DIRECT\n"
-        ),
-    )
-    .unwrap();
-    std::fs::create_dir_all(dir.join("service")).unwrap();
-    let socket = dir.join("service.sock");
-    let process = tokio::process::Command::new(binary)
-        .arg("-d")
-        .arg(dir.join("service"))
-        .arg("-f")
-        .arg(&config)
-        .arg("-ext-ctl-unix")
-        .arg(&socket)
-        .stdout(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
-    let client = Client::new(Endpoint::Unix(socket.clone())).unwrap();
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while !client
-            .configs()
-            .await
-            .is_ok_and(|configs| configs.mixed_port == port)
-        {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await
-    .unwrap();
-    (process, socket)
 }
 
 /// A subscription provider that serves [`PROFILE`]; returns its URL and the task that serves it.
