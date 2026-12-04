@@ -280,6 +280,8 @@ settings.core.shared_dir: Gemeinsames Verzeichnis
 settings.core.shared_dir_hint: Ein Verzeichnis, das SAFE_PATHS des Kerns erlaubt; die Konfiguration wird hier abgelegt und bleibt nach einem Neustart erhalten.
 settings.core.port: Mixed-Port
 settings.core.port_hint: Der HTTP- und SOCKS-Port, auf dem der Kern lauscht.
+settings.core.unlock_port: "Port für Entsperrungsprüfungen"
+settings.core.unlock_port_hint: "Ein zweiter lokaler Port des Kerns, über den Entsperrungsprüfungen unabhängig von den Regeln den gewählten Knoten nutzen."
 settings.core.allow_lan: LAN-Zugriff erlauben
 settings.core.allow_lan_hint: Anderen Geräten im Netzwerk die Nutzung des Proxys erlauben.
 settings.core.ipv6: IPv6

@@ -280,6 +280,8 @@ settings.core.shared_dir: پوشه مشترک
 settings.core.shared_dir_hint: پوشه‌ای که SAFE_PATHS هسته اجازه می‌دهد؛ پیکربندی اینجا نوشته می‌شود و پس از راه‌اندازی دوباره باقی می‌ماند.
 settings.core.port: پورت ترکیبی
 settings.core.port_hint: پورت HTTP و SOCKS که هسته روی آن گوش می‌دهد.
+settings.core.unlock_port: "پورت بررسی دسترسی"
+settings.core.unlock_port_hint: "پورت محلی دومی که هسته باز می‌کند تا بررسی‌های دسترسی، فارغ از قواعد، از سرور انتخاب‌شده عبور کنند."
 settings.core.allow_lan: اجازه به شبکه محلی
 settings.core.allow_lan_hint: به دستگاه‌های دیگر شبکه اجازه می‌دهد از پروکسی استفاده کنند.
 settings.core.ipv6: IPv6

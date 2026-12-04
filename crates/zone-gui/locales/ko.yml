@@ -280,6 +280,8 @@ settings.core.shared_dir: 공유 디렉터리
 settings.core.shared_dir_hint: 코어의 SAFE_PATHS가 허용하는 디렉터리입니다. 구성이 여기에 기록되어 재시작 후에도 유지됩니다.
 settings.core.port: 혼합 포트
 settings.core.port_hint: 코어가 수신 대기하는 HTTP 및 SOCKS 포트입니다.
+settings.core.unlock_port: "잠금 해제 확인 포트"
+settings.core.unlock_port_hint: "코어가 추가로 여는 로컬 포트입니다. 규칙과 관계없이 고른 노드를 거쳐 잠금 해제 확인을 하는 데 쓰입니다."
 settings.core.allow_lan: LAN 허용
 settings.core.allow_lan_hint: 네트워크의 다른 장치가 프록시를 사용할 수 있게 합니다.
 settings.core.ipv6: IPv6

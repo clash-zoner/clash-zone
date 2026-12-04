@@ -280,6 +280,8 @@ settings.core.shared_dir: 共用資料夾
 settings.core.shared_dir_hint: 核心 SAFE_PATHS 允許的資料夾；設定會寫入此處，重新啟動後仍會保留。
 settings.core.port: 混合連接埠
 settings.core.port_hint: 核心監聽的 HTTP 與 SOCKS 連接埠。
+settings.core.unlock_port: "解鎖檢測連接埠"
+settings.core.unlock_port_hint: "核心額外開放的本機連接埠，讓解鎖檢測經由你選擇的節點連線，不受規則影響。"
 settings.core.allow_lan: 允許區域網路
 settings.core.allow_lan_hint: 讓網路上的其他裝置使用此代理。
 settings.core.ipv6: IPv6

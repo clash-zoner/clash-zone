@@ -280,6 +280,8 @@ settings.core.shared_dir: المجلد المشترك
 settings.core.shared_dir_hint: مجلد يسمح به SAFE_PATHS في النواة؛ يُكتب التكوين هنا ويبقى بعد إعادة التشغيل.
 settings.core.port: المنفذ المختلط
 settings.core.port_hint: منفذ HTTP و SOCKS الذي تستمع عليه النواة.
+settings.core.unlock_port: "منفذ فحص إتاحة الخدمات"
+settings.core.unlock_port_hint: "منفذ محلي ثانٍ تفتحه النواة لتمرّ فحوص إتاحة الخدمات عبر العقدة المختارة بغضّ النظر عن القواعد."
 settings.core.allow_lan: السماح للشبكة المحلية
 settings.core.allow_lan_hint: السماح للأجهزة الأخرى على الشبكة باستخدام الوكيل.
 settings.core.ipv6: IPv6

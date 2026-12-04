@@ -280,6 +280,8 @@ settings.core.shared_dir: Общий каталог
 settings.core.shared_dir_hint: Каталог, разрешённый в SAFE_PATHS ядра; конфигурация записывается сюда и сохраняется после перезапуска.
 settings.core.port: Смешанный порт
 settings.core.port_hint: Порт HTTP и SOCKS, который слушает ядро.
+settings.core.unlock_port: "Порт проверки разблокировки"
+settings.core.unlock_port_hint: "Дополнительный локальный порт ядра: через него проверки разблокировки идут через выбранный узел, что бы ни говорили правила."
 settings.core.allow_lan: Доступ из локальной сети
 settings.core.allow_lan_hint: Разрешить другим устройствам в сети использовать прокси.
 settings.core.ipv6: IPv6

@@ -53,6 +53,7 @@ pub struct Controls {
     delivery: Pick<DeliveryKind>,
     shared_dir: Text,
     port: Text,
+    unlock_port: Text,
     log_level: Pick<LogLevel>,
 }
 
@@ -236,6 +237,20 @@ impl Controls {
                         .map_err(|_| Invalid)
                 },
             ),
+            // The core refuses to start while another program holds this port, so it must be
+            // changeable here, where the settings can still be saved after a failed start.
+            unlock_port: binder.field(
+                Kind::Line,
+                |settings| Some(settings.core.unlock_port.to_string()),
+                |view, text, cx| {
+                    text.trim()
+                        .parse::<NonZeroU16>()
+                        .map(|port| {
+                            save(view, cx, |settings| settings.core.unlock_port = port.get())
+                        })
+                        .map_err(|_| Invalid)
+                },
+            ),
             log_level: binder.pick(
                 vec![
                     Choice::named("settings.core.log_debug", LogLevel::Debug),
@@ -373,6 +388,13 @@ pub fn render(controls: &Controls, settings: &Settings, cx: &Context<AppView>) -
             t!("settings.core.port_hint"),
             &controls.port,
             "settings-core-port",
+            cx,
+        ),
+        field_row(
+            t!("settings.core.unlock_port"),
+            t!("settings.core.unlock_port_hint"),
+            &controls.unlock_port,
+            "settings-core-unlock-port",
             cx,
         ),
         switch_row(

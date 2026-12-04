@@ -280,6 +280,8 @@ settings.core.shared_dir: Carpeta compartida
 settings.core.shared_dir_hint: Una carpeta permitida por SAFE_PATHS del núcleo; la configuración se escribe aquí y se conserva tras un reinicio.
 settings.core.port: Puerto mixto
 settings.core.port_hint: El puerto HTTP y SOCKS en el que escucha el núcleo.
+settings.core.unlock_port: "Puerto de comprobación de desbloqueo"
+settings.core.unlock_port_hint: "Un segundo puerto local del núcleo por el que las comprobaciones de desbloqueo pasan por el nodo elegido, digan lo que digan las reglas."
 settings.core.allow_lan: Permitir LAN
 settings.core.allow_lan_hint: Permitir que otros dispositivos de la red usen el proxy.
 settings.core.ipv6: IPv6

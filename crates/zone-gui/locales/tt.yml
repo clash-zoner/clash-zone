@@ -280,6 +280,8 @@ settings.core.shared_dir: Уртак папка
 settings.core.shared_dir_hint: Үзәкнең SAFE_PATHS рөхсәт иткән папкасы; конфигурация монда языла һәм яңадан эшләтүдән соң да саклана.
 settings.core.port: Катнаш порт
 settings.core.port_hint: Үзәк тыңлый торган HTTP һәм SOCKS порты.
+settings.core.unlock_port: "Хезмәтләргә керүне тикшерү порты"
+settings.core.unlock_port_hint: "Үзәк ача торган икенче җирле порт: аша хезмәтләргә керүне тикшерү, кагыйдәләргә карамастан, сайланган төен аша уза."
 settings.core.allow_lan: Җирле челтәргә рөхсәт итү
 settings.core.allow_lan_hint: Челтәрдәге башка җайланмаларга проксины кулланырга рөхсәт итү.
 settings.core.ipv6: IPv6

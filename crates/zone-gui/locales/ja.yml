@@ -280,6 +280,8 @@ settings.core.shared_dir: 共有ディレクトリ
 settings.core.shared_dir_hint: コアの SAFE_PATHS で許可されたディレクトリです。設定はここに書き込まれ、再起動後も残ります。
 settings.core.port: 混合ポート
 settings.core.port_hint: コアが待ち受ける HTTP と SOCKS のポートです。
+settings.core.unlock_port: "アンロック確認用ポート"
+settings.core.unlock_port_hint: "コアが追加で開くローカルポートです。ルールに関係なく、選んだノード経由でアンロック確認を行うために使います。"
 settings.core.allow_lan: LAN からの接続を許可
 settings.core.allow_lan_hint: ネットワーク上のほかのデバイスがプロキシを使えるようにします。
 settings.core.ipv6: IPv6

@@ -78,6 +78,12 @@ settings.core.port:
 settings.core.port_hint:
   en: The HTTP and SOCKS port the core listens on.
   zh-CN: 内核监听的 HTTP 与 SOCKS 端口。
+settings.core.unlock_port:
+  en: Unlock check port
+  zh-CN: 解锁检测端口
+settings.core.unlock_port_hint:
+  en: A second local port the core opens, so unlock checks can go through the node you pick whatever the rules say.
+  zh-CN: 内核额外开放的本地端口，让解锁检测经由你选择的节点，不受规则影响。
 settings.core.allow_lan:
   en: Allow LAN
   zh-CN: 允许局域网

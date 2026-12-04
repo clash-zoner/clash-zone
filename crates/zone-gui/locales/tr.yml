@@ -280,6 +280,8 @@ settings.core.shared_dir: Paylaşılan dizin
 settings.core.shared_dir_hint: Çekirdeğin SAFE_PATHS ayarının izin verdiği bir dizin; yapılandırma buraya yazılır ve yeniden başlatmadan sonra da korunur.
 settings.core.port: Karma bağlantı noktası
 settings.core.port_hint: Çekirdeğin dinlediği HTTP ve SOCKS bağlantı noktası.
+settings.core.unlock_port: "Erişim testi bağlantı noktası"
+settings.core.unlock_port_hint: "Çekirdeğin açtığı ikinci yerel bağlantı noktası; erişim testleri kurallardan bağımsız olarak seçilen düğüm üzerinden bu noktadan geçer."
 settings.core.allow_lan: LAN'a izin ver
 settings.core.allow_lan_hint: Ağdaki diğer cihazların proxy'yi kullanmasına izin verir.
 settings.core.ipv6: IPv6

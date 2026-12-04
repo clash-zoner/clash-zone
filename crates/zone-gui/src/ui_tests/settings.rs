@@ -113,6 +113,7 @@ fn the_controls_show_the_settings_the_worker_reported(cx: &mut TestAppContext) {
     let settings = Settings {
         core: CoreSettings {
             mixed_port: 7899,
+            unlock_port: 17889,
             ..CoreSettings::default()
         },
         profiles: ProfileSettings {
@@ -122,11 +123,19 @@ fn the_controls_show_the_settings_the_worker_reported(cx: &mut TestAppContext) {
         ..Settings::default()
     };
     open(&mut ui, &settings);
-    let shown = ["settings-core-port", "settings-user-agent"]
-        .map(|id| ui.find(id).value().map(str::to_owned));
+    let shown = [
+        "settings-core-port",
+        "settings-core-unlock-port",
+        "settings-user-agent",
+    ]
+    .map(|id| ui.find(id).value().map(str::to_owned));
     assert_eq!(
         shown,
-        [Some("7899".to_owned()), Some("clash-verge".to_owned())]
+        [
+            Some("7899".to_owned()),
+            Some("17889".to_owned()),
+            Some("clash-verge".to_owned())
+        ]
     );
 }
 
@@ -136,15 +145,18 @@ fn the_core_controls_save_the_settings(cx: &mut TestAppContext) {
     open(&mut ui, &Settings::default());
     enter(&mut ui, "settings-core-port", "8080");
     let port = saved(&mut ui);
+    enter(&mut ui, "settings-core-unlock-port", "8079");
+    let unlock_port = saved(&mut ui);
     ui.click("settings-core-allow-lan");
     let lan = saved(&mut ui);
     ui.click("settings-core-ipv6");
     let ipv6 = saved(&mut ui);
     choose(&mut ui, "settings-core-log-level", &["down", "down"]);
     let level = saved(&mut ui);
-    let expected = |port: u16, allow_lan: bool, ipv6: bool, log_level: LogLevel| Settings {
+    let expected = |unlock_port: u16, allow_lan: bool, ipv6: bool, log_level: LogLevel| Settings {
         core: CoreSettings {
-            mixed_port: port,
+            mixed_port: 8080,
+            unlock_port,
             allow_lan,
             ipv6,
             log_level,
@@ -152,13 +164,15 @@ fn the_core_controls_save_the_settings(cx: &mut TestAppContext) {
         },
         ..Settings::default()
     };
+    let default_unlock = CoreSettings::default().unlock_port;
     assert_eq!(
-        [port, lan, ipv6, level],
+        [port, unlock_port, lan, ipv6, level],
         [
-            expected(8080, false, false, LogLevel::Info),
-            expected(8080, true, false, LogLevel::Info),
-            expected(8080, true, true, LogLevel::Info),
-            expected(8080, true, true, LogLevel::Error),
+            expected(default_unlock, false, false, LogLevel::Info),
+            expected(8079, false, false, LogLevel::Info),
+            expected(8079, true, false, LogLevel::Info),
+            expected(8079, true, true, LogLevel::Info),
+            expected(8079, true, true, LogLevel::Error),
         ]
     );
 }

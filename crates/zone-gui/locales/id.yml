@@ -280,6 +280,8 @@ settings.core.shared_dir: Direktori bersama
 settings.core.shared_dir_hint: Direktori yang diizinkan SAFE_PATHS inti; konfigurasi ditulis di sini dan tetap ada setelah inti dimulai ulang.
 settings.core.port: Port campuran
 settings.core.port_hint: Port HTTP dan SOCKS tempat inti mendengarkan.
+settings.core.unlock_port: "Port uji akses"
+settings.core.unlock_port_hint: "Port lokal kedua yang dibuka inti, agar uji akses melewati node yang dipilih, apa pun aturannya."
 settings.core.allow_lan: Izinkan LAN
 settings.core.allow_lan_hint: Izinkan perangkat lain di jaringan memakai proksi.
 settings.core.ipv6: IPv6
