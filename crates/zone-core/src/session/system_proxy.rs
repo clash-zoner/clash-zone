@@ -79,12 +79,29 @@ impl Session {
         })
     }
 
+    /// Point the desktop at `proxy`, and record what the desktop has afterwards.
+    ///
+    /// When the desktop refuses part way, [`enable_system_proxy`] puts the user's own settings
+    /// back and deletes the restore file, even over a proxy that was on before: the desktop then
+    /// has none of this app's, and the session says so. A restore file still there means the
+    /// desktop was not put back, or never changed, so it may still carry the proxy that was on.
     async fn point_desktop_at(&mut self, proxy: ManualProxy) -> Result<(), SessionError> {
-        match &self.desktop {
-            Some(backend) => enable_system_proxy(&self.paths, backend, &proxy).await?,
-            None => return Err(SessionError::NoDesktopProxy(proxy.port)),
+        let backend = self
+            .desktop
+            .as_ref()
+            .ok_or(SessionError::NoDesktopProxy(proxy.port))?;
+        match enable_system_proxy(&self.paths, backend, &proxy).await {
+            Ok(()) => {
+                self.system_proxy = Some(proxy);
+                Ok(())
+            }
+            Err(error) => {
+                match self.paths.sysproxy_restore_file().exists() {
+                    true => {}
+                    false => self.system_proxy = None,
+                }
+                Err(error.into())
+            }
         }
-        self.system_proxy = Some(proxy);
-        Ok(())
     }
 }

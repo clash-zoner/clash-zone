@@ -11,11 +11,11 @@ use std::path::Path;
 
 use zone_core::{
     AppPaths, CoreSettings, DesktopProxy, DesktopSnapshot, GnomeProxy, GnomeSetting, GnomeSnapshot,
-    ManualProxy, ProcessRunner, Session, SessionError, Settings, SystemProxy, SystemProxySettings,
-    enable_system_proxy,
+    ManualProxy, ProcessRunner, Session, SessionError, Settings, Switch, SystemProxy,
+    SystemProxySettings, enable_system_proxy,
 };
 
-use support::{attach_with, home, own_config_core};
+use support::{attach_with, free_port, home, own_config_core};
 
 const PROFILE: &str = "proxies:\n  - { name: local, type: direct }\nrules:\n  - MATCH,DIRECT\n";
 
@@ -24,6 +24,37 @@ fn keyfile_desktop(config_home: &Path) -> DesktopProxy {
     DesktopProxy::Gnome(GnomeProxy::new(ProcessRunner::with_env([
         ("GSETTINGS_BACKEND", "keyfile".to_owned()),
         ("XDG_CONFIG_HOME", config_home.display().to_string()),
+    ])))
+}
+
+/// [`keyfile_desktop`] through a `gsettings` in `bin` that refuses to set any port to `refused`,
+/// as a desktop that fails part way through pointing its proxy does.
+fn refusing_desktop(config_home: &Path, bin: &Path, refused: u16) -> DesktopProxy {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let path = std::env::var_os("PATH").unwrap();
+    let real = std::env::split_paths(&path)
+        .map(|dir| dir.join("gsettings"))
+        .find(|candidate| candidate.is_file())
+        .unwrap();
+    let script = bin.join("gsettings");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\ncase \"$*\" in *\" port {refused}\") echo refused >&2; exit 1;; esac\n\
+             exec {} \"$@\"\n",
+            real.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path =
+        std::env::join_paths(std::iter::once(bin.to_owned()).chain(std::env::split_paths(&path)))
+            .unwrap();
+    DesktopProxy::Gnome(GnomeProxy::new(ProcessRunner::with_env([
+        ("GSETTINGS_BACKEND", "keyfile".to_owned()),
+        ("XDG_CONFIG_HOME", config_home.display().to_string()),
+        ("PATH", path.to_string_lossy().into_owned()),
     ])))
 }
 
@@ -133,6 +164,53 @@ async fn the_system_proxy_follows_an_attached_core_onto_the_first_profile_it_run
             Ok(()),
             pointed_at(own_port),
             (settings_port, pointed_at(settings_port))
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_re_point_the_desktop_refuses_reports_the_proxy_as_the_desktop_has_it() {
+    let Some((_dir, paths)) = home() else { return };
+    proxy_on(&paths);
+    let (config_home, bin) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let users_own = keyfile_desktop(config_home.path())
+        .snapshot()
+        .await
+        .unwrap();
+    let refused = free_port();
+    let desktop = refusing_desktop(config_home.path(), bin.path(), refused);
+    let mut session = Session::start_with_desktop(paths.clone(), desktop.clone())
+        .await
+        .unwrap();
+    let first = session.settings().core.mixed_port;
+    let on = (session.system_proxy(), desktop.snapshot().await.unwrap());
+    // The core moves to the new port; the desktop refuses to follow it there.
+    let next = Settings {
+        core: CoreSettings {
+            mixed_port: refused,
+            ..session.settings().core.clone()
+        },
+        ..session.settings().clone()
+    };
+    let saved = session
+        .save_settings(next)
+        .await
+        .map_err(|error| error.to_string());
+    let after = (
+        session.system_proxy(),
+        desktop.snapshot().await.unwrap(),
+        paths.sysproxy_restore_file().exists(),
+    );
+    session.shutdown().await;
+    assert_eq!(
+        (on, saved, after),
+        (
+            (Switch::On, pointed_at(first)),
+            Err(format!(
+                "`gsettings set org.gnome.system.proxy.http port {refused}` failed (exit status: \
+                 1): refused"
+            )),
+            (Switch::Off, users_own, false),
         )
     );
 }
