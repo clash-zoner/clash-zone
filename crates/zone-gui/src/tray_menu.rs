@@ -3,7 +3,7 @@
 
 use mihomo_client::Mode;
 use rust_i18n::t;
-use zone_core::{Platform, ProfileId, Session, Switch, TunSupport};
+use zone_core::{CoreSettings, Platform, ProfileId, Session, Switch, TunSupport};
 
 use crate::bridge::Command;
 
@@ -49,18 +49,24 @@ pub struct TrayState {
     pub active: Option<ProfileId>,
 }
 
+/// The TUN switch for a core run with `core` on `platform`: `None` where that core cannot run
+/// TUN (the app's own core on macOS), which leaves the switch out of the tray and Home.
+pub fn tun_switch(core: &CoreSettings, platform: Platform) -> Option<Switch> {
+    match TunSupport::of(&core.source, platform) {
+        TunSupport::Available => Some(match core.tun.enable {
+            true => Switch::On,
+            false => Switch::Off,
+        }),
+        TunSupport::AttachOnly => None,
+    }
+}
+
 impl TrayState {
     pub fn of(session: &Session) -> Self {
         Self {
             mode: session.settings().core.mode,
             system_proxy: Some(session.system_proxy()),
-            tun: match TunSupport::of(&session.settings().core.source, Platform::current()) {
-                TunSupport::Available => Some(match session.settings().core.tun.enable {
-                    true => Switch::On,
-                    false => Switch::Off,
-                }),
-                TunSupport::AttachOnly => None,
-            },
+            tun: tun_switch(&session.settings().core, Platform::current()),
             profiles: session
                 .profiles()
                 .list()
@@ -204,6 +210,142 @@ mod tests {
                 item("Quit", Check::Plain, Pick::Quit),
             ]
         );
+    }
+
+    /// Every platform, both kinds of core and both TUN settings: the domain is complete. Only the
+    /// app's own core on macOS cannot run TUN.
+    #[test]
+    fn the_tun_switch_is_offered_exactly_where_the_core_can_run_tun() {
+        use zone_core::{AttachEndpoint, ConfigDelivery, CoreSource, TunSettings};
+
+        let attached = CoreSource::Attach {
+            endpoint: AttachEndpoint::Unix {
+                path: "/run/mihomo/controller.sock".into(),
+            },
+            delivery: ConfigDelivery::Payload,
+        };
+        let offered: Vec<_> = [Platform::Linux, Platform::Macos]
+            .into_iter()
+            .flat_map(|platform| {
+                [CoreSource::default(), attached.clone()]
+                    .into_iter()
+                    .flat_map(move |source| {
+                        [false, true].map(|enable| {
+                            let core = CoreSettings {
+                                source: source.clone(),
+                                tun: TunSettings {
+                                    enable,
+                                    ..TunSettings::default()
+                                },
+                                ..CoreSettings::default()
+                            };
+                            tun_switch(&core, platform)
+                        })
+                    })
+            })
+            .collect();
+        let (on, off) = (Some(Switch::On), Some(Switch::Off));
+        assert_eq!(
+            offered,
+            // Linux: managed off, on; attached off, on. Then macOS in the same order.
+            [off, on, off, on, None, None, off, on]
+        );
+    }
+
+    /// Every mode, system proxy state, TUN state and active profile among two: the domain is
+    /// complete. A switch shows whether it is on and offers the opposite; the TUN switch is there
+    /// exactly when the state has one.
+    #[test]
+    fn every_tray_state_shows_its_switches_and_offers_the_opposite() {
+        rust_i18n::set_locale("en");
+        let profiles: Vec<(ProfileId, String)> = ["a1", "b2"]
+            .map(|id| (id.parse().unwrap(), id.to_uppercase()))
+            .to_vec();
+        let switches = [None, Some(Switch::Off), Some(Switch::On)];
+        let actives = [
+            None,
+            Some(profiles[0].0.clone()),
+            Some(profiles[1].0.clone()),
+        ];
+        let states = [Mode::Rule, Mode::Global, Mode::Direct]
+            .into_iter()
+            .flat_map(|mode| switches.map(move |system_proxy| (mode, system_proxy)))
+            .flat_map(|(mode, system_proxy)| switches.map(move |tun| (mode, system_proxy, tun)))
+            .flat_map(|(mode, system_proxy, tun)| {
+                actives.clone().map(|active| TrayState {
+                    mode,
+                    system_proxy,
+                    tun,
+                    profiles: profiles.clone(),
+                    active,
+                })
+            });
+        let shown = |state: &TrayState| {
+            let entries = state.entries();
+            let item = |label: &str| {
+                entries.iter().find_map(|entry| match entry {
+                    Entry::Item {
+                        label: found,
+                        check,
+                        pick,
+                    } if found == label => Some((*check, pick.clone())),
+                    Entry::Item { .. } | Entry::Submenu { .. } | Entry::Separator => None,
+                })
+            };
+            let checked = |entries: &[Entry]| -> Vec<Pick> {
+                entries
+                    .iter()
+                    .filter_map(|entry| match entry {
+                        Entry::Item {
+                            check: Check::On,
+                            pick,
+                            ..
+                        } => Some(pick.clone()),
+                        Entry::Item { .. } | Entry::Submenu { .. } | Entry::Separator => None,
+                    })
+                    .collect()
+            };
+            let profiles = entries.iter().find_map(|entry| match entry {
+                Entry::Submenu { entries, .. } => Some(checked(entries)),
+                Entry::Item { .. } | Entry::Separator => None,
+            });
+            (
+                checked(&entries),
+                item("System proxy"),
+                item("TUN mode"),
+                profiles,
+            )
+        };
+        let expected = |state: &TrayState| {
+            let switch = |current: Option<Switch>, command: fn(Switch) -> Command| match current {
+                Some(Switch::On) => (Check::On, Pick::Run(command(Switch::Off))),
+                Some(Switch::Off) | None => (Check::Off, Pick::Run(command(Switch::On))),
+            };
+            let system_proxy = switch(state.system_proxy, Command::SetSystemProxy);
+            let tun = state.tun.map(|tun| switch(Some(tun), Command::SetTun));
+            let active = state
+                .active
+                .iter()
+                .map(|id| Pick::Run(Command::ActivateProfile(id.clone())));
+            (
+                [Pick::Run(Command::SetMode(state.mode))]
+                    .into_iter()
+                    .chain((system_proxy.0 == Check::On).then(|| system_proxy.1.clone()))
+                    .chain(
+                        tun.clone()
+                            .filter(|(check, _)| *check == Check::On)
+                            .map(|(_, pick)| pick),
+                    )
+                    .collect::<Vec<_>>(),
+                Some(system_proxy),
+                tun,
+                Some(active.collect::<Vec<_>>()),
+            )
+        };
+        let wrong: Vec<_> = states
+            .filter(|state| shown(state) != expected(state))
+            .collect();
+        assert_eq!(wrong, Vec::new());
     }
 
     #[test]

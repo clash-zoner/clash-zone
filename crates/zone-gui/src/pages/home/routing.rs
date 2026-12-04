@@ -9,7 +9,7 @@ use gpui_kit::{
     prelude::*,
 };
 use rust_i18n::t;
-use zone_core::{Platform, Switch, TunSupport};
+use zone_core::{Platform, Switch};
 
 use super::card::{card, heading, hint};
 use crate::{app::AppView, bridge::Command, store::Store};
@@ -56,13 +56,7 @@ fn toggle(
 /// app's own core on macOS (the settings page says why).
 pub(super) fn routing(store: &Store, cx: &Context<AppView>) -> Stateful<Div> {
     let system_proxy = store.system_proxy.unwrap_or(Switch::Off);
-    let tun = match TunSupport::of(&store.settings.core.source, Platform::current()) {
-        TunSupport::Available => Some(match store.settings.core.tun.enable {
-            true => Switch::On,
-            false => Switch::Off,
-        }),
-        TunSupport::AttachOnly => None,
-    };
+    let tun = crate::tray_menu::tun_switch(&store.settings.core, Platform::current());
     card("home-routing", cx)
         .child(heading(t!("home.routing").into()))
         .child(toggle(
