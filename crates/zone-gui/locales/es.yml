@@ -1,0 +1,399 @@
+# app
+nav.home: Inicio
+nav.proxies: Proxies
+nav.profiles: Perfiles
+nav.connections: Conexiones
+nav.rules: Reglas
+nav.logs: Registros
+nav.unlock: Desbloqueo
+nav.settings: Ajustes
+core.running: "Núcleo %{version}"
+core.attached: "Núcleo externo %{version}"
+core.starting: Iniciando el núcleo…
+core.restarting: "Reiniciando el núcleo (intento %{attempt})"
+core.failed: Núcleo detenido
+core.stopped: Núcleo inactivo
+mode.rule: Reglas
+mode.global: Global
+mode.direct: Directo
+title.system_proxy_on: Proxy del sistema
+start_failed.title: El núcleo no se inició
+start_failed.hint: Revisar los ajustes del núcleo y guardarlos para volver a intentarlo.
+start_failed.open_settings: Abrir ajustes
+tray.show: Mostrar ventana
+tray.system_proxy: Proxy del sistema
+tray.tun: Modo TUN
+tray.profiles: Perfiles
+tray.quit: Salir
+notice.core_not_running: El núcleo no está en ejecución.
+notice.bad_link: "clash-zone no reconoce este enlace: %{link}"
+notice.update_failed: "No se pudo actualizar %{name}: %{reason}"
+notice.profile_imported: "Se importó %{name}"
+notice.profile_updated: "Se actualizó %{name}"
+notice.config_reloaded: Configuración recargada
+notice.dns_flushed: Caché de DNS vaciada
+notice.fakeip_flushed: Caché de Fake-IP vaciada
+notice.backup_exported: Copia de seguridad guardada
+notice.backup_restored: Copia de seguridad restaurada
+notice.backup_uploaded: Copia de seguridad subida
+notice.webdav_not_set: No hay ningún servidor WebDAV configurado.
+hotkey.toggle_window: Mostrar u ocultar la ventana de clash-zone
+hotkey.toggle_system_proxy: Activar o desactivar el proxy del sistema
+
+# connections
+connections.filter: Filtrar por host, proceso, cadena o regla
+connections.columns: Columnas
+connections.all: Todas
+connections.tcp: TCP
+connections.udp: UDP
+connections.count: "Conexiones: %{count}"
+connections.reconnecting: Reconectando…
+connections.empty: No hay conexiones.
+connections.details: Detalles de la conexión
+connections.close: Cerrar conexión
+connections.close_all: Cerrar todas
+connections.close_all_title: "¿Cerrar todas las conexiones?"
+connections.close_all_body: Se cortarán todas las conexiones abiertas; las aplicaciones se reconectarán por su cuenta.
+connections.cancel: Cancelar
+connections.col.host: Host
+connections.col.network: Red
+connections.col.type: Tipo
+connections.col.chains: Cadenas
+connections.col.rule: Regla
+connections.col.upload: Subida
+connections.col.download: Descarga
+connections.col.upload_speed: Velocidad de subida
+connections.col.download_speed: Velocidad de descarga
+connections.col.age: Duración
+connections.detail.host: Host
+connections.detail.destination: Destino
+connections.detail.remote_destination: Destino remoto
+connections.detail.source: Origen
+connections.detail.network: Red
+connections.detail.type: Tipo
+connections.detail.inbound: Entrada
+connections.detail.process: Proceso
+connections.detail.process_path: Ruta del proceso
+connections.detail.dns_mode: Modo DNS
+connections.detail.rule: Regla
+connections.detail.payload: Contenido de la regla
+connections.detail.chains: Cadenas
+connections.detail.start: Inicio
+connections.detail.upload: Subida
+connections.detail.download: Descarga
+connections.detail.id: ID
+
+# home
+home.core: Núcleo
+home.core_state: Estado
+home.core_running: En ejecución
+home.core_attached: Conectado a un núcleo externo
+home.core_starting: Iniciando…
+home.core_restarting: "Reiniciando (intento %{attempt})"
+home.core_failed: "Detenido: %{reason}"
+home.core_stopped: Inactivo
+home.core_version: Versión
+home.core_memory: Memoria
+home.core_restart: Reiniciar núcleo
+home.mode: Modo
+home.mode_hint: "«Reglas» sigue las reglas del perfil, «Global» envía todo por un mismo grupo y «Directo» no pasa por el proxy."
+home.traffic: Tráfico
+home.traffic_upload: Subida
+home.traffic_download: Descarga
+home.traffic_total: "%{total} en esta sesión"
+home.traffic_waiting: Esperando datos de tráfico…
+home.traffic_ago: "hace %{seconds} s"
+home.range_1: 1 min
+home.range_5: 5 min
+home.range_10: 10 min
+home.routing: Captura de tráfico
+home.system_proxy: Proxy del sistema
+home.system_proxy_hint: Dirigir las aplicaciones de este equipo al puerto del proxy local.
+home.tun: Modo TUN
+home.tun_hint: Capturar todo el tráfico con un dispositivo de red virtual. Puede requerir permisos de administrador.
+home.profile: Perfil activo
+home.profile_updated: Actualizado
+home.profile_usage: Consumo
+home.profile_used_of: "%{used} de %{total}"
+home.profile_used: "%{used} usados"
+home.profile_expiry: Vencimiento
+home.profile_no_expiry: Nunca
+home.profile_update: Actualizar ahora
+home.profile_open: Todos los perfiles
+home.profile_empty: Ningún perfil activo
+home.profile_empty_hint: Para empezar, se puede importar una suscripción o un archivo local en la página Perfiles.
+home.profile_empty_action: Ir a Perfiles
+home.proxy: Proxy actual
+home.proxy_group: Grupo
+home.proxy_selected: Seleccionado
+home.proxy_delay: Latencia
+home.proxy_delay_ms: "%{ms} ms"
+home.proxy_testing: Probando…
+home.proxy_timeout: Tiempo agotado
+home.proxy_test: Probar latencia
+home.proxy_none: Aún no hay grupos de proxies. Se cargan al activar un perfil.
+home.ip: IP de salida
+home.ip_refresh: Volver a consultar
+home.ip_empty: Aún no se ha consultado.
+home.ip_failed: "Error en la consulta: %{reason}"
+
+# logs
+logs.search: Buscar en los registros
+logs.level.debug: Depuración
+logs.level.info: Información
+logs.level.warning: Advertencia
+logs.level.error: Error
+logs.level.silent: Silencioso
+logs.case_sensitive: Distinguir mayúsculas y minúsculas
+logs.whole_word: Palabra completa
+logs.regex: Expresión regular
+logs.pause: Pausar
+logs.resume: Reanudar
+logs.clear: Limpiar
+logs.empty: Aún no hay registros.
+
+# profiles
+profiles.url_placeholder: "Enlace de suscripción (https://…)"
+profiles.import: Importar
+profiles.import_file: Importar archivo
+profiles.import_file_prompt: Elegir una configuración YAML
+profiles.new_local: Nuevo perfil local
+profiles.update_all: Actualizar todos
+profiles.error.not_url: "El enlace debe comenzar con http:// o https://."
+profiles.error.not_yaml: "No es un archivo YAML: %{name}"
+profiles.error.unreadable: "No se pudo leer %{name}: %{reason}"
+profiles.error.no_name: El perfil necesita un nombre.
+profiles.error.no_yaml: Falta el YAML del perfil.
+profiles.local_form.name: Nombre del perfil
+profiles.local_form.yaml: Pegar aquí la configuración YAML
+profiles.local_form.create: Crear
+profiles.local_form.cancel: Cancelar
+profiles.remote: Suscripción
+profiles.local: Local
+profiles.active: En uso
+profiles.updated: "Actualizado %{age}"
+profiles.age.now: ahora mismo
+profiles.age.minutes: "hace %{count} min"
+profiles.age.hours: "hace %{count} h"
+profiles.age.days: "hace %{count} d"
+profiles.update_policy: "Actualización: %{interval}"
+profiles.interval.manual: Manual
+profiles.interval.hours: "%{hours} h"
+profiles.interval.minutes: "%{minutes} min"
+profiles.usage: "%{used} de %{total} usados"
+profiles.usage_unlimited: "%{used} usados"
+profiles.expires: "Vence el %{date}"
+profiles.expired: "Venció el %{date}"
+profiles.empty.title: Aún no hay perfiles
+profiles.empty.hint: "Se puede pegar un enlace de suscripción arriba, abrir un enlace clash://install-config del proveedor o importar un archivo YAML."
+profiles.menu.more: Acciones del perfil
+profiles.menu.update: Actualizar ahora
+profiles.menu.edit_yaml: Editar YAML
+profiles.menu.edit_overlay: Editar superposición
+profiles.menu.reload: Recargar configuración
+profiles.menu.rename: Renombrar
+profiles.menu.interval: Intervalo de actualización
+profiles.menu.move_up: Subir
+profiles.menu.move_down: Bajar
+profiles.menu.delete: Eliminar
+profiles.rename.title: Renombrar perfil
+profiles.rename.confirm: Renombrar
+profiles.interval.title: Intervalo de actualización
+profiles.interval.hint: "Cada cuánto se vuelve a descargar %{name}."
+profiles.delete.title: Eliminar perfil
+profiles.delete.message: "¿Eliminar %{name}? Su configuración y su superposición se quitarán de este equipo."
+profiles.dialog.cancel: Cancelar
+
+# proxies
+proxies.core_stopped: El núcleo no está en ejecución.
+proxies.core_stopped_hint: Los grupos de proxies aparecerán aquí cuando el núcleo esté en ejecución.
+proxies.no_groups: Aún no hay grupos de proxies.
+proxies.no_groups_hint: Al elegir o importar un perfil se cargan sus grupos de proxies.
+proxies.open_profiles: Abrir perfiles
+proxies.no_match: Ningún proxy coincide con el filtro.
+proxies.no_match_hint: Probar con otro nombre o borrar el filtro.
+proxies.filter_placeholder: Filtrar proxies por nombre
+proxies.sort: Ordenar proxies
+proxies.sort_config: Orden de la configuración
+proxies.sort_name: Nombre
+proxies.sort_delay: Latencia
+proxies.test_all: Probar todos
+proxies.test_group: Probar grupo
+proxies.unfix: Quitar fijación
+proxies.group_summary: "%{name} · %{kind} · actual: %{now} · %{count}"
+proxies.now: "Actual: %{name}"
+proxies.testing: Probando…
+proxies.timeout: Tiempo agotado
+proxies.untested: Sin probar
+proxies.delay_ms: "%{ms} ms"
+proxies.providers: "Proveedores (%{count})"
+proxies.provider_proxies: "Proxies: %{count}"
+proxies.provider_updated: "Actualizado: %{time}"
+proxies.provider_never: Nunca actualizado
+proxies.provider_traffic: "%{used} de %{total} usados"
+proxies.provider_expires: "Vence el %{date}"
+proxies.provider_update: Actualizar
+proxies.provider_healthcheck: Comprobar estado
+
+# rules
+rules.search: Buscar por contenido, tipo o proxy
+rules.section_rules: "Reglas (%{count})"
+rules.section_providers: "Proveedores de reglas (%{count})"
+rules.index: "#"
+rules.kind: Tipo
+rules.payload: Contenido
+rules.proxy: Proxy
+rules.hits: Coincidencias
+rules.empty: Ninguna regla coincide.
+rules.no_providers: Este perfil no tiene proveedores de reglas.
+rules.update: Actualizar
+rules.update_all: Actualizar todos
+rules.rule_count: "Reglas: %{count}"
+
+# settings
+settings.core.title: Núcleo
+settings.core.source: Origen del núcleo
+settings.core.source_hint: clash-zone puede ejecutar mihomo por su cuenta o conectarse a un núcleo que se ejecuta por separado.
+settings.core.source_managed: Gestionado
+settings.core.source_attach: Externo
+settings.core.binary: Ejecutable de mihomo
+settings.core.binary_hint: Dejar vacío para usar CLASH_ZONE_MIHOMO y, si no existe, mihomo del PATH.
+settings.core.browse: Examinar…
+settings.core.endpoint: Controlador
+settings.core.endpoint_hint: Cómo acceder al controlador del núcleo.
+settings.core.endpoint_unix: Socket Unix
+settings.core.endpoint_http: HTTP
+settings.core.socket: Ruta del socket
+settings.core.socket_hint: El socket Unix del controlador, por ejemplo /run/mihomo/mihomo.sock.
+settings.core.url: URL del controlador
+settings.core.url_hint: "Por ejemplo, http://127.0.0.1:9090."
+settings.core.secret: Clave del controlador
+settings.core.secret_hint: La clave que pide el núcleo; dejar vacío si no tiene ninguna.
+settings.core.delivery: Entrega de la configuración
+settings.core.delivery_hint: Cómo llega al núcleo la configuración generada.
+settings.core.delivery_payload: Enviar con la recarga
+settings.core.delivery_shared_dir: Escribir en una carpeta compartida
+settings.core.shared_dir: Carpeta compartida
+settings.core.shared_dir_hint: Una carpeta permitida por SAFE_PATHS del núcleo; la configuración se escribe aquí y se conserva tras un reinicio.
+settings.core.port: Puerto mixto
+settings.core.port_hint: El puerto HTTP y SOCKS en el que escucha el núcleo.
+settings.core.allow_lan: Permitir LAN
+settings.core.allow_lan_hint: Permitir que otros dispositivos de la red usen el proxy.
+settings.core.ipv6: IPv6
+settings.core.ipv6_hint: Permitir que el núcleo resuelva nombres y se conecte por IPv6.
+settings.core.log_level: Nivel de registro
+settings.core.log_level_hint: Cuánto detalle escribe el núcleo en su registro.
+settings.core.log_debug: Depuración
+settings.core.log_info: Información
+settings.core.log_warning: Advertencia
+settings.core.log_error: Error
+settings.core.log_silent: Silencioso
+settings.core.actions: Acciones del núcleo
+settings.core.restart: Reiniciar núcleo
+settings.core.flush_dns: Vaciar caché de DNS
+settings.core.flush_fakeip: Vaciar caché de Fake-IP
+settings.tun.title: TUN y controlador externo
+settings.tun.enable: Modo TUN
+settings.tun.enable_hint: Dirigir todo el tráfico por una interfaz de red virtual. Puede requerir privilegios.
+settings.tun.stack: Pila TUN
+settings.tun.stack_hint: La pila de red que usa el dispositivo TUN.
+settings.tun.stack_system: System
+settings.tun.stack_gvisor: gVisor
+settings.tun.stack_mixed: Mixed
+settings.tun.auto_route: Enrutamiento automático
+settings.tun.auto_route_hint: Configurar las rutas que envían el tráfico al dispositivo TUN.
+settings.tun.auto_detect: Detectar interfaz automáticamente
+settings.tun.auto_detect_hint: Elegir automáticamente la interfaz de red de salida.
+settings.tun.dns_hijack: Secuestro de DNS
+settings.tun.dns_hijack_hint: "Una dirección por línea, por ejemplo any:53."
+settings.tun.tcp: Dirección TCP del controlador
+settings.tun.tcp_hint: "Para paneles externos, por ejemplo 127.0.0.1:9090. Dejar vacío para desactivarlo."
+settings.tun.secret: Clave del controlador TCP
+settings.tun.secret_hint: Los paneles deben enviar esta clave. Dejar vacío para no usar ninguna.
+settings.network.title: Red
+settings.network.system_proxy: Proxy del sistema
+settings.network.system_proxy_hint: Apuntar la configuración de proxy del escritorio al núcleo.
+settings.network.bypass: Lista de exclusiones
+settings.network.bypass_hint: Hosts y redes que no pasan por el proxy, uno por línea.
+settings.subscriptions.title: Suscripciones
+settings.subscriptions.user_agent: User-Agent
+settings.subscriptions.user_agent_hint: Se envía al descargar una suscripción; los proveedores eligen con él el formato de la configuración.
+settings.subscriptions.update_minutes: Intervalo de actualización predeterminado
+settings.subscriptions.update_minutes_hint: En minutos, para suscripciones nuevas que no indiquen el suyo.
+settings.shortcuts.title: Atajos de teclado
+settings.shortcuts.toggle_window: Mostrar u ocultar la ventana
+settings.shortcuts.toggle_system_proxy: Activar o desactivar el proxy del sistema
+settings.shortcuts.hint: Teclas como Ctrl+Alt+P, activas en todo el sistema. Dejar vacío para no asignar ninguno. En Wayland, el escritorio pide confirmarlos.
+settings.appearance.title: Apariencia
+settings.appearance.theme: Tema
+settings.appearance.theme_hint: Claro, oscuro o según el escritorio.
+settings.appearance.theme_system: Según el sistema
+settings.appearance.theme_light: Claro
+settings.appearance.theme_dark: Oscuro
+settings.appearance.accent: Color de acento
+settings.appearance.accent_hint: El color de los botones y resaltados.
+settings.appearance.accent_reset: Restablecer
+settings.appearance.font: Fuente
+settings.appearance.font_hint: La familia tipográfica de la interfaz.
+settings.appearance.default: Predeterminada
+settings.appearance.language: Idioma
+settings.appearance.language_hint: El idioma de la interfaz.
+settings.appearance.language_system: Según el sistema
+settings.appearance.close_to_tray: Cerrar a la bandeja
+settings.appearance.close_to_tray_hint: Al cerrar la ventana, la aplicación sigue en ejecución en la bandeja.
+settings.login.title: Inicio automático
+settings.login.autostart: Abrir al iniciar sesión
+settings.login.autostart_hint: Abrir clash-zone al iniciar sesión en el escritorio.
+settings.backup.title: Copia de seguridad
+settings.backup.url: Dirección WebDAV
+settings.backup.url_hint: La carpeta que guarda las copias de seguridad. Dejar vacío para desactivar WebDAV.
+settings.backup.username: Nombre de usuario
+settings.backup.username_hint: La cuenta de WebDAV.
+settings.backup.secret: Contraseña
+settings.backup.secret_hint: La contraseña de la cuenta de WebDAV.
+settings.backup.schedule: Copia programada
+settings.backup.schedule_hint: Subir una copia de seguridad al servidor automáticamente mientras la aplicación se ejecuta.
+settings.backup.schedule_off: Desactivada
+settings.backup.schedule_daily: Diaria
+settings.backup.schedule_weekly: Semanal
+settings.backup.actions: Acciones de copia de seguridad
+settings.backup.upload: Subir ahora
+settings.backup.export: Exportar a un archivo…
+settings.backup.import: Importar desde un archivo…
+settings.backup.import_title: "¿Importar esta copia de seguridad?"
+settings.backup.import_body: La importación reemplaza los ajustes y perfiles actuales por los del archivo.
+settings.backup.restore: Restaurar
+settings.backup.restore_title: "¿Restaurar esta copia de seguridad?"
+settings.backup.restore_body: "Restaurar %{name} reemplaza los ajustes y perfiles actuales."
+settings.backup.delete: Eliminar
+settings.backup.delete_title: "¿Eliminar esta copia de seguridad?"
+settings.backup.delete_body: "%{name} se eliminará del servidor."
+settings.backup.none: No hay copias de seguridad en el servidor.
+settings.about.title: Acerca de
+settings.about.app_version: Versión de clash-zone
+settings.about.core_version: Versión del núcleo
+settings.about.core_unknown: Inactivo
+
+# unlock
+unlock.hint: Cada comprobación accede al servicio a través del proxy que usa el núcleo en este momento; para probar otra salida, primero hay que cambiar de nodo.
+unlock.core_off: El núcleo debe estar en ejecución para hacer comprobaciones.
+unlock.check_all: Comprobar todos
+unlock.check: Comprobar
+unlock.not_checked: Sin comprobar
+unlock.unlocked: Desbloqueado
+unlock.unlocked_in: "Desbloqueado (%{region})"
+unlock.partial: Parcial
+unlock.partial_in: "Parcial (%{region})"
+unlock.blocked: Bloqueado
+unlock.unavailable: Indeterminado
+unlock.checked_at: "Comprobado: %{time}"
+unlock.netflix: Netflix
+unlock.disney_plus: Disney+
+unlock.youtube_premium: YouTube Premium
+unlock.spotify: Spotify
+unlock.chatgpt: ChatGPT
+unlock.gemini: Gemini
+unlock.prime_video: Prime Video
+unlock.tiktok: TikTok
+unlock.bilibili_hk: Bilibili (Hong Kong)
+unlock.bilibili_tw: Bilibili (Taiwán)

@@ -1,0 +1,399 @@
+# app
+nav.home: Главная
+nav.proxies: Прокси
+nav.profiles: Профили
+nav.connections: Соединения
+nav.rules: Правила
+nav.logs: Журнал
+nav.unlock: Разблокировка
+nav.settings: Настройки
+core.running: "Ядро %{version}"
+core.attached: "Внешнее ядро %{version}"
+core.starting: Запуск ядра…
+core.restarting: "Перезапуск ядра (попытка %{attempt})"
+core.failed: Ядро остановлено
+core.stopped: Ядро не запущено
+mode.rule: Правила
+mode.global: Глобально
+mode.direct: Напрямую
+title.system_proxy_on: Системный прокси
+start_failed.title: Ядро не запустилось
+start_failed.hint: Проверьте настройки ядра и сохраните их, чтобы повторить попытку.
+start_failed.open_settings: Открыть настройки
+tray.show: Показать окно
+tray.system_proxy: Системный прокси
+tray.tun: Режим TUN
+tray.profiles: Профили
+tray.quit: Выйти
+notice.core_not_running: Ядро не запущено.
+notice.bad_link: "clash-zone не распознаёт эту ссылку: %{link}"
+notice.update_failed: "Не удалось обновить %{name}: %{reason}"
+notice.profile_imported: "Профиль %{name} импортирован"
+notice.profile_updated: "Профиль %{name} обновлён"
+notice.config_reloaded: Конфигурация перезагружена
+notice.dns_flushed: Кэш DNS очищен
+notice.fakeip_flushed: Кэш Fake-IP очищен
+notice.backup_exported: Резервная копия сохранена
+notice.backup_restored: Резервная копия восстановлена
+notice.backup_uploaded: Резервная копия отправлена на сервер
+notice.webdav_not_set: Сервер WebDAV не настроен.
+hotkey.toggle_window: Показать или скрыть окно clash-zone
+hotkey.toggle_system_proxy: Включить или выключить системный прокси
+
+# connections
+connections.filter: Фильтр по хосту, процессу, цепочке или правилу
+connections.columns: Столбцы
+connections.all: Все
+connections.tcp: TCP
+connections.udp: UDP
+connections.count: "Соединений: %{count}"
+connections.reconnecting: Переподключение…
+connections.empty: Нет соединений.
+connections.details: Сведения о соединении
+connections.close: Закрыть соединение
+connections.close_all: Закрыть все
+connections.close_all_title: Закрыть все соединения?
+connections.close_all_body: Все открытые соединения будут разорваны; приложения переподключатся сами.
+connections.cancel: Отмена
+connections.col.host: Хост
+connections.col.network: Сеть
+connections.col.type: Тип
+connections.col.chains: Цепочки
+connections.col.rule: Правило
+connections.col.upload: Отправка
+connections.col.download: Загрузка
+connections.col.upload_speed: Скорость отправки
+connections.col.download_speed: Скорость загрузки
+connections.col.age: Длительность
+connections.detail.host: Хост
+connections.detail.destination: Адрес назначения
+connections.detail.remote_destination: Удалённый адрес
+connections.detail.source: Адрес источника
+connections.detail.network: Сеть
+connections.detail.type: Тип
+connections.detail.inbound: Вход
+connections.detail.process: Процесс
+connections.detail.process_path: Путь к процессу
+connections.detail.dns_mode: Режим DNS
+connections.detail.rule: Правило
+connections.detail.payload: Значение правила
+connections.detail.chains: Цепочки
+connections.detail.start: Начало
+connections.detail.upload: Отправка
+connections.detail.download: Загрузка
+connections.detail.id: ID
+
+# home
+home.core: Ядро
+home.core_state: Состояние
+home.core_running: Работает
+home.core_attached: Подключено к внешнему ядру
+home.core_starting: Запуск…
+home.core_restarting: "Перезапуск (попытка %{attempt})"
+home.core_failed: "Остановлено: %{reason}"
+home.core_stopped: Не запущено
+home.core_version: Версия
+home.core_memory: Память
+home.core_restart: Перезапустить ядро
+home.mode: Режим
+home.mode_hint: "«Правила» направляет трафик по правилам профиля, «Глобально» — весь трафик через одну группу, «Напрямую» — в обход прокси."
+home.traffic: Трафик
+home.traffic_upload: Отправка
+home.traffic_download: Загрузка
+home.traffic_total: "%{total} за сеанс"
+home.traffic_waiting: Ожидание данных о трафике…
+home.traffic_ago: "%{seconds} с назад"
+home.range_1: 1 мин
+home.range_5: 5 мин
+home.range_10: 10 мин
+home.routing: Перехват трафика
+home.system_proxy: Системный прокси
+home.system_proxy_hint: Направить приложения этого компьютера на локальный порт прокси.
+home.tun: Режим TUN
+home.tun_hint: Перехватывать весь трафик через виртуальное сетевое устройство. Могут потребоваться права администратора.
+home.profile: Активный профиль
+home.profile_updated: Обновлён
+home.profile_usage: Расход трафика
+home.profile_used_of: "%{used} из %{total}"
+home.profile_used: "Использовано %{used}"
+home.profile_expiry: Действует до
+home.profile_no_expiry: Бессрочно
+home.profile_update: Обновить сейчас
+home.profile_open: Все профили
+home.profile_empty: Нет активного профиля
+home.profile_empty_hint: Чтобы начать, импортируйте подписку или локальный файл на странице «Профили».
+home.profile_empty_action: Перейти к профилям
+home.proxy: Текущий прокси
+home.proxy_group: Группа
+home.proxy_selected: Выбран
+home.proxy_delay: Задержка
+home.proxy_delay_ms: "%{ms} мс"
+home.proxy_testing: Проверка…
+home.proxy_timeout: Тайм-аут
+home.proxy_test: Проверить задержку
+home.proxy_none: Групп прокси пока нет. Активируйте профиль, чтобы загрузить их.
+home.ip: Внешний IP
+home.ip_refresh: Проверить снова
+home.ip_empty: Проверка ещё не выполнялась.
+home.ip_failed: "Не удалось определить: %{reason}"
+
+# logs
+logs.search: Поиск в журнале
+logs.level.debug: Отладка
+logs.level.info: Информация
+logs.level.warning: Предупреждение
+logs.level.error: Ошибка
+logs.level.silent: Тихий
+logs.case_sensitive: Учитывать регистр
+logs.whole_word: Слово целиком
+logs.regex: Регулярное выражение
+logs.pause: Пауза
+logs.resume: Продолжить
+logs.clear: Очистить
+logs.empty: Записей пока нет.
+
+# profiles
+profiles.url_placeholder: "Ссылка на подписку (https://…)"
+profiles.import: Импортировать
+profiles.import_file: Импортировать файл
+profiles.import_file_prompt: Выберите конфигурацию YAML
+profiles.new_local: Новый локальный профиль
+profiles.update_all: Обновить все
+profiles.error.not_url: "Введите ссылку, начинающуюся с http:// или https://."
+profiles.error.not_yaml: "Это не файл YAML: %{name}"
+profiles.error.unreadable: "Не удалось прочитать %{name}: %{reason}"
+profiles.error.no_name: Укажите имя профиля.
+profiles.error.no_yaml: Вставьте YAML профиля.
+profiles.local_form.name: Имя профиля
+profiles.local_form.yaml: Вставьте сюда конфигурацию YAML
+profiles.local_form.create: Создать
+profiles.local_form.cancel: Отмена
+profiles.remote: Подписка
+profiles.local: Локальный
+profiles.active: Используется
+profiles.updated: "Обновлён %{age}"
+profiles.age.now: только что
+profiles.age.minutes: "%{count} мин назад"
+profiles.age.hours: "%{count} ч назад"
+profiles.age.days: "%{count} дн. назад"
+profiles.update_policy: "Обновление: %{interval}"
+profiles.interval.manual: Вручную
+profiles.interval.hours: "%{hours} ч"
+profiles.interval.minutes: "%{minutes} мин"
+profiles.usage: "Использовано %{used} из %{total}"
+profiles.usage_unlimited: "Использовано %{used}"
+profiles.expires: "Действует до %{date}"
+profiles.expired: "Срок истёк %{date}"
+profiles.empty.title: Профилей пока нет
+profiles.empty.hint: "Вставьте ссылку на подписку выше, откройте ссылку clash://install-config от провайдера или импортируйте файл YAML."
+profiles.menu.more: Действия с профилем
+profiles.menu.update: Обновить сейчас
+profiles.menu.edit_yaml: Изменить YAML
+profiles.menu.edit_overlay: Изменить переопределения
+profiles.menu.reload: Перезагрузить конфигурацию
+profiles.menu.rename: Переименовать
+profiles.menu.interval: Интервал обновления
+profiles.menu.move_up: Переместить вверх
+profiles.menu.move_down: Переместить вниз
+profiles.menu.delete: Удалить
+profiles.rename.title: Переименовать профиль
+profiles.rename.confirm: Переименовать
+profiles.interval.title: Интервал обновления
+profiles.interval.hint: "Как часто заново загружать %{name}."
+profiles.delete.title: Удалить профиль
+profiles.delete.message: "Удалить %{name}? Его конфигурация и переопределения будут удалены с этого компьютера."
+profiles.dialog.cancel: Отмена
+
+# proxies
+proxies.core_stopped: Ядро не запущено.
+proxies.core_stopped_hint: Группы прокси появятся здесь после запуска ядра.
+proxies.no_groups: Групп прокси пока нет.
+proxies.no_groups_hint: Выберите или импортируйте профиль, чтобы загрузить его группы прокси.
+proxies.open_profiles: Открыть профили
+proxies.no_match: Нет прокси, подходящих под фильтр.
+proxies.no_match_hint: Попробуйте другое имя или сбросьте фильтр.
+proxies.filter_placeholder: Фильтр прокси по имени
+proxies.sort: Сортировка прокси
+proxies.sort_config: Как в конфигурации
+proxies.sort_name: Имя
+proxies.sort_delay: Задержка
+proxies.test_all: Проверить все
+proxies.test_group: Проверить группу
+proxies.unfix: Открепить
+proxies.group_summary: "%{name} · %{kind} · сейчас: %{now} · %{count}"
+proxies.now: "Сейчас: %{name}"
+proxies.testing: Проверка…
+proxies.timeout: Тайм-аут
+proxies.untested: Не проверено
+proxies.delay_ms: "%{ms} мс"
+proxies.providers: "Провайдеры (%{count})"
+proxies.provider_proxies: "Прокси: %{count}"
+proxies.provider_updated: "Обновлён: %{time}"
+proxies.provider_never: Не обновлялся
+proxies.provider_traffic: "Использовано %{used} из %{total}"
+proxies.provider_expires: "Действует до %{date}"
+proxies.provider_update: Обновить
+proxies.provider_healthcheck: Проверить доступность
+
+# rules
+rules.search: Поиск по значению, типу или прокси
+rules.section_rules: "Правила (%{count})"
+rules.section_providers: "Провайдеры правил (%{count})"
+rules.index: "#"
+rules.kind: Тип
+rules.payload: Значение
+rules.proxy: Прокси
+rules.hits: Совпадения
+rules.empty: Нет подходящих правил.
+rules.no_providers: В этом профиле нет провайдеров правил.
+rules.update: Обновить
+rules.update_all: Обновить все
+rules.rule_count: "Правил: %{count}"
+
+# settings
+settings.core.title: Ядро
+settings.core.source: Источник ядра
+settings.core.source_hint: clash-zone может сам запускать mihomo или подключаться к ядру, запущенному отдельно.
+settings.core.source_managed: Управляемое
+settings.core.source_attach: Внешнее
+settings.core.binary: Исполняемый файл mihomo
+settings.core.binary_hint: Оставьте пустым, чтобы использовать CLASH_ZONE_MIHOMO, а затем mihomo из PATH.
+settings.core.browse: Обзор…
+settings.core.endpoint: Контроллер
+settings.core.endpoint_hint: Как подключаться к контроллеру ядра.
+settings.core.endpoint_unix: Unix-сокет
+settings.core.endpoint_http: HTTP
+settings.core.socket: Путь к сокету
+settings.core.socket_hint: Unix-сокет контроллера, например /run/mihomo/mihomo.sock.
+settings.core.url: URL контроллера
+settings.core.url_hint: "Например, http://127.0.0.1:9090."
+settings.core.secret: Секрет контроллера
+settings.core.secret_hint: Секрет, который запрашивает ядро; оставьте пустым, если его нет.
+settings.core.delivery: Передача конфигурации
+settings.core.delivery_hint: Как сгенерированная конфигурация попадает в ядро.
+settings.core.delivery_payload: Отправлять вместе с перезагрузкой
+settings.core.delivery_shared_dir: Записывать в общий каталог
+settings.core.shared_dir: Общий каталог
+settings.core.shared_dir_hint: Каталог, разрешённый в SAFE_PATHS ядра; конфигурация записывается сюда и сохраняется после перезапуска.
+settings.core.port: Смешанный порт
+settings.core.port_hint: Порт HTTP и SOCKS, который слушает ядро.
+settings.core.allow_lan: Доступ из локальной сети
+settings.core.allow_lan_hint: Разрешить другим устройствам в сети использовать прокси.
+settings.core.ipv6: IPv6
+settings.core.ipv6_hint: Использовать IPv6 для разрешения имён и подключений.
+settings.core.log_level: Уровень журнала
+settings.core.log_level_hint: Насколько подробно ядро ведёт журнал.
+settings.core.log_debug: Отладка
+settings.core.log_info: Информация
+settings.core.log_warning: Предупреждение
+settings.core.log_error: Ошибка
+settings.core.log_silent: Тихий
+settings.core.actions: Действия с ядром
+settings.core.restart: Перезапустить ядро
+settings.core.flush_dns: Очистить кэш DNS
+settings.core.flush_fakeip: Очистить кэш Fake-IP
+settings.tun.title: TUN и внешний контроллер
+settings.tun.enable: Режим TUN
+settings.tun.enable_hint: Направлять весь трафик через виртуальный сетевой интерфейс. Могут потребоваться повышенные права.
+settings.tun.stack: Стек TUN
+settings.tun.stack_hint: Сетевой стек, который использует устройство TUN.
+settings.tun.stack_system: System
+settings.tun.stack_gvisor: gVisor
+settings.tun.stack_mixed: Mixed
+settings.tun.auto_route: Автомаршрутизация
+settings.tun.auto_route_hint: Настроить маршруты, направляющие трафик в устройство TUN.
+settings.tun.auto_detect: Автоопределение интерфейса
+settings.tun.auto_detect_hint: Автоматически выбирать исходящий сетевой интерфейс.
+settings.tun.dns_hijack: Перехват DNS
+settings.tun.dns_hijack_hint: "По одному адресу в строке, например any:53."
+settings.tun.tcp: TCP-адрес контроллера
+settings.tun.tcp_hint: "Для внешних панелей, например 127.0.0.1:9090. Оставьте пустым, чтобы отключить."
+settings.tun.secret: Секрет TCP-контроллера
+settings.tun.secret_hint: Панели должны передавать этот секрет. Оставьте пустым, чтобы не использовать его.
+settings.network.title: Сеть
+settings.network.system_proxy: Системный прокси
+settings.network.system_proxy_hint: Направить системные настройки прокси на ядро.
+settings.network.bypass: Список исключений
+settings.network.bypass_hint: Хосты и сети, которые обходят прокси, по одному в строке.
+settings.subscriptions.title: Подписки
+settings.subscriptions.user_agent: User-Agent
+settings.subscriptions.user_agent_hint: Отправляется при загрузке подписки; по нему провайдер выбирает формат конфигурации.
+settings.subscriptions.update_minutes: Интервал обновления по умолчанию
+settings.subscriptions.update_minutes_hint: В минутах, для новых подписок, которые не задают свой интервал.
+settings.shortcuts.title: Сочетания клавиш
+settings.shortcuts.toggle_window: Показать или скрыть окно
+settings.shortcuts.toggle_system_proxy: Включить или выключить системный прокси
+settings.shortcuts.hint: Сочетания вроде Ctrl+Alt+P работают во всей системе. Оставьте поле пустым, чтобы не назначать. В Wayland рабочий стол попросит их подтвердить.
+settings.appearance.title: Внешний вид
+settings.appearance.theme: Тема
+settings.appearance.theme_hint: Светлая, тёмная или как в системе.
+settings.appearance.theme_system: Как в системе
+settings.appearance.theme_light: Светлая
+settings.appearance.theme_dark: Тёмная
+settings.appearance.accent: Акцентный цвет
+settings.appearance.accent_hint: Цвет кнопок и выделений.
+settings.appearance.accent_reset: Сбросить
+settings.appearance.font: Шрифт
+settings.appearance.font_hint: Семейство шрифтов интерфейса.
+settings.appearance.default: По умолчанию
+settings.appearance.language: Язык
+settings.appearance.language_hint: Язык интерфейса.
+settings.appearance.language_system: Как в системе
+settings.appearance.close_to_tray: Сворачивать в трей при закрытии
+settings.appearance.close_to_tray_hint: После закрытия окна приложение продолжает работать в трее.
+settings.login.title: Автозапуск
+settings.login.autostart: Запускать при входе в систему
+settings.login.autostart_hint: Запускать clash-zone при входе в сеанс рабочего стола.
+settings.backup.title: Резервное копирование
+settings.backup.url: Адрес WebDAV
+settings.backup.url_hint: Каталог, в котором хранятся резервные копии. Оставьте пустым, чтобы отключить WebDAV.
+settings.backup.username: Имя пользователя
+settings.backup.username_hint: Учётная запись WebDAV.
+settings.backup.secret: Пароль
+settings.backup.secret_hint: Пароль учётной записи WebDAV.
+settings.backup.schedule: Резервное копирование по расписанию
+settings.backup.schedule_hint: Автоматически отправлять резервную копию на сервер, пока приложение работает.
+settings.backup.schedule_off: Выкл.
+settings.backup.schedule_daily: Ежедневно
+settings.backup.schedule_weekly: Еженедельно
+settings.backup.actions: Действия с резервными копиями
+settings.backup.upload: Отправить сейчас
+settings.backup.export: Экспорт в файл…
+settings.backup.import: Импорт из файла…
+settings.backup.import_title: Импортировать эту резервную копию?
+settings.backup.import_body: Импорт заменит текущие настройки и профили теми, что содержатся в файле.
+settings.backup.restore: Восстановить
+settings.backup.restore_title: Восстановить эту резервную копию?
+settings.backup.restore_body: "Восстановление %{name} заменит текущие настройки и профили."
+settings.backup.delete: Удалить
+settings.backup.delete_title: Удалить эту резервную копию?
+settings.backup.delete_body: "Копия %{name} будет удалена с сервера."
+settings.backup.none: На сервере нет резервных копий.
+settings.about.title: О программе
+settings.about.app_version: Версия clash-zone
+settings.about.core_version: Версия ядра
+settings.about.core_unknown: Не запущено
+
+# unlock
+unlock.hint: Каждая проверка обращается к сервису через прокси, который ядро использует сейчас, поэтому для проверки другого выхода сначала переключите узел.
+unlock.core_off: Запустите ядро, чтобы выполнить проверки.
+unlock.check_all: Проверить все
+unlock.check: Проверить
+unlock.not_checked: Ещё не проверено
+unlock.unlocked: Доступен
+unlock.unlocked_in: "Доступен (%{region})"
+unlock.partial: Частично
+unlock.partial_in: "Частично (%{region})"
+unlock.blocked: Заблокирован
+unlock.unavailable: Не определено
+unlock.checked_at: "Проверено: %{time}"
+unlock.netflix: Netflix
+unlock.disney_plus: Disney+
+unlock.youtube_premium: YouTube Premium
+unlock.spotify: Spotify
+unlock.chatgpt: ChatGPT
+unlock.gemini: Gemini
+unlock.prime_video: Prime Video
+unlock.tiktok: TikTok
+unlock.bilibili_hk: Bilibili (Гонконг)
+unlock.bilibili_tw: Bilibili (Тайвань)
