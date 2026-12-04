@@ -63,6 +63,11 @@ impl Worker {
                     },
                     Some(session) => {
                         let core_before = session.settings().core.clone();
+                        // A core change may stop the core tasks talk to: they fall silent first.
+                        match settings.core == core_before {
+                            true => {}
+                            false => self.core.advance(),
+                        }
                         // May relaunch the core and change the desktop's proxy.
                         let saved = {
                             let _critical = self.critical.enter().await;
@@ -252,6 +257,11 @@ impl Worker {
             Command::SetTun(switch) => {
                 let mut settings = session.settings().clone();
                 settings.core.tun.enable = switch == Switch::On;
+                // A core change may stop the core tasks talk to: they fall silent first.
+                match settings.core == session.settings().core {
+                    true => {}
+                    false => self.core.advance(),
+                }
                 let saved = {
                     let _critical = self.critical.enter().await;
                     session.save_settings(settings).await
@@ -296,8 +306,13 @@ impl Worker {
                     self.notice(Severity::Success, t!("notice.fakeip_flushed"));
                 }
             }
+            // The core stops and starts again: its tasks fall silent first, and the feeds follow
+            // the new one.
             Command::RestartCore => {
+                self.core.advance();
                 let restarted = session.restart_core().await;
+                self.feeds
+                    .restart_all(session.client(), &self.core.replies());
                 self.report(restarted);
             }
             // Both go through a port of the current core, and report only while it is still the
@@ -409,9 +424,9 @@ impl Worker {
         self.refresh_all(&RUNNING_CONFIG).await;
     }
 
-    /// A settings change may have relaunched the core: follow the new one.
+    /// A settings change may have relaunched the core: follow the new one. The core generation
+    /// moved on before the change, if it changed the core.
     async fn after_settings_change(&mut self) {
-        self.core.advance();
         self.resubscribe();
         self.publish_session();
         if let Some(session) = &self.session {

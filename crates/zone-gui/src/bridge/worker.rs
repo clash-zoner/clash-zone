@@ -89,8 +89,10 @@ impl Worker {
     }
 
     /// Start the session and publish everything a window shows first.
+    ///
+    /// The core generation stays: no core ran before, or [`Worker::restart_session`] advanced it
+    /// before it stopped the last one.
     pub(super) async fn start_session(&mut self) {
-        self.core.advance();
         // Critical until the session is kept below, with no await in between: dropped earlier, a
         // core it started would have no owner to stop it.
         let started = {
@@ -122,6 +124,8 @@ impl Worker {
 
     /// Stop the session and start it again from the files on disk, after they were replaced.
     pub(super) async fn restart_session(&mut self) {
+        // Before the core stops: what its tasks measure from here on is not the next core's.
+        self.core.advance();
         if let Some(session) = self.session.take() {
             let _critical = self.critical.enter().await;
             session.shutdown().await;

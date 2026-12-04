@@ -50,6 +50,9 @@ impl CoreGeneration {
 
     /// Move on to another core: tasks that talk to an earlier one fall silent, and the window is
     /// told [`Event::CoreReplaced`], so it stops waiting for their answers.
+    ///
+    /// Called before the worker leaves a core, that is before the core stops or the session
+    /// switches away from it, so nothing measured through a core it is leaving reaches the window.
     pub(super) fn advance(&self) {
         let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
         *current = current.wrapping_add(1);

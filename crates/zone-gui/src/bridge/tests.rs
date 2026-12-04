@@ -32,6 +32,7 @@ use super::{
 };
 use crate::store::Store;
 
+mod generation;
 mod probes;
 
 fn free_port() -> u16 {
@@ -373,7 +374,9 @@ struct Answers {
     proxies: &'static str,
     /// How long a delay test takes.
     delay_after: Duration,
-    /// How long every other request but `/version` takes.
+    /// How long `/version` takes, which is how the app attaches.
+    version_after: Duration,
+    /// How long every other request takes.
     data_after: Duration,
 }
 
@@ -399,6 +402,7 @@ impl FakeCore {
         Self::answering(Answers {
             proxies,
             delay_after,
+            version_after: Duration::ZERO,
             data_after: Duration::ZERO,
         })
         .await
@@ -489,7 +493,11 @@ async fn answer(
             .and_then(|all| all["proxies"].get(name).map(ToString::to_string))
     };
     let (status, body) = match path {
-        "/version" => ("200 OK", r#"{"meta":true,"version":"v1.19.0"}"#.to_owned()),
+        "/version" => {
+            tokio::time::sleep(answers.version_after).await;
+            ("200 OK", r#"{"meta":true,"version":"v1.19.0"}"#.to_owned())
+        }
+        "/restart" => ("200 OK", r#"{"status":"ok"}"#.to_owned()),
         delay if delay.ends_with("/delay") => {
             {
                 let mut delays = delays.lock().unwrap();
@@ -526,6 +534,7 @@ async fn a_stop_while_the_session_starts_does_not_wait_for_the_cores_data() {
     let core = FakeCore::answering(Answers {
         proxies: r#"{"proxies":{}}"#,
         delay_after: Duration::ZERO,
+        version_after: Duration::ZERO,
         data_after: Duration::from_secs(30),
     })
     .await;
