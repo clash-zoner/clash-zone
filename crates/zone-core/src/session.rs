@@ -80,9 +80,9 @@ pub enum SessionError {
     SystemProxy(#[from] SysProxyError),
     #[error("this desktop's proxy settings are not supported; point apps at 127.0.0.1:{0}")]
     NoDesktopProxy(u16),
-    /// An attached core runs its own config, which opens no mixed port to point the system
-    /// proxy, the checks or a profile fetch at.
-    #[error("the attached core's own config opens no mixed port")]
+    /// The core reports no mixed port open to point the system proxy, the checks or a profile
+    /// fetch at: an attached core's own config opens none, or the listener did not open.
+    #[error("the core has no mixed port open")]
     NoMixedPort,
     #[error(transparent)]
     Io(#[from] std::io::Error),

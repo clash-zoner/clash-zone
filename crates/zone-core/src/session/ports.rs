@@ -2,20 +2,23 @@
 //! fallback of profile fetches, and the system proxy.
 
 use super::{Session, SessionError};
-use crate::{profiles::FetchRoute, settings::CoreSource, unlock::Route};
+use crate::{profiles::FetchRoute, unlock::Route};
 
 impl Session {
-    /// The mixed port the core serves: the settings' one, which every config the app hands a
-    /// core opens, or for an attached core that runs its own config, the one that config opens,
-    /// which the settings need not match. Fails with [`SessionError::NoMixedPort`] when that
-    /// config opens none.
+    /// The mixed port the core serves, as its `/configs` reports it, for a managed and an
+    /// attached core alike. An active profile is no proof that its config runs: its delivery may
+    /// have failed, and an attached core that restarts goes back to its own config, whose port
+    /// the settings need not match. Fails with [`SessionError::NoMixedPort`] when the core
+    /// reports none open. Only a core that does not answer falls back to the settings' port,
+    /// which every config the app hands a core opens.
     pub async fn mixed_port(&self) -> Result<u16, SessionError> {
-        match (&self.settings.core.source, self.profiles.active()) {
-            (CoreSource::Attach { .. }, None) => match self.client().configs().await?.mixed_port {
+        match self.client().configs().await {
+            Ok(configs) => match configs.mixed_port {
                 0 => Err(SessionError::NoMixedPort),
                 port => Ok(port),
             },
-            (CoreSource::Managed { .. }, _) | (CoreSource::Attach { .. }, Some(_)) => {
+            Err(error) => {
+                tracing::debug!(%error, "the core does not answer; taking the settings' mixed port");
                 Ok(self.settings.core.mixed_port)
             }
         }
