@@ -1,5 +1,7 @@
 //! The window: title bar, sidebar, and the open page, drawn from the shared store.
 
+mod save;
+
 use std::collections::HashSet;
 
 use gpui_kit::{
@@ -10,6 +12,7 @@ use gpui_kit::{
 };
 use zone_core::Switch;
 
+pub use self::save::Draft;
 use crate::{
     bridge::{Command, Commands, Feed},
     pages::{self, PageStates},
@@ -75,7 +78,10 @@ pub struct AppView {
     pub(crate) pages: PageStates,
     /// The feeds this window has asked the worker for.
     feeds: HashSet<Feed>,
-    _store_changed: Subscription,
+    /// Settings changes waiting for their control to stand still (see [`save`]).
+    drafts: save::Drafts,
+    /// The store changing, this window closing, and the app quitting.
+    _subscriptions: [Subscription; 3],
 }
 
 impl AppView {
@@ -89,13 +95,27 @@ impl AppView {
             view.sync_feeds(cx);
             cx.notify();
         });
+        // The view is still alive when its window's close is reported, and it outlives the
+        // window only when something else holds it; so the drafts are saved here.
+        let (this, this_window) = (cx.weak_entity(), window.window_handle().window_id());
+        let closed = cx.on_window_closed(move |cx, closed| {
+            if closed == this_window {
+                _ = this.update(cx, |view, cx| view.flush(cx));
+            }
+        });
+        // In time for the worker only from the first window (see `save`).
+        let quitting = cx.on_app_quit(|view: &mut Self, cx| {
+            view.flush(cx);
+            async {}
+        });
         let mut view = Self {
             store,
             commands,
             page: Page::Home,
             pages: PageStates::default(),
             feeds: HashSet::new(),
-            _store_changed: observed,
+            drafts: save::Drafts::default(),
+            _subscriptions: [observed, closed, quitting],
         };
         view.enter(Page::Home, window, cx);
         cx.on_release(|view: &mut Self, _| {
@@ -112,6 +132,7 @@ impl AppView {
             return;
         }
         let left = std::mem::replace(&mut self.page, page);
+        self.flush(cx);
         if left.heavy() {
             self.drop_state(left);
         }

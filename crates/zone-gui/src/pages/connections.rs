@@ -13,11 +13,11 @@ mod time;
 use std::{
     cell::RefCell,
     rc::Rc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use gpui_kit::{
-    AnyElement, Context, Entity, Role, SharedString, Subscription, Task, Window,
+    AnyElement, Context, Entity, Role, SharedString, Subscription, Window,
     base::TestSupportExt as _,
     component::{
         ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _, WindowExt as _,
@@ -38,14 +38,11 @@ use self::{
     table::{ConnectionsTable, Shared},
 };
 use crate::{
-    app::AppView,
+    app::{AppView, Draft},
     bridge::{Command, Commands, Data, Feed},
     format,
-    store::{Startup, Store},
+    store::Store,
 };
-
-/// How long the columns must stand still before they are saved, so a drag saves once.
-const SAVE_DELAY: Duration = Duration::from_millis(800);
 
 /// What the rows were built from, so a redraw that changed nothing keeps them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,8 +72,6 @@ pub struct State {
     /// Bumped by everything that changes which rows there are, other than a new snapshot.
     revision: u32,
     restore: Restore,
-    /// The wait before the columns are saved; replacing it starts the wait over.
-    save: Option<Task<()>>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -108,9 +103,9 @@ impl State {
                             .delegate_mut()
                             .edit_layout(|layout| layout.resize(widths));
                     });
-                    save_later(view, cx);
+                    save_columns(view, table, cx);
                 }
-                TableEvent::MoveColumn(..) => save_later(view, cx),
+                TableEvent::MoveColumn(..) => save_columns(view, table, cx),
                 TableEvent::SelectRow(_)
                 | TableEvent::SelectColumn(_)
                 | TableEvent::SelectCell(..)
@@ -134,7 +129,6 @@ impl State {
             built: None,
             revision: 0,
             restore: Restore::Pending,
-            save: None,
             _subscriptions: [table_events, filter_events],
         }
     }
@@ -177,34 +171,14 @@ fn change(view: &mut AppView, cx: &mut Context<AppView>, edit: impl FnOnce(&mut 
     }
 }
 
-/// Save the columns once they have stood still for [`SAVE_DELAY`], with the rest of the settings
-/// as the store has them. Nothing is saved before the worker has reported settings, so defaults
-/// never overwrite the user's.
-fn save_later(view: &mut AppView, cx: &mut Context<AppView>) {
-    if let Some(state) = view.pages.connections.as_mut() {
-        state.save = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(SAVE_DELAY).await;
-            _ = this.update(cx, |view, cx| {
-                let Some(state) = view.pages.connections.as_ref() else {
-                    return;
-                };
-                let columns = state.table.read(cx).delegate().layout().preferences();
-                let store = view.store.read(cx);
-                match (
-                    &store.startup,
-                    store.settings.ui.connection_columns == columns,
-                ) {
-                    (Startup::Ready, false) => {
-                        let mut settings = store.settings.clone();
-                        settings.ui.connection_columns = columns;
-                        view.commands
-                            .send(Command::SaveSettings(Box::new(settings)));
-                    }
-                    (Startup::Ready, true) | (Startup::Starting | Startup::Failed(_), _) => {}
-                }
-            });
-        }));
-    }
+/// Save the table's columns once they stand still, so a drag saves once.
+fn save_columns(
+    view: &mut AppView,
+    table: &Entity<TableState<ConnectionsTable>>,
+    cx: &mut Context<AppView>,
+) {
+    let columns = table.read(cx).delegate().layout().preferences();
+    view.save_later(Draft::ConnectionColumns(columns), cx);
 }
 
 /// The realtime streams this page needs while it is open.
@@ -283,7 +257,7 @@ pub fn render(
                                     table.refresh(cx);
                                     cx.notify();
                                 });
-                                save_later(view, cx);
+                                save_columns(view, &table, cx);
                             }
                         });
                     }),

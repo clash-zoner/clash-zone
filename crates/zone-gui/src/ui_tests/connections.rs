@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{AppContext as _, TestAppContext};
 use mihomo_client::{Connection, Connections, Metadata};
 use zone_core::{ColumnPreference, CoreState, Settings, Switch, UiSettings};
 
@@ -330,6 +330,55 @@ fn hiding_a_column_is_saved_once_the_columns_stand_still(cx: &mut TestAppContext
     assert_eq!(
         (before, headers(&mut ui).len(), at_once, ui.sent()),
         (10, 9, vec![], vec![Command::SaveSettings(Box::new(hidden))])
+    );
+}
+
+/// The connections page over a running core with the network column just hidden, before the
+/// columns stood still long enough to be saved; and the settings that save will hold.
+fn network_just_hidden(cx: &mut TestAppContext) -> (Ui<'_>, Settings) {
+    let mut ui = open(cx);
+    ui.receive(Event::Core(CoreState::Running {
+        version: "1.19.34".into(),
+    }));
+    ui.click("nav-connections");
+    ui.click("connection-columns");
+    ui.click("connection-column-network");
+    ui.sent();
+    let mut hidden = narrow_columns();
+    hidden.ui.connection_columns[1].visible = false;
+    (ui, hidden)
+}
+
+/// The settings saves among the commands sent since the last look.
+fn saves(ui: &mut Ui) -> Vec<Command> {
+    ui.sent()
+        .into_iter()
+        .filter(|command| matches!(command, Command::SaveSettings(_)))
+        .collect()
+}
+
+#[gpui_kit::test]
+fn leaving_the_page_saves_the_columns_at_once(cx: &mut TestAppContext) {
+    let (mut ui, hidden) = network_just_hidden(cx);
+    ui.click("nav-home");
+    let on_leaving = saves(&mut ui);
+    wait(&mut ui, Duration::from_millis(900));
+    assert_eq!(
+        (on_leaving, saves(&mut ui)),
+        (vec![Command::SaveSettings(Box::new(hidden))], vec![])
+    );
+}
+
+#[gpui_kit::test]
+fn closing_the_window_saves_the_columns_at_once(cx: &mut TestAppContext) {
+    let (mut ui, hidden) = network_just_hidden(cx);
+    ui.cx
+        .update_window(ui.window, |_, window, _| window.remove_window())
+        .expect("the window closed");
+    ui.settle();
+    assert_eq!(
+        saves(&mut ui),
+        vec![Command::SaveSettings(Box::new(hidden))]
     );
 }
 

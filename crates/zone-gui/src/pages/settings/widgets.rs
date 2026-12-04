@@ -4,6 +4,8 @@
 //! Every control follows the same cycle. It is filled from the settings the worker reported
 //! (`read`), and a change by the user goes back as a copy of those settings in a
 //! `Command::SaveSettings` (`save`); the control itself keeps no other state of the setting.
+//! A control that changes many times a second hands its value to [`AppView::save_later`]
+//! instead.
 
 mod controls;
 
@@ -17,17 +19,12 @@ use gpui_kit::{
 use zone_core::{Settings, Switch};
 
 pub use self::controls::{Binder, Choice, Fill, Invalid, Kind, Pick, Text, picked};
-use crate::{app::AppView, bridge::Command};
+use crate::app::AppView;
 
-/// Ask the worker to save the current settings with `edit` applied, unless that changes nothing.
-pub fn save(view: &AppView, cx: &App, edit: impl FnOnce(&mut Settings)) {
-    let current = &view.store.read(cx).settings;
-    let mut next = current.clone();
-    edit(&mut next);
-    match &next == current {
-        true => {}
-        false => view.commands.send(Command::SaveSettings(Box::new(next))),
-    }
+/// Ask the worker to save the current settings with `edit` applied, unless that changes nothing;
+/// see [`AppView::save`].
+pub fn save(view: &mut AppView, cx: &App, edit: impl FnOnce(&mut Settings)) {
+    view.save(cx, edit)
 }
 
 /// A titled group of rows with a hairline between each two.

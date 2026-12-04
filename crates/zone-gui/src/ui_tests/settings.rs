@@ -1,11 +1,11 @@
-use std::{net::SocketAddr, path::PathBuf};
+use std::{net::SocketAddr, path::PathBuf, time::Duration};
 
-use gpui_kit::{AppContext as _, TestAppContext, px, size};
+use gpui_kit::{AppContext as _, TestAppContext, point, px, size, test::TestWindowExt as _};
 use mihomo_client::LogLevel;
 use zone_core::{
     AttachEndpoint, BackupSchedule, BackupSettings, ConfigDelivery, ControllerSettings,
-    CoreSettings, CoreSource, HotkeySettings, ProfileSettings, RemoteBackup, Settings, Switch,
-    SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings, WebDavSettings,
+    CoreSettings, CoreSource, CoreState, HotkeySettings, ProfileSettings, RemoteBackup, Settings,
+    Switch, SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings, WebDavSettings,
 };
 
 use super::Ui;
@@ -30,10 +30,11 @@ fn prepare(ui: &mut Ui) {
     ui.act(|window, _| window.activate_window());
 }
 
-/// Open the settings page with `settings` as the worker reported them, and forget what opening
-/// it asked for.
+/// Open the settings page with `settings` as the worker reported them, after the core's state as
+/// the worker does, and forget what opening it asked for.
 fn open(ui: &mut Ui, settings: &Settings) {
     prepare(ui);
+    ui.receive(Event::Core(CoreState::Stopped));
     ui.receive(Event::Settings(Box::new(settings.clone())));
     ui.click("nav-settings");
     frames(ui);
@@ -439,6 +440,49 @@ fn the_accent_resets_and_closing_to_the_tray_switches(cx: &mut TestAppContext) {
                 ..Settings::default()
             },
         ]
+    );
+}
+
+#[gpui_kit::test]
+fn dragging_the_accent_saves_once_it_stands_still(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    let customized = Settings {
+        ui: UiSettings {
+            accent: Some("#3366cc".into()),
+            ..UiSettings::default()
+        },
+        ..Settings::default()
+    };
+    open(&mut ui, &customized);
+    ui.click("settings-accent");
+    // The picker's second tab holds its sliders; the kit numbers its tabs.
+    ui.act(|window, cx| window.within("mode").click(1_usize, cx));
+    let hue = ui
+        .cx
+        .update_window(ui.window, |_, window, cx| {
+            window.render_frame(cx);
+            // Each slider's thumb, top to bottom: hue, saturation, lightness, alpha.
+            window.find_all(("slider-thumb", 0_u32))[0]
+                .bounds()
+                .center()
+        })
+        .expect("the window closed");
+    // Past the end of the track, which takes the hue round to red.
+    ui.act(|window, cx| window.drag(hue, point(hue.x + px(400.), hue.y), cx));
+    let while_dragging = ui.sent();
+    ui.advance(Duration::from_millis(900));
+    assert_eq!(
+        (while_dragging, ui.sent()),
+        (
+            vec![],
+            vec![Command::SaveSettings(Box::new(Settings {
+                ui: UiSettings {
+                    accent: Some("#cc3333".into()),
+                    ..UiSettings::default()
+                },
+                ..Settings::default()
+            }))]
+        )
     );
 }
 

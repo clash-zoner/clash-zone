@@ -2,8 +2,11 @@
 //!
 //! Saving is all this page does: the app re-applies the appearance whenever the settings arrive.
 
+use std::cell::RefCell;
+
 use gpui_kit::{
     AnyElement, Context, Entity, Hsla, Rgba,
+    base::TestSupportExt as _,
     component::{
         StyledExt as _,
         button::Button,
@@ -17,7 +20,10 @@ use rust_i18n::t;
 use zone_core::{Settings, Switch, ThemeMode};
 
 use super::widgets::{Binder, Choice, Pick, pick_row, save, section, setting, switch_row, toggled};
-use crate::{app::AppView, locale::Locale};
+use crate::{
+    app::{AppView, Draft},
+    locale::Locale,
+};
 
 pub struct Controls {
     theme: Pick<ThemeMode>,
@@ -49,21 +55,30 @@ impl Controls {
         let subscription = binder.cx.subscribe_in(
             &accent,
             binder.window,
+            // The sliders report every step of a drag: the accent shows at once and is saved once
+            // the drag stands still.
             |view, _, event: &ColorPickerEvent, _, cx| match event {
                 ColorPickerEvent::Change(picked) => {
-                    save(view, cx, |settings| settings.ui.accent = picked.map(hex))
+                    let accent = picked.map(hex);
+                    crate::palette::apply(accent.as_deref(), cx);
+                    cx.refresh_windows();
+                    view.save_later(Draft::Accent(accent), cx);
                 }
             },
         );
         binder.subscriptions.push(subscription);
-        let filled = accent.clone();
+        // Refilled only when the saved accent changed, so settings that arrive while a drag
+        // waits to be saved do not put the picker back.
+        let (filled, before) = (accent.clone(), RefCell::new(None));
         binder.fills.push(Box::new(move |settings, window, cx| {
-            filled.update(cx, |picker, cx| {
-                match settings.ui.accent.as_deref().and_then(color) {
+            let saved = settings.ui.accent.clone();
+            match before.replace(Some(saved.clone())) == Some(saved.clone()) {
+                true => {}
+                false => filled.update(cx, |picker, cx| match saved.as_deref().and_then(color) {
                     Some(accent) => picker.set_value(accent, window, cx),
                     None => picker.clear_value(window, cx),
-                }
-            })
+                }),
+            }
         }));
         let mut families = binder.cx.text_system().all_font_names();
         families.sort_unstable();
@@ -129,8 +144,14 @@ pub fn render(controls: &Controls, settings: &Settings, cx: &Context<AppView>) -
                     .h_flex()
                     .gap_2()
                     .child(
-                        ColorPicker::new(&controls.accent)
-                            .accessibility_label(t!("settings.appearance.accent")),
+                        div()
+                            .id("settings-accent")
+                            .test_support()
+                            .accessibility_id("settings-accent")
+                            .child(
+                                ColorPicker::new(&controls.accent)
+                                    .accessibility_label(t!("settings.appearance.accent")),
+                            ),
                     )
                     .child(
                         Button::new("settings-accent-reset")
