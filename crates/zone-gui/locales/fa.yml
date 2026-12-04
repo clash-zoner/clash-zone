@@ -315,6 +315,8 @@ settings.network.system_proxy: پروکسی سیستم
 settings.network.system_proxy_hint: تنظیمات پروکسی دسکتاپ را به سمت هسته هدایت می‌کند.
 settings.network.bypass: فهرست استثنا
 settings.network.bypass_hint: میزبان‌ها و شبکه‌هایی که از پروکسی عبور نمی‌کنند، هر کدام در یک خط.
+settings.network.exit_ip: "نمایش IP خروجی"
+settings.network.exit_ip_hint: "تا وقتی صفحهٔ خانه باز است، هر 5 دقیقه از طریق پروکسی IP و موقعیت شما را از سرویس‌های عمومی می‌پرسد."
 settings.subscriptions.title: اشتراک‌ها
 settings.subscriptions.user_agent: User-Agent
 settings.subscriptions.user_agent_hint: هنگام دانلود اشتراک ارسال می‌شود؛ ارائه‌دهنده‌ها قالب پیکربندی را بر اساس آن انتخاب می‌کنند.

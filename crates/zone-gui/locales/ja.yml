@@ -315,6 +315,8 @@ settings.network.system_proxy: システムプロキシ
 settings.network.system_proxy_hint: デスクトップのプロキシ設定をコアに向けます。
 settings.network.bypass: 除外リスト
 settings.network.bypass_hint: プロキシを経由しないホストとネットワークを 1 行に 1 つずつ入力します。
+settings.network.exit_ip: "出口 IP を表示"
+settings.network.exit_ip_hint: "ホームを開いている間、5 分ごとにプロキシ経由で公開サービスに IP アドレスと所在地を問い合わせます。"
 settings.subscriptions.title: サブスクリプション
 settings.subscriptions.user_agent: User-Agent
 settings.subscriptions.user_agent_hint: サブスクリプションのダウンロード時に送信されます。提供元はこれを基に設定の形式を選びます。

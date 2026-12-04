@@ -315,6 +315,8 @@ settings.network.system_proxy: Proxy do sistema
 settings.network.system_proxy_hint: Aponta as configurações de proxy da área de trabalho para o núcleo.
 settings.network.bypass: Lista de exceções
 settings.network.bypass_hint: Hosts e redes que não passam pelo proxy, um por linha.
+settings.network.exit_ip: "Mostrar o IP de saída"
+settings.network.exit_ip_hint: "Enquanto o Início estiver aberto, consulta serviços públicos pelo proxy a cada 5 minutos para obter seu IP e localização."
 settings.subscriptions.title: Assinaturas
 settings.subscriptions.user_agent: User-Agent
 settings.subscriptions.user_agent_hint: Enviado ao baixar uma assinatura; os provedores escolhem o formato da configuração com base nele.

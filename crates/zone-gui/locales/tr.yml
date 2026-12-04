@@ -315,6 +315,8 @@ settings.network.system_proxy: Sistem proxy'si
 settings.network.system_proxy_hint: Masaüstünün proxy ayarlarını çekirdeğe yönlendirir.
 settings.network.bypass: Hariç tutma listesi
 settings.network.bypass_hint: Proxy kullanmayacak host ve ağlar, her satıra bir tane.
+settings.network.exit_ip: "Çıkış IP'sini göster"
+settings.network.exit_ip_hint: "Ana sayfa açıkken her 5 dakikada bir proxy üzerinden genel hizmetlere IP adresinizi ve konumunuzu sorar."
 settings.subscriptions.title: Abonelikler
 settings.subscriptions.user_agent: User-Agent
 settings.subscriptions.user_agent_hint: Abonelik indirilirken gönderilir; sağlayıcılar yapılandırma biçimini buna göre seçer.

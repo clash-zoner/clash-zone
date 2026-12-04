@@ -315,6 +315,8 @@ settings.network.system_proxy: Системный прокси
 settings.network.system_proxy_hint: Направить системные настройки прокси на ядро.
 settings.network.bypass: Список исключений
 settings.network.bypass_hint: Хосты и сети, которые обходят прокси, по одному в строке.
+settings.network.exit_ip: "Показывать внешний IP"
+settings.network.exit_ip_hint: "Пока открыта главная страница, раз в 5 минут узнаёт ваш IP и местоположение у публичных сервисов через прокси."
 settings.subscriptions.title: Подписки
 settings.subscriptions.user_agent: User-Agent
 settings.subscriptions.user_agent_hint: Отправляется при загрузке подписки; по нему провайдер выбирает формат конфигурации.

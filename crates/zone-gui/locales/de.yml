@@ -315,6 +315,8 @@ settings.network.system_proxy: System-Proxy
 settings.network.system_proxy_hint: Die Proxy-Einstellungen des Desktops auf den Kern richten.
 settings.network.bypass: Ausnahmeliste
 settings.network.bypass_hint: Hosts und Netze, die den Proxy umgehen, einer pro Zeile.
+settings.network.exit_ip: "Ausgangs-IP anzeigen"
+settings.network.exit_ip_hint: "Solange die Übersicht geöffnet ist, fragt sie alle 5 Minuten über den Proxy öffentliche Dienste nach IP und Standort."
 settings.subscriptions.title: Abonnements
 settings.subscriptions.user_agent: User-Agent
 settings.subscriptions.user_agent_hint: Wird beim Herunterladen eines Abonnements gesendet; Anbieter wählen danach das Konfigurationsformat.

@@ -315,6 +315,8 @@ settings.network.system_proxy: Proksi sistem
 settings.network.system_proxy_hint: Arahkan pengaturan proksi desktop ke inti.
 settings.network.bypass: Daftar pengecualian
 settings.network.bypass_hint: Host dan jaringan yang tidak melewati proksi, satu per baris.
+settings.network.exit_ip: "Tampilkan IP keluar"
+settings.network.exit_ip_hint: "Selama Beranda terbuka, menanyakan IP dan lokasi Anda ke layanan publik melalui proksi setiap 5 menit."
 settings.subscriptions.title: Langganan
 settings.subscriptions.user_agent: User-Agent
 settings.subscriptions.user_agent_hint: Dikirim saat mengunduh langganan; penyedia memilih format konfigurasi berdasarkan nilai ini.

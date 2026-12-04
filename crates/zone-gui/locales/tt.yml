@@ -315,6 +315,8 @@ settings.network.system_proxy: Система проксие
 settings.network.system_proxy_hint: Эш өстәленең прокси көйләүләрен үзәккә юнәлтә.
 settings.network.bypass: Читләтү исемлеге
 settings.network.bypass_hint: Проксины читләтеп узучы хостлар һәм челтәрләр, һәр юлга берәү.
+settings.network.exit_ip: "Чыгу IP-ын күрсәтү"
+settings.network.exit_ip_hint: "Баш бит ачык чакта, һәр 5 минут саен прокси аша ачык хезмәтләрдән IP-ыгызны һәм урыныгызны сорый."
 settings.subscriptions.title: Язылулар
 settings.subscriptions.user_agent: User-Agent
 settings.subscriptions.user_agent_hint: Язылуны йөкләгәндә җибәрелә; провайдерлар аның буенча конфигурация форматын сайлый.

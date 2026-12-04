@@ -315,6 +315,8 @@ settings.network.system_proxy: وكيل النظام
 settings.network.system_proxy_hint: توجيه إعدادات الوكيل في سطح المكتب إلى النواة.
 settings.network.bypass: قائمة الاستثناء
 settings.network.bypass_hint: المضيفات والشبكات التي تتجاوز الوكيل، واحد في كل سطر.
+settings.network.exit_ip: "إظهار عنوان IP الخارجي"
+settings.network.exit_ip_hint: "ما دامت الصفحة الرئيسية مفتوحة، تستعلم كل 5 دقائق عبر الوكيل من خدمات عامة عن عنوان IP وموقعك."
 settings.subscriptions.title: الاشتراكات
 settings.subscriptions.user_agent: User-Agent
 settings.subscriptions.user_agent_hint: يُرسل عند تنزيل اشتراك؛ ويختار المزوّدون صيغة التكوين بناءً عليه.

@@ -315,6 +315,8 @@ settings.network.system_proxy: 系統代理
 settings.network.system_proxy_hint: 將桌面環境的代理設定指向核心。
 settings.network.bypass: 略過清單
 settings.network.bypass_hint: 不經過代理的主機與網段，每行一個。
+settings.network.exit_ip: "顯示出口 IP"
+settings.network.exit_ip_hint: "首頁開啟時，每 5 分鐘透過代理向公共服務查詢你的 IP 與位置。"
 settings.subscriptions.title: 訂閱
 settings.subscriptions.user_agent: User-Agent
 settings.subscriptions.user_agent_hint: 下載訂閱時傳送；服務商會據此決定設定檔格式。
