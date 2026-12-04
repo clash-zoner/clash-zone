@@ -323,6 +323,9 @@ fn push_bounded<T>(ring: &mut VecDeque<T>, items: impl IntoIterator<Item = T>, c
 }
 
 #[cfg(test)]
+mod properties;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use mihomo_client::{DelayRecord, ProxyKind};
