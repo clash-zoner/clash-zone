@@ -4,6 +4,7 @@
 mod autostart;
 mod backup;
 mod change;
+mod core_events;
 mod delay;
 mod feeds;
 mod handle;

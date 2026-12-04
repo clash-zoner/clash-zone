@@ -34,12 +34,15 @@ use crate::{
 };
 
 /// Whether the session may touch the desktop's proxy settings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DesktopIntegration {
     /// Use the desktop's proxy backend when one is detected.
     Detect,
     /// Never touch the desktop: tests, probes, and users who set the proxy themselves.
     Disabled,
+    /// This backend in place of the one this machine's desktop calls for: for callers that run
+    /// the desktop's tools their own way, such as tests that point GNOME's at a throwaway keyfile.
+    Backend(DesktopProxy),
 }
 
 /// On or off, for the system proxy.
@@ -125,18 +128,9 @@ impl Session {
         let backend = match desktop {
             DesktopIntegration::Detect => DesktopProxy::detect(),
             DesktopIntegration::Disabled => None,
+            DesktopIntegration::Backend(backend) => Some(backend),
         };
         Self::boot(paths, backend).await
-    }
-
-    /// [`Session::start`] with `backend` as the desktop's proxy instead of the one this machine's
-    /// desktop calls for: for callers that run the desktop's tools their own way, such as tests
-    /// that point GNOME's at a throwaway keyfile.
-    pub async fn start_with_desktop(
-        paths: AppPaths,
-        backend: DesktopProxy,
-    ) -> Result<Self, SessionError> {
-        Self::boot(paths, Some(backend)).await
     }
 
     #[tracing::instrument(skip_all, fields(home = %paths.home().display()), err)]

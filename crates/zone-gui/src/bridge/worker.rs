@@ -97,7 +97,7 @@ impl Worker {
         // core it started would have no owner to stop it.
         let started = {
             let _critical = self.critical.enter().await;
-            Session::start(self.paths.clone(), self.desktop).await
+            Session::start(self.paths.clone(), self.desktop.clone()).await
         };
         match started {
             Ok(session) => {
@@ -268,37 +268,6 @@ impl Worker {
                         self.notice(Severity::Error, message);
                     })
             }
-        }
-    }
-
-    async fn on_core_event(&mut self, event: CoreEvent) {
-        match event {
-            // A scheduled update of the running profile reloaded the core: its groups, nodes and
-            // rules are new, as after an update the user asked for.
-            CoreEvent::ProfileUpdated { id } => match &self.session {
-                Some(session)
-                    if session
-                        .profiles()
-                        .active()
-                        .is_some_and(|active| active.id == id) =>
-                {
-                    self.after_profile_change().await;
-                }
-                Some(session) => self.send(profiles_event(session)),
-                None => {}
-            },
-            CoreEvent::ProfileUpdateFailed { id, reason } => {
-                let name = self
-                    .session
-                    .as_ref()
-                    .and_then(|session| session.profiles().get(&id))
-                    .map_or_else(|| id.to_string(), |profile| profile.name);
-                self.notice(
-                    Severity::Error,
-                    t!("notice.update_failed", name = name, reason = reason),
-                );
-            }
-            CoreEvent::Notice { message } => self.notice(Severity::Info, message),
         }
     }
 }

@@ -40,6 +40,8 @@ mod quit;
 mod scheduled;
 mod selection;
 mod settings;
+#[cfg(target_os = "linux")]
+mod system_proxy;
 
 fn free_port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
@@ -84,8 +86,17 @@ fn stop_requests(
     StopRequests::with_signals(lifecycle, window, Box::pin(signals))
 }
 
-/// The worker for `paths` as [`super::start`] runs it, without a tray icon; it is given 20 s.
+/// The worker for `paths` as [`super::start`] runs it, without a tray icon or the desktop's
+/// proxy; it is given 20 s.
 async fn start(paths: &AppPaths) -> (impl Future<Output = Result<(), Elapsed>>, Window) {
+    start_with(paths, DesktopIntegration::Disabled).await
+}
+
+/// [`start`] with `desktop` for the system proxy.
+async fn start_with(
+    paths: &AppPaths,
+    desktop: DesktopIntegration,
+) -> (impl Future<Output = Result<(), Elapsed>>, Window) {
     let Ok(Instance::Primary(instance)) = Instance::acquire(paths).await else {
         panic!("a fresh home has no running instance");
     };
@@ -95,7 +106,7 @@ async fn start(paths: &AppPaths) -> (impl Future<Output = Result<(), Elapsed>>, 
     let (signals, signalled) = unbounded_channel();
     let worker = worker::run(
         paths.clone(),
-        DesktopIntegration::Disabled,
+        desktop,
         instance,
         Tray::detached(events.clone()),
         Inbox {

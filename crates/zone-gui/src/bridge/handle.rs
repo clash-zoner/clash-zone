@@ -271,7 +271,7 @@ impl Worker {
                 if self.report(applied).is_some() {
                     self.notice(Severity::Success, t!("notice.config_reloaded"));
                 }
-                self.refresh_all(&RUNNING_CONFIG).await;
+                self.after_profile_change().await;
             }
             Command::SetSystemProxy(switch) => {
                 let done = {
@@ -372,9 +372,13 @@ impl Worker {
         }
     }
 
+    /// The core may run another config: show it, with the profiles and the system proxy. Handing
+    /// the core a config can move its mixed port, and the system proxy follows it there, or is
+    /// off when the desktop refused to follow, whether or not the core took the config.
     pub(super) async fn after_profile_change(&mut self) {
         if let Some(session) = &self.session {
             self.send(profiles_event(session));
+            self.send(Event::SystemProxy(session.system_proxy()));
             self.tray.update(session);
         }
         self.refresh_all(&RUNNING_CONFIG).await;

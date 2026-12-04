@@ -13,9 +13,10 @@ use std::{
 };
 
 use zone_core::{
-    AppPaths, CoreSettings, DesktopProxy, DesktopSnapshot, FetchRoute, GnomeProxy, GnomeSetting,
-    GnomeSnapshot, ManualProxy, ProcessRunner, ProfileSettings, ProfileStore, Session,
-    SessionError, Settings, Switch, SystemProxy, SystemProxySettings, enable_system_proxy,
+    AppPaths, CoreSettings, DesktopIntegration, DesktopProxy, DesktopSnapshot, FetchRoute,
+    GnomeProxy, GnomeSetting, GnomeSnapshot, ManualProxy, ProcessRunner, ProfileSettings,
+    ProfileStore, Session, SessionError, Settings, Switch, SystemProxy, SystemProxySettings,
+    enable_system_proxy,
 };
 
 use support::{attach_with, free_port, home, own_config_core};
@@ -105,7 +106,7 @@ async fn the_system_proxy_follows_a_new_core_source_to_the_port_it_serves() {
     proxy_on(&paths);
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
-    let mut session = Session::start_with_desktop(paths, desktop.clone())
+    let mut session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
         .await
         .unwrap();
     let managed = desktop.snapshot().await.unwrap();
@@ -143,7 +144,7 @@ async fn the_system_proxy_follows_an_attached_core_onto_the_first_profile_it_run
     proxy_on(&paths);
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
-    let mut session = Session::start_with_desktop(paths, desktop.clone())
+    let mut session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
         .await
         .unwrap();
     let own_port = core.configs().await.unwrap().mixed_port;
@@ -216,7 +217,7 @@ async fn the_system_proxy_follows_the_core_when_an_update_of_the_active_profile_
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
     // The active profile does not reach the core, which keeps its own config and port.
-    let mut session = Session::start_with_desktop(paths, desktop.clone())
+    let mut session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
         .await
         .unwrap();
     let own_port = core.configs().await.unwrap().mixed_port;
@@ -265,7 +266,7 @@ async fn the_system_proxy_follows_the_core_when_a_reload_after_an_edit_moves_it(
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
     // The active profile does not reach the core, which keeps its own config and port.
-    let mut session = Session::start_with_desktop(paths, desktop.clone())
+    let mut session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
         .await
         .unwrap();
     let own_port = core.configs().await.unwrap().mixed_port;
@@ -304,7 +305,7 @@ async fn a_re_point_the_desktop_refuses_reports_the_proxy_as_the_desktop_has_it(
         .unwrap();
     let refused = free_port();
     let desktop = refusing_desktop(config_home.path(), bin.path(), refused);
-    let mut session = Session::start_with_desktop(paths.clone(), desktop.clone())
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Backend(desktop.clone()))
         .await
         .unwrap();
     let first = session.settings().core.mixed_port;
@@ -369,15 +370,17 @@ async fn a_proxy_a_crash_left_on_is_restored_when_the_settings_or_profiles_do_no
         };
         enable_system_proxy(&paths, &desktop, &proxy).await.unwrap();
         breakage(&paths);
-        let failed = match Session::start_with_desktop(paths.clone(), desktop.clone()).await {
-            Ok(session) => {
-                session.shutdown().await;
-                "nothing"
-            }
-            Err(SessionError::Settings(_)) => "settings",
-            Err(SessionError::Profile(_)) => "profiles",
-            Err(other) => panic!("start failed on something else: {other}"),
-        };
+        let failed =
+            match Session::start(paths.clone(), DesktopIntegration::Backend(desktop.clone())).await
+            {
+                Ok(session) => {
+                    session.shutdown().await;
+                    "nothing"
+                }
+                Err(SessionError::Settings(_)) => "settings",
+                Err(SessionError::Profile(_)) => "profiles",
+                Err(other) => panic!("start failed on something else: {other}"),
+            };
         outcomes.push((
             failed,
             desktop.snapshot().await.unwrap(),
