@@ -72,8 +72,11 @@ pub enum Effect {
 pub struct Store {
     pub startup: Startup,
     pub core: CoreState,
-    /// The settings in effect, as the worker reported them.
+    /// The settings in effect, as the worker reported them; the defaults until it has (see
+    /// [`Store::reported_settings`]).
     pub settings: Settings,
+    /// Settings reports ever received.
+    pub settings_received: u64,
     /// Saves the worker has not answered yet. A change builds on the last of them, not on
     /// `settings`, so two changes made before the worker answers the first both stay.
     pub unanswered: Option<Unanswered>,
@@ -130,7 +133,10 @@ impl Store {
                 self.startup = Startup::Ready;
                 self.core = state;
             }
-            Event::Settings(settings) => self.settings = *settings,
+            Event::Settings(settings) => {
+                self.settings_received += 1;
+                self.settings = *settings;
+            }
             // Once all are answered, `settings` holds what became of the last, whether the
             // worker took it or put the old settings back.
             Event::SaveAnswered => {
@@ -233,6 +239,16 @@ impl Store {
             saves: saves.saturating_add(1),
             last: settings,
         });
+    }
+
+    /// The settings in effect, once the worker has reported them. Before that `settings` holds
+    /// the defaults the store starts with, which are no one's settings, and a running core does
+    /// not tell they are known: a session reports the core's state first.
+    pub fn reported_settings(&self) -> Option<&Settings> {
+        match self.settings_received {
+            0 => None,
+            1.. => Some(&self.settings),
+        }
     }
 
     /// The settings a change builds on: the last the window sent while the worker has not
@@ -495,6 +511,7 @@ mod tests {
                 with_port(2),
                 Store {
                     settings: with_port(2),
+                    settings_received: 2,
                     ..Store::default()
                 }
             )

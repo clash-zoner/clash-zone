@@ -69,7 +69,9 @@ impl State {
                     let store = view.store.read(cx);
                     if view.page == Page::Home
                         && store.core_running()
-                        && store.settings.ui.show_exit_ip
+                        && store
+                            .reported_settings()
+                            .is_some_and(|settings| settings.ui.show_exit_ip)
                     {
                         ask(view, cx);
                     }
@@ -107,8 +109,8 @@ impl State {
     }
 
     /// Take in what the store now holds: end the wait once its answer arrived, and make the
-    /// opening lookup as soon as the core is up, unless an address is already known or the user
-    /// turned the lookup off.
+    /// opening lookup as soon as the core is up and the settings are known, unless an address is
+    /// already known or the user turned the lookup off.
     pub(super) fn sync(&mut self, store: &Store, commands: &Commands, cx: &Context<AppView>) {
         match self.lookup {
             Lookup::Waiting { answers, cores }
@@ -121,7 +123,10 @@ impl State {
         }
         match (
             self.opening,
-            store.core_running() && store.settings.ui.show_exit_ip,
+            store.core_running()
+                && store
+                    .reported_settings()
+                    .is_some_and(|settings| settings.ui.show_exit_ip),
             store.ip.is_some(),
         ) {
             (Opening::Pending, true, false) => {

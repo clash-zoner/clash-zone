@@ -364,18 +364,22 @@ fn the_traffic_card_shows_rates_totals_and_the_chart_range(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
-fn the_exit_ip_is_looked_up_once_the_core_runs(cx: &mut TestAppContext) {
+fn the_exit_ip_is_looked_up_once_the_core_runs_and_the_settings_are_known(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     ui.find("home-ip-empty");
     let before_core = ui.sent().contains(&Command::LookupIp);
+    // As a started session reports them: the core's state, then the settings.
     ui.receive(running());
+    ui.find("home-ip-empty");
+    let before_settings = ui.sent().contains(&Command::LookupIp);
+    ui.receive(Event::Settings(Box::default()));
     ui.find("home-ip-empty");
     let opening = ui.sent();
     ui.receive(Event::Memory(Memory::default()));
     ui.find("home-ip-empty");
     assert_eq!(
-        (before_core, opening, ui.sent()),
-        (false, vec![Command::LookupIp], vec![])
+        (before_core, before_settings, opening, ui.sent()),
+        (false, false, vec![Command::LookupIp], vec![])
     );
 }
 
@@ -442,6 +446,7 @@ fn the_exit_ip_refreshes_every_five_minutes_only_on_home(cx: &mut TestAppContext
     let mut ui = Ui::open(cx);
     ui.receive(Event::IpInfo(Ok(tokyo())));
     ui.receive(running());
+    ui.receive(Event::Settings(Box::default()));
     ui.find("home-ip-address");
     ui.sent();
     ui.advance(Duration::from_secs(4 * 60));
@@ -462,8 +467,9 @@ fn a_turned_off_exit_ip_hides_the_card_and_never_looks(cx: &mut TestAppContext) 
     let mut ui = Ui::open(cx);
     let mut settings = Settings::default();
     settings.ui.show_exit_ip = false;
-    ui.receive(Event::Settings(Box::new(settings)));
+    // As a started session reports them: the core's state, then the settings.
     ui.receive(running());
+    ui.receive(Event::Settings(Box::new(settings)));
     ui.advance(Duration::from_secs(6 * 60));
     assert_eq!(
         (

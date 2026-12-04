@@ -120,7 +120,13 @@ fn the_sidebar_is_not_saved_before_the_worker_reports_the_settings(cx: &mut Test
     let mut ui = Ui::open(cx);
     ui.sent();
     ui.click("sidebar-toggle");
-    assert_eq!(ui.sent(), vec![]);
+    let starting = ui.sent();
+    // A started session reports the core's state first, then the settings.
+    ui.receive(Event::Core(CoreState::Running {
+        version: "1.19.34".into(),
+    }));
+    ui.click("sidebar-toggle");
+    assert_eq!((starting, ui.sent()), (vec![], vec![]));
 }
 
 #[gpui_kit::test]
