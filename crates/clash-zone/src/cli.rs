@@ -144,6 +144,82 @@ mod tests {
         );
     }
 
+    /// Every argument list of up to four flags, for both flavors, against a model in which the last
+    /// flag of each kind wins. Each kind depends only on its own last flag, so four flags already
+    /// put every pair of kinds, and every pair within a kind, in both orders.
+    #[test]
+    fn the_last_flag_of_each_kind_decides_for_every_short_command_line() {
+        let link = "clash://install-config?url=https://a";
+        let flags: [&[&str]; 8] = [
+            &["--desktop"],
+            &["--no-desktop"],
+            &["--headless"],
+            &["--show"],
+            &["--toggle-window"],
+            &[link],
+            &["--open-url", "clash://other"],
+            &["--home", "/tmp/z"],
+        ];
+        let mut lines: Vec<Vec<usize>> = vec![vec![]];
+        let mut frontier = lines.clone();
+        for _ in 0..4 {
+            frontier = frontier
+                .iter()
+                .flat_map(|line| {
+                    (0..flags.len()).map(move |flag| [line.as_slice(), &[flag]].concat())
+                })
+                .collect();
+            lines.extend(frontier.clone());
+        }
+        let (parsed, modelled): (Vec<_>, Vec<_>) = [BuildFlavor::Release, BuildFlavor::Debug]
+            .into_iter()
+            .flat_map(|flavor| lines.iter().map(move |line| (flavor, line)))
+            .map(|(flavor, line)| {
+                let args = line
+                    .iter()
+                    .flat_map(|flag| flags[*flag].iter().map(|arg| (*arg).to_owned()))
+                    .collect::<Vec<_>>();
+                // A debug build leaves the desktop alone unless told otherwise (172982f).
+                let desktop = line
+                    .iter()
+                    .rev()
+                    .find_map(|flag| match *flag {
+                        0 => Some(DesktopIntegration::Detect),
+                        1 => Some(DesktopIntegration::Disabled),
+                        _ => None,
+                    })
+                    .unwrap_or(match flavor {
+                        BuildFlavor::Release => DesktopIntegration::Detect,
+                        BuildFlavor::Debug => DesktopIntegration::Disabled,
+                    });
+                let home = line.contains(&7).then(|| PathBuf::from("/tmp/z"));
+                // A link or a window flag always goes to the window, which starts the app when
+                // none runs (4f8b7f5).
+                let request = line.iter().rev().find_map(|flag| match *flag {
+                    2 => Some(None),
+                    3 => Some(Some(InstanceMessage::Show)),
+                    4 => Some(Some(InstanceMessage::ToggleWindow)),
+                    5 => Some(Some(InstanceMessage::OpenUrl(link.to_owned()))),
+                    6 => Some(Some(InstanceMessage::OpenUrl("clash://other".to_owned()))),
+                    _ => None,
+                });
+                let model = match request.unwrap_or(Some(InstanceMessage::Show)) {
+                    Some(request) => Invocation::Gui {
+                        home,
+                        desktop,
+                        request,
+                    },
+                    None => Invocation::Headless { home, desktop },
+                };
+                (
+                    (flavor, args.clone(), parse(args.clone(), flavor)),
+                    (flavor, args, Ok(model)),
+                )
+            })
+            .unzip();
+        assert_eq!((parsed.len(), parsed), (2 * 4681, modelled));
+    }
+
     #[test]
     fn a_debug_build_touches_the_desktop_only_when_asked() {
         let gui = |desktop| {
