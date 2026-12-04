@@ -6,17 +6,27 @@ use crate::{atomic::write_atomic, paths::AppPaths};
 
 use super::{ManualProxy, SysProxyError, SystemProxy};
 
-/// Proof that the desktop's previous proxy settings are on disk.
+/// Proof that the desktop's previous proxy settings are on disk, holding the snapshot that is.
 ///
 /// [`SystemProxy::apply`] requires one, and only [`enable_system_proxy`] can make one, after it
-/// has written the restore file. Applying without a saved snapshot does not compile.
+/// has written the restore file. Applying without a saved snapshot does not compile, and the
+/// snapshot `apply` is handed is the one a restore would put back.
 #[derive(Debug)]
-pub struct SnapshotSaved {
-    #[expect(
-        dead_code,
-        reason = "never read: the private field only keeps construction inside this module"
-    )]
-    seal: (),
+pub struct SnapshotSaved<'a, S> {
+    snapshot: &'a S,
+}
+
+impl<'a, S> SnapshotSaved<'a, S> {
+    /// The snapshot in the restore file.
+    pub fn snapshot(&self) -> &'a S {
+        self.snapshot
+    }
+
+    /// The same proof for `part`, which must be part of [`SnapshotSaved::snapshot`]:
+    /// [`super::DesktopProxy`] hands each backend its own snapshot out of the tagged one.
+    pub(super) fn narrow<T>(self, part: &'a T) -> SnapshotSaved<'a, T> {
+        SnapshotSaved { snapshot: part }
+    }
 }
 
 /// What [`disable_system_proxy`] and [`recover_system_proxy`] found to restore.
@@ -51,8 +61,9 @@ fn load<S: serde::de::DeserializeOwned>(file: &Path) -> Result<Option<S>, SysPro
 /// now holds this app's own proxy, and snapshotting that would lose the user's original
 /// settings. It only gains, before anything changes, the settings of what this apply would change
 /// that it does not hold yet ([`SystemProxy::widen`]), so that disable puts those back too. A
-/// restore file that cannot be read is replaced. When applying fails the saved settings are put
-/// back, so an error leaves the desktop as it was.
+/// restore file that cannot be read is replaced. `apply` is handed the snapshot now on disk and
+/// changes only what it holds. When applying fails the saved settings are put back, so an error
+/// leaves the desktop as it was.
 #[tracing::instrument(skip_all)]
 pub async fn enable_system_proxy<B: SystemProxy>(
     paths: &AppPaths,
@@ -60,25 +71,31 @@ pub async fn enable_system_proxy<B: SystemProxy>(
     proxy: &ManualProxy,
 ) -> Result<(), SysProxyError> {
     let file = paths.sysproxy_restore_file();
-    match load::<B::Snapshot>(&file) {
+    let saved = match load::<B::Snapshot>(&file) {
         Ok(Some(saved)) => {
             let widened = backend.widen(&saved).await?;
             match widened == saved {
-                true => tracing::debug!("keeping the saved proxy state from an earlier enable"),
+                true => {
+                    tracing::debug!("keeping the saved proxy state from an earlier enable");
+                    saved
+                }
                 false => {
                     tracing::debug!("adding what changes now to the saved proxy state");
-                    store(&file, &widened)?;
+                    store(&file, widened)?
                 }
             }
         }
-        Ok(None) => store(&file, &backend.snapshot().await?)?,
+        Ok(None) => store(&file, backend.snapshot().await?)?,
         Err(error @ SysProxyError::CorruptSnapshot { .. }) => {
             tracing::warn!(%error, "replacing the unreadable saved proxy state");
-            store(&file, &backend.snapshot().await?)?;
+            store(&file, backend.snapshot().await?)?
         }
         Err(error) => return Err(error),
-    }
-    match backend.apply(proxy, SnapshotSaved { seal: () }).await {
+    };
+    match backend
+        .apply(proxy, SnapshotSaved { snapshot: &saved })
+        .await
+    {
         Ok(()) => Ok(()),
         Err(error) => {
             match disable_system_proxy(paths, backend).await {
@@ -92,13 +109,15 @@ pub async fn enable_system_proxy<B: SystemProxy>(
     }
 }
 
-/// Writes `snapshot` to `file` before returning.
-fn store<S: serde::Serialize>(file: &Path, snapshot: &S) -> Result<(), SysProxyError> {
-    let json = serde_json::to_vec_pretty(snapshot).map_err(SysProxyError::Encode)?;
-    write_atomic(file, &json).map_err(|source| SysProxyError::Store {
-        path: file.to_owned(),
-        source,
-    })
+/// Writes `snapshot` to `file` before returning it.
+fn store<S: serde::Serialize>(file: &Path, snapshot: S) -> Result<S, SysProxyError> {
+    let json = serde_json::to_vec_pretty(&snapshot).map_err(SysProxyError::Encode)?;
+    write_atomic(file, &json)
+        .map(|()| snapshot)
+        .map_err(|source| SysProxyError::Store {
+            path: file.to_owned(),
+            source,
+        })
 }
 
 /// Puts the desktop's proxy back to the saved settings and deletes the restore file.
@@ -154,12 +173,19 @@ mod tests {
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     struct FakeSnapshot(String);
 
+    /// What one apply found in the restore file, and the snapshot it was handed.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct SeenAtApply {
+        on_disk: Option<FakeSnapshot>,
+        handed: FakeSnapshot,
+    }
+
     /// A desktop whose whole proxy state is one string, shared so a "restarted" backend sees it.
     #[derive(Debug, Clone)]
     struct FakeDesktop {
         state: Arc<Mutex<String>>,
         restore_file: PathBuf,
-        file_existed_at_apply: Arc<Mutex<Vec<bool>>>,
+        seen_at_apply: Arc<Mutex<Vec<SeenAtApply>>>,
         fail_apply: Arc<AtomicBool>,
     }
 
@@ -168,7 +194,7 @@ mod tests {
             Self {
                 state: Arc::new(Mutex::new("direct".to_owned())),
                 restore_file: paths.sysproxy_restore_file(),
-                file_existed_at_apply: Arc::default(),
+                seen_at_apply: Arc::default(),
                 fail_apply: Arc::default(),
             }
         }
@@ -192,12 +218,13 @@ mod tests {
         async fn apply(
             &self,
             proxy: &ManualProxy,
-            _saved: SnapshotSaved,
+            saved: SnapshotSaved<'_, FakeSnapshot>,
         ) -> Result<(), SysProxyError> {
-            self.file_existed_at_apply
-                .lock()
-                .unwrap()
-                .push(self.restore_file.exists());
+            let seen = SeenAtApply {
+                on_disk: load(&self.restore_file).unwrap(),
+                handed: saved.snapshot().clone(),
+            };
+            self.seen_at_apply.lock().unwrap().push(seen);
             *self.state.lock().unwrap() = format!("manual:{}", proxy.port);
             match self.fail_apply.load(Ordering::SeqCst) {
                 true => Err(SysProxyError::SnapshotMismatch),
@@ -229,12 +256,15 @@ mod tests {
         assert_eq!(
             (
                 desktop.state(),
-                desktop.file_existed_at_apply.lock().unwrap().clone(),
+                desktop.seen_at_apply.lock().unwrap().clone(),
                 load::<FakeSnapshot>(&paths.sysproxy_restore_file()).unwrap(),
             ),
             (
                 "manual:7890".to_owned(),
-                vec![true],
+                vec![SeenAtApply {
+                    on_disk: Some(FakeSnapshot("direct".to_owned())),
+                    handed: FakeSnapshot("direct".to_owned()),
+                }],
                 Some(FakeSnapshot("direct".to_owned())),
             )
         );

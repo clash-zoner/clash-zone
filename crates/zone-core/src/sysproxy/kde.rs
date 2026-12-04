@@ -115,8 +115,14 @@ impl<R: CommandRunner> SystemProxy for KdeProxy<R> {
         Ok(saved.clone())
     }
 
+    /// Writes the fixed keys every snapshot reads, so whichever snapshot `saved` carries holds
+    /// them and it is not consulted.
     #[tracing::instrument(skip_all)]
-    async fn apply(&self, proxy: &ManualProxy, _saved: SnapshotSaved) -> Result<(), SysProxyError> {
+    async fn apply(
+        &self,
+        proxy: &ManualProxy,
+        _saved: SnapshotSaved<'_, KdeSnapshot>,
+    ) -> Result<(), SysProxyError> {
         let port = proxy.port;
         let writes = [
             ("httpProxy", format!("http://{PROXY_HOST} {port}")),

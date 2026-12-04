@@ -6,7 +6,8 @@
 //!
 //! The previous desktop state is saved to the app's restore file before anything is changed; the
 //! functions in [`guard`] are the only way to apply a proxy, because only they can hand out the
-//! [`SnapshotSaved`] proof that `apply` demands.
+//! [`SnapshotSaved`] proof that `apply` demands. The proof holds the snapshot that was saved, and
+//! `apply` changes nothing that snapshot does not hold, so a restore puts back all it changed.
 
 mod desktop;
 mod gnome;
@@ -53,13 +54,14 @@ pub trait SystemProxy: Send + Sync {
     /// Reads the desktop's current proxy settings.
     fn snapshot(&self) -> impl Future<Output = Result<Self::Snapshot, SysProxyError>> + Send;
 
-    /// `saved`, plus the current settings of whatever [`SystemProxy::apply`] would now change
-    /// that `saved` does not hold.
+    /// `saved`, plus the current settings of whatever the desktop now has for
+    /// [`SystemProxy::apply`] to change that `saved` does not hold.
     ///
     /// [`enable_system_proxy`] keeps the snapshot of an earlier enable, since the desktop holds
     /// this app's proxy by then, and saves what this returns before it applies again: the desktop
     /// may have more for `apply` to change than when the snapshot was taken, such as a macOS
     /// network service enabled since, whose own settings have to come back on disable too.
+    /// `apply` is then handed what this returned and changes only what it holds.
     /// Implementations read only what `saved` lacks and keep what it holds as it is. A backend
     /// whose `apply` always changes the settings its snapshot reads returns `saved` unchanged.
     fn widen(
@@ -67,15 +69,19 @@ pub trait SystemProxy: Send + Sync {
         saved: &Self::Snapshot,
     ) -> impl Future<Output = Result<Self::Snapshot, SysProxyError>> + Send;
 
-    /// Points the desktop at `proxy`.
+    /// Points the desktop at `proxy`, changing only what the snapshot in `saved` holds.
     ///
-    /// Callers never construct `saved`: only the guard functions can, once the snapshot is on
-    /// disk. Implementations should write the settings that switch the proxy on last, so a
-    /// failure part-way never leaves a half-configured proxy enabled.
+    /// Callers never construct `saved`: only the guard functions can, once its snapshot is on
+    /// disk, so that snapshot is exactly what a restore puts back. Anything the desktop gained
+    /// after it was read, such as a macOS network service enabled in between, keeps its own
+    /// settings until the next enable widens the snapshot to hold it. A backend whose snapshot
+    /// always holds every setting it writes may ignore which snapshot `saved` carries.
+    /// Implementations should write the settings that switch the proxy on last, so a failure
+    /// part-way never leaves a half-configured proxy enabled.
     fn apply(
         &self,
         proxy: &ManualProxy,
-        saved: SnapshotSaved,
+        saved: SnapshotSaved<'_, Self::Snapshot>,
     ) -> impl Future<Output = Result<(), SysProxyError>> + Send;
 
     /// Puts the desktop back to `snapshot`. It must be idempotent, because a crash during a

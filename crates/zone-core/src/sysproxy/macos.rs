@@ -2,8 +2,10 @@
 //!
 //! Only enabled services are touched. For each, the web (HTTP), secure web (HTTPS) and SOCKS
 //! firewall proxies are read and written with `-get…`, `-set…` and `-set…state`, and the bypass
-//! list with `-getproxybypassdomains` and `-setproxybypassdomains`. A service enabled while the
-//! proxy is on is read and saved with the rest before the proxy is pointed at the core again.
+//! list with `-getproxybypassdomains` and `-setproxybypassdomains`. Only services in the saved
+//! snapshot are pointed at the core, so one enabled after the snapshot was read keeps its own
+//! settings while the proxy is on; it is read and saved with the rest, and then pointed at the
+//! core too, the next time the proxy is.
 //!
 //! Assumptions, written from `networksetup`'s documented output and checked against fakes only
 //! (this crate's tests run on Linux):
@@ -217,8 +219,8 @@ impl<R: CommandRunner> SystemProxy for MacosProxy<R> {
         Ok(MacosSnapshot { services })
     }
 
-    /// `apply` changes every service enabled at the time, which can be one enabled after `saved`
-    /// was taken: those are read and added, while the saved ones keep the settings from before.
+    /// Any enabled service `saved` lacks, such as one enabled after it was taken, is read and
+    /// added for `apply` to proxy, while the saved ones keep the settings from before.
     #[tracing::instrument(skip_all)]
     async fn widen(&self, saved: &MacosSnapshot) -> Result<MacosSnapshot, SysProxyError> {
         let mut services = saved.services.clone();
@@ -231,14 +233,27 @@ impl<R: CommandRunner> SystemProxy for MacosProxy<R> {
         Ok(MacosSnapshot { services })
     }
 
+    /// Changes the enabled services that `saved` holds. One enabled since `saved` was read keeps
+    /// its own settings, unsaved, until the next enable widens the snapshot and proxies it; one
+    /// saved but disabled since is left alone, like every disabled service.
     #[tracing::instrument(skip_all)]
-    async fn apply(&self, proxy: &ManualProxy, _saved: SnapshotSaved) -> Result<(), SysProxyError> {
+    async fn apply(
+        &self,
+        proxy: &ManualProxy,
+        saved: SnapshotSaved<'_, MacosSnapshot>,
+    ) -> Result<(), SysProxyError> {
         let entry = MacosProxyEntry {
             enabled: true,
             host: PROXY_HOST.to_owned(),
             port: proxy.port,
         };
-        for service in self.services().await? {
+        let saved = &saved.snapshot().services;
+        let services = self
+            .services()
+            .await?
+            .into_iter()
+            .filter(|service| saved.iter().any(|known| known.service == *service));
+        for service in services {
             for protocol in Protocol::ALL {
                 self.write_entry(&service, protocol, &entry).await?;
             }

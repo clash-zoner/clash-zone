@@ -107,8 +107,14 @@ impl<R: CommandRunner> SystemProxy for GnomeProxy<R> {
         Ok(saved.clone())
     }
 
+    /// Writes the fixed keys every snapshot reads, so whichever snapshot `saved` carries holds
+    /// them and it is not consulted.
     #[tracing::instrument(skip_all)]
-    async fn apply(&self, proxy: &ManualProxy, _saved: SnapshotSaved) -> Result<(), SysProxyError> {
+    async fn apply(
+        &self,
+        proxy: &ManualProxy,
+        _saved: SnapshotSaved<'_, GnomeSnapshot>,
+    ) -> Result<(), SysProxyError> {
         let host = quote(PROXY_HOST);
         let port = proxy.port.to_string();
         let bypass = format!(
