@@ -79,6 +79,175 @@ async fn start(paths: &AppPaths) -> (impl Future<Output = Result<(), Elapsed>>, 
     )
 }
 
+/// A managed core that passes the config check and then never answers on its controller,
+/// writing its pid to `core.pid` in `home` first.
+fn silent_core(home: &std::path::Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    let binary = home.join("silent-mihomo");
+    let pid = home.join("core.pid");
+    std::fs::write(
+        &binary,
+        format!(
+            "#!/bin/sh\ncase \" $* \" in *\" -t \"*) exit 0 ;; esac\necho $$ > '{}'\nexec sleep 600\n",
+            pid.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    binary
+}
+
+/// Whether the process `pid` still runs (a zombie has ended).
+fn running(pid: &str) -> bool {
+    std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        .is_ok_and(|state| !state.is_empty() && !state.starts_with('Z'))
+}
+
+/// The worker on its own thread and runtime, as [`super::start`] runs it, without a tray icon.
+fn bridge_thread(paths: &AppPaths) -> super::BridgeThread {
+    let (command_sender, commands) = unbounded_channel();
+    let (lifecycle, stop_requests) = watch::channel(Lifecycle::Running);
+    let abandon = lifecycle.subscribe();
+    let (ending, ended) = std::sync::mpsc::channel();
+    let paths = paths.clone();
+    let requeue = command_sender.clone();
+    let thread = std::thread::spawn(move || {
+        let _ending = ending;
+        let work = async move {
+            let Ok(Instance::Primary(instance)) = Instance::acquire(&paths).await else {
+                panic!("a fresh home has no running instance");
+            };
+            let (events, _reported) = unbounded_channel();
+            worker::run(
+                paths,
+                DesktopIntegration::Disabled,
+                instance,
+                Tray::detached(events.clone()),
+                Inbox {
+                    commands,
+                    requeue,
+                    lifecycle: stop_requests,
+                },
+                events,
+            )
+            .await;
+        };
+        super::run_until_abandoned(work, abandon).unwrap();
+    });
+    super::BridgeThread {
+        commands: super::Commands {
+            commands: command_sender,
+            lifecycle,
+        },
+        ended,
+        thread: Some(thread),
+    }
+}
+
+/// A quit the app did not start itself, while the core starts and will never answer: past the
+/// deadline the worker is abandoned, and the core with it.
+#[test]
+fn quitting_while_the_core_starts_leaves_no_core_running() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    Settings {
+        core: CoreSettings {
+            source: CoreSource::Managed {
+                binary: Some(silent_core(home.path())),
+            },
+            mixed_port: free_port(),
+            unlock_port: free_port(),
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+    let mut bridge = bridge_thread(&paths);
+    let pid_file = home.path().join("core.pid");
+    let pid = loop {
+        match std::fs::read_to_string(&pid_file) {
+            Ok(pid) if pid.ends_with('\n') => break pid.trim().to_owned(),
+            Ok(_) | Err(_) => std::thread::sleep(Duration::from_millis(20)),
+        }
+    };
+    let asked = Instant::now();
+    bridge.stop_within(Duration::from_secs(1));
+    let (stopped_after, left_running) = (asked.elapsed(), running(&pid));
+    // Whatever the outcome, no stand-in outlives the test.
+    let _ = std::process::Command::new("kill")
+        .args(["-9", &pid])
+        .status();
+    eprintln!("stop returned after {stopped_after:?}; core {pid} still running: {left_running}");
+    assert_eq!(
+        (stopped_after < Duration::from_secs(4), left_running),
+        (true, false)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stop_while_the_managed_core_starts_stops_that_core() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let Some(binary) = std::env::var_os("MIHOMO_BIN").map(PathBuf::from) else {
+        eprintln!("MIHOMO_BIN is unset; skipping");
+        return;
+    };
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    // mihomo, writing its pid first when it runs as the core rather than to check a config.
+    let pid_file = home.path().join("core.pid");
+    let wrapper = home.path().join("mihomo");
+    std::fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\ncase \" $* \" in *\" -t \"*) exec '{binary}' \"$@\" ;; esac\necho $$ > '{pid}'\nexec '{binary}' \"$@\"\n",
+            binary = binary.display(),
+            pid = pid_file.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    Settings {
+        core: CoreSettings {
+            source: CoreSource::Managed {
+                binary: Some(wrapper),
+            },
+            mixed_port: free_port(),
+            unlock_port: free_port(),
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+    let (worker, mut window) = start(&paths).await;
+    let script = async {
+        let pid = loop {
+            match std::fs::read_to_string(&pid_file) {
+                Ok(pid) if pid.ends_with('\n') => break pid.trim().to_owned(),
+                Ok(_) | Err(_) => tokio::time::sleep(Duration::from_millis(5)).await,
+            }
+        };
+        window.lifecycle.send(Lifecycle::Stopping).unwrap();
+        while window
+            .events
+            .recv()
+            .await
+            .is_some_and(|event| event != Event::Stopped)
+        {}
+        pid
+    };
+    let (finished, pid) = tokio::join!(worker, script);
+    let left_running = running(&pid);
+    let _ = std::process::Command::new("kill")
+        .args(["-9", &pid])
+        .status();
+    assert_eq!((finished.is_ok(), left_running), (true, false));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn quitting_during_a_slow_command_still_shuts_the_core_down_promptly() {
     let Some(binary) = std::env::var_os("MIHOMO_BIN").map(PathBuf::from) else {
@@ -204,6 +373,8 @@ struct Answers {
     proxies: &'static str,
     /// How long a delay test takes.
     delay_after: Duration,
+    /// How long every other request but `/version` takes.
+    data_after: Duration,
 }
 
 /// A stand-in for an attached core's HTTP controller: its version, its `proxies`, and delay
@@ -228,6 +399,7 @@ impl FakeCore {
         Self::answering(Answers {
             proxies,
             delay_after,
+            data_after: Duration::ZERO,
         })
         .await
     }
@@ -328,14 +500,17 @@ async fn answer(
             delays.lock().unwrap().now -= 1;
             ("200 OK", r#"{"delay":42}"#.to_owned())
         }
-        data => match (data, data.strip_prefix("/proxies/").and_then(one_proxy)) {
-            ("/proxies", _) => ("200 OK", answers.proxies.to_owned()),
-            (_, Some(proxy)) => ("200 OK", proxy),
-            (_, None) => (
-                "404 Not Found",
-                r#"{"message":"Resource not found"}"#.to_owned(),
-            ),
-        },
+        data => {
+            tokio::time::sleep(answers.data_after).await;
+            match (data, data.strip_prefix("/proxies/").and_then(one_proxy)) {
+                ("/proxies", _) => ("200 OK", answers.proxies.to_owned()),
+                (_, Some(proxy)) => ("200 OK", proxy),
+                (_, None) => (
+                    "404 Not Found",
+                    r#"{"message":"Resource not found"}"#.to_owned(),
+                ),
+            }
+        }
     };
     let length = body.len();
     let reply = format!(
@@ -343,6 +518,49 @@ async fn answer(
     );
     let _ = stream.write_all(reply.as_bytes()).await;
     let _ = stream.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stop_while_the_session_starts_does_not_wait_for_the_cores_data() {
+    // A core that answers its version but takes 30 s for anything else.
+    let core = FakeCore::answering(Answers {
+        proxies: r#"{"proxies":{}}"#,
+        delay_after: Duration::ZERO,
+        data_after: Duration::from_secs(30),
+    })
+    .await;
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    Settings {
+        core: CoreSettings {
+            source: core.attached(),
+            mixed_port: free_port(),
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+    let (worker, mut window) = start(&paths).await;
+    let script = async {
+        // The session is up and the worker fetches what the window shows first.
+        while !core.asked_for("/configs") {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        window.lifecycle.send(Lifecycle::Stopping).unwrap();
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while window
+                .events
+                .recv()
+                .await
+                .is_some_and(|event| event != Event::Stopped)
+            {}
+        })
+        .await
+        .is_ok()
+    };
+    let (finished, stopped_in_time) = tokio::join!(worker, script);
+    assert_eq!((finished.is_ok(), stopped_in_time), (true, true));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

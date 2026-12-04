@@ -12,8 +12,9 @@
 //!
 //! The drafts belong to the window, not to the page that made them, and they are saved at once
 //! when the page is left, when the window closes, and with any other save. When the app quits,
-//! its quit handler saves them through [`crate::shell::Shell::flush`] before it stops the worker,
-//! and the worker writes a save that arrives with the stop.
+//! [`crate::shell::Shell::quit`] (or, for a quit the app did not start, its quit handler) saves
+//! them through [`crate::shell::Shell::flush`] before it stops the worker, and the worker writes
+//! a save that arrives with the stop.
 
 use std::{mem, time::Duration};
 

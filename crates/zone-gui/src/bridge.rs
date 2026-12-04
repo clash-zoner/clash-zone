@@ -18,8 +18,9 @@ mod tray;
 mod worker;
 
 use std::{
+    sync::mpsc::{self as std_mpsc, RecvTimeoutError},
     thread::JoinHandle,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use tokio::sync::{
@@ -34,31 +35,59 @@ use stop::Lifecycle;
 use tray::Tray;
 use worker::Inbox;
 
-/// How long quitting waits for the worker to restore the system proxy and stop the core. The
-/// worker drops slow work to stop, so this is only reached when stopping the core itself hangs.
-const STOP_DEADLINE: Duration = Duration::from_secs(8);
+/// How long an abandoned worker's runtime gets to end its tasks; see [`Lifecycle::Abandoned`].
+const ABANDON_GRACE: Duration = Duration::from_secs(1);
 
-/// Sends commands to the worker. Cheap to clone; sending never blocks.
+/// Sends commands to the worker, and asks it to stop. Cheap to clone; never blocks.
 #[derive(Debug, Clone)]
-pub struct Commands(UnboundedSender<Command>);
+pub struct Commands {
+    commands: UnboundedSender<Command>,
+    lifecycle: watch::Sender<Lifecycle>,
+}
 
 impl Commands {
     pub fn send(&self, command: Command) {
-        let _ = self.0.send(command);
+        let _ = self.commands.send(command);
+    }
+
+    /// Ask the worker to stop: it lets a critical step finish, restores the system proxy, stops
+    /// a managed core and then reports [`Event::Stopped`]. Asking again changes nothing.
+    pub fn stop(&self) {
+        self.lifecycle.send_if_modified(|now| match now {
+            Lifecycle::Running => {
+                *now = Lifecycle::Stopping;
+                true
+            }
+            Lifecycle::Stopping | Lifecycle::Abandoned => false,
+        });
     }
 
     /// A sender whose commands a test reads back instead of a worker.
     #[cfg(test)]
     pub fn detached() -> (Self, UnboundedReceiver<Command>) {
-        let (sender, receiver) = unbounded_channel();
-        (Self(sender), receiver)
+        let (commands, receiver) = unbounded_channel();
+        let (lifecycle, _) = watch::channel(Lifecycle::Running);
+        (
+            Self {
+                commands,
+                lifecycle,
+            },
+            receiver,
+        )
+    }
+
+    /// Whether the worker was asked to stop.
+    #[cfg(test)]
+    pub fn stopping(&self) -> bool {
+        *self.lifecycle.borrow() != Lifecycle::Running
     }
 }
 
 /// The running worker thread.
 pub struct BridgeThread {
     commands: Commands,
-    lifecycle: watch::Sender<Lifecycle>,
+    /// Disconnected once the thread has ended, and its runtime with every task in it.
+    ended: std_mpsc::Receiver<()>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -69,32 +98,32 @@ pub enum Started {
     AlreadyRunning,
 }
 
+/// Which instance in the home the worker's thread turned out to be.
+enum Claim {
+    Primary,
+    Secondary,
+}
+
 /// Start the worker. It takes the single-instance lock first, inside its own runtime, because the
 /// instance socket belongs to the runtime that opens it.
 pub fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Started, String> {
     let (command_sender, commands) = unbounded_channel();
     let (lifecycle, stop_requests) = watch::channel(Lifecycle::Running);
+    let abandon = lifecycle.subscribe();
     let (event_sender, events) = unbounded_channel();
-    let (ready_sender, ready) = std::sync::mpsc::channel::<Result<bool, String>>();
+    let (ready_sender, ready) = std_mpsc::channel::<Result<Claim, String>>();
+    let (ending, ended) = std_mpsc::channel::<()>();
     let tray_commands = command_sender.clone();
     let thread = std::thread::Builder::new()
         .name("zone-worker".into())
         .spawn(move || {
-            let runtime = match tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(2)
-                .enable_all()
-                .build()
-            {
-                Ok(runtime) => runtime,
-                Err(error) => {
-                    let _ = ready_sender.send(Err(error.to_string()));
-                    return;
-                }
-            };
-            runtime.block_on(async move {
+            // Dropped last, once the runtime has ended.
+            let _ending = ending;
+            let not_started = ready_sender.clone();
+            let work = async move {
                 match Instance::acquire(&paths).await {
                     Ok(Instance::Primary(instance)) => {
-                        let _ = ready_sender.send(Ok(true));
+                        let _ = ready_sender.send(Ok(Claim::Primary));
                         let inbox = Inbox {
                             commands,
                             requeue: tray_commands.clone(),
@@ -105,25 +134,31 @@ pub fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Started, St
                     }
                     Ok(Instance::Secondary) => {
                         let _ = Instance::send(&paths, InstanceMessage::Show).await;
-                        let _ = ready_sender.send(Ok(false));
+                        let _ = ready_sender.send(Ok(Claim::Secondary));
                     }
                     Err(error) => {
                         let _ = ready_sender.send(Err(error.to_string()));
                     }
                 }
-            });
+            };
+            if let Err(error) = run_until_abandoned(work, abandon) {
+                let _ = not_started.send(Err(error.to_string()));
+            }
         })
         .map_err(|error| error.to_string())?;
     match ready.recv() {
-        Ok(Ok(true)) => Ok(Started::Running(
+        Ok(Ok(Claim::Primary)) => Ok(Started::Running(
             BridgeThread {
-                commands: Commands(command_sender),
-                lifecycle,
+                commands: Commands {
+                    commands: command_sender,
+                    lifecycle,
+                },
+                ended,
                 thread: Some(thread),
             },
             events,
         )),
-        Ok(Ok(false)) => {
+        Ok(Ok(Claim::Secondary)) => {
             let _ = thread.join();
             Ok(Started::AlreadyRunning)
         }
@@ -132,26 +167,62 @@ pub fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Started, St
     }
 }
 
+/// Run `work` on a runtime of its own on this thread, until it ends or the window abandons it;
+/// then end every task left, within [`ABANDON_GRACE`]. A task that owns a managed core kills it
+/// as it ends, so an abandoned worker leaves no core running.
+fn run_until_abandoned(
+    work: impl Future<Output = ()>,
+    mut abandon: watch::Receiver<Lifecycle>,
+) -> std::io::Result<()> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()?;
+    runtime.block_on(async {
+        tokio::select! {
+            () = work => {}
+            Ok(_) = abandon.wait_for(|now| *now == Lifecycle::Abandoned) => {
+                tracing::warn!("abandoned the worker; ending its tasks and a managed core");
+            }
+        }
+    });
+    // Bounded: a blocking call that never returns must not keep the app from quitting.
+    runtime.shutdown_timeout(ABANDON_GRACE);
+    Ok(())
+}
+
 impl BridgeThread {
     pub fn commands(&self) -> Commands {
         self.commands.clone()
     }
 
-    /// Ask the worker to stop (it restores the system proxy and stops a managed core) and wait
-    /// for it, up to a deadline so a stuck core cannot keep the app from quitting.
-    pub fn stop(&mut self) {
-        let _ = self.lifecycle.send(Lifecycle::Stopping);
-        if let Some(thread) = self.thread.take() {
-            let deadline = Instant::now() + STOP_DEADLINE;
-            while !thread.is_finished() && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(20));
+    /// The last resort of a quit the app did not start itself, which ends the process once the
+    /// quit handlers return: ask the worker to stop and wait for it, blocking, up to `deadline`.
+    /// A worker still busy then is abandoned ([`Lifecycle::Abandoned`]), so that no managed core
+    /// outlives the app.
+    ///
+    /// A quit the app started waits for [`Event::Stopped`] before it quits (see
+    /// `Shell::quit`), so this finds the worker ended and returns at once.
+    pub fn stop_within(&mut self, deadline: Duration) {
+        self.commands.stop();
+        let ended = |wait| match self.ended.recv_timeout(wait) {
+            Ok(()) | Err(RecvTimeoutError::Disconnected) => true,
+            Err(RecvTimeoutError::Timeout) => false,
+        };
+        let ended = match ended(deadline) {
+            true => true,
+            false => {
+                tracing::warn!(?deadline, "the worker did not stop in time; abandoning it");
+                self.commands.lifecycle.send_replace(Lifecycle::Abandoned);
+                ended(ABANDON_GRACE * 2)
             }
-            match thread.is_finished() {
-                true => {
-                    let _ = thread.join();
-                }
-                false => tracing::warn!("the worker did not stop in time"),
+        };
+        match (ended, self.thread.take()) {
+            (true, Some(thread)) => {
+                let _ = thread.join();
             }
+            (false, Some(_)) => tracing::warn!("the abandoned worker did not end"),
+            (true | false, None) => {}
         }
     }
 }

@@ -38,15 +38,26 @@ impl Shell {
         cx.windows().contains(&handle).then_some(handle)
     }
 
-    /// Save the settings the open window still holds as drafts. The app's quit handler calls this
-    /// before it stops the worker, which a window's own quit handler cannot be relied on to do:
-    /// quit handlers run in the order they were added, so a window opened again after the app's
+    /// Save the settings the open window still holds as drafts. Quitting calls this before it
+    /// stops the worker, which a window's own quit handler cannot be relied on to do: quit
+    /// handlers run in the order they were added, so a window opened again after the app's
     /// handler was added would save after the worker stopped.
     pub(crate) fn flush(&self, cx: &mut App) {
         let view = self.window.borrow().as_ref().map(|(_, view)| view.clone());
         if let Some(view) = view {
             _ = view.update(cx, |view, cx| view.flush(cx));
         }
+    }
+
+    /// Quit: save the drafts, close the window and ask the worker to stop. The app quits once
+    /// the worker reports it stopped ([`crate::store::Effect::Stopped`]), so restoring the system
+    /// proxy and stopping the core, which can take seconds, never block this thread.
+    pub(crate) fn quit(&self, cx: &mut App) {
+        self.flush(cx);
+        if let Some(handle) = self.open(cx) {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
+        self.commands.stop();
     }
 
     /// Bring the window forward, opening it again if it was closed.

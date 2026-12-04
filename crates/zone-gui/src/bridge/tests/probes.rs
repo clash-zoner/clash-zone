@@ -136,6 +136,7 @@ async fn group_members_are_tested_one_by_one_and_never_more_than_ten_at_once() {
     let core = FakeCore::answering(Answers {
         proxies: Box::leak(proxies.into_boxed_str()),
         delay_after: Duration::from_millis(300),
+        data_after: Duration::ZERO,
     })
     .await;
     let home = tempfile::tempdir().unwrap();

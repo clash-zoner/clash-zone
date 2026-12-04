@@ -21,7 +21,7 @@ mod ui_tests;
 
 rust_i18n::i18n!("locales", fallback = "en");
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, ops::ControlFlow, rc::Rc, time::Duration};
 
 use gpui_kit::{
     App, AppContext as _, Bounds, QuitMode, WindowBounds, WindowOptions,
@@ -40,6 +40,13 @@ use crate::{
 
 /// The kit's virtual default UI family.
 const SYSTEM_FONT: &str = ".SystemUIFont";
+
+/// How long a quit the app did not start itself (the Dock's Quit on macOS, a display that went
+/// away) waits for the worker before abandoning it. Such a quit ends the process once the quit
+/// handlers return, and GPUI polls the future a handler returns for only 200 ms
+/// (`gpui::SHUTDOWN_TIMEOUT`), so the handler waits blocking, on the main thread. Abandoning the
+/// worker still stops a managed core; the system proxy is then restored at the next start.
+const QUIT_LAST_RESORT: Duration = Duration::from_secs(8);
 
 /// Open the window and run until the user quits.
 pub fn run(paths: AppPaths, desktop: DesktopIntegration) -> Result<(), String> {
@@ -82,18 +89,20 @@ pub fn run(paths: AppPaths, desktop: DesktopIntegration) -> Result<(), String> {
         *ready.borrow_mut() = Some(shell.clone());
         shell.show(cx);
         let menu_bar = MenuBar::install(shell.clone(), cx);
+        // A quit the app started (Shell::quit) has stopped the worker by now, and this returns at
+        // once; any other waits here, as the last resort (see QUIT_LAST_RESORT).
         let stopping = Rc::clone(&bridge);
         let saving = shell.clone();
         cx.on_app_quit(move |cx| {
             saving.flush(cx);
-            stopping.borrow_mut().stop();
+            stopping.borrow_mut().stop_within(QUIT_LAST_RESORT);
             async {}
         })
         .detach();
-        let closing = store.clone();
+        let (closing, leaving) = (store.clone(), shell.clone());
         cx.on_window_closed(move |cx, _| {
             if !closing.read(cx).settings.ui.close_to_tray && cx.windows().is_empty() {
-                cx.quit();
+                leaving.quit(cx);
             }
         })
         .detach();
@@ -110,7 +119,7 @@ pub fn run(paths: AppPaths, desktop: DesktopIntegration) -> Result<(), String> {
                         effect
                     })
                 });
-                cx.update(|cx| {
+                let flow = cx.update(|cx| {
                     if let Some(settings) = settings {
                         appearance(&settings, cx);
                         menu_bar.bind_shortcuts(&settings.ui.hotkeys);
@@ -121,12 +130,19 @@ pub fn run(paths: AppPaths, desktop: DesktopIntegration) -> Result<(), String> {
                         }
                         Some(Effect::Window(WindowRequest::Show)) => shell.show(cx),
                         Some(Effect::Window(WindowRequest::Toggle)) => shell.toggle(cx),
-                        Some(Effect::Window(WindowRequest::Quit)) => cx.quit(),
+                        Some(Effect::Window(WindowRequest::Quit)) => shell.quit(cx),
                         Some(Effect::Tray(state)) => menu_bar.show(&state),
-                        Some(Effect::Stopped) | None => {}
+                        Some(Effect::Stopped) => return ControlFlow::Break(()),
+                        None => {}
                     }
+                    ControlFlow::Continue(())
                 });
+                if let ControlFlow::Break(()) = flow {
+                    break;
+                }
             }
+            // The worker stopped, or is gone: nothing is left to wait for.
+            cx.update(|cx| cx.quit());
         })
         .detach();
     });

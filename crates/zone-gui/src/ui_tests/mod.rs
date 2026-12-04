@@ -11,6 +11,7 @@ mod navigation;
 mod page_support;
 mod profiles;
 mod proxies;
+mod quit;
 mod rules;
 mod settings;
 mod unlock;

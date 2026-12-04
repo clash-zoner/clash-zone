@@ -3,13 +3,10 @@
 use std::time::{Duration, SystemTime};
 
 use rust_i18n::t;
-use tokio::{
-    signal::unix::{SignalKind, signal},
-    sync::{
-        broadcast,
-        mpsc::{UnboundedReceiver, UnboundedSender},
-        watch,
-    },
+use tokio::sync::{
+    broadcast,
+    mpsc::{UnboundedReceiver, UnboundedSender},
+    watch,
 };
 use zone_core::{
     AppPaths, CoreEvent, CoreState, DesktopIntegration, HotkeySettings, InstanceMessage,
@@ -22,7 +19,7 @@ use super::{
     hotkeys::{Action, Hotkeys},
     protocol::{Command, Data, Event, Severity, WindowRequest},
     replies::CoreGeneration,
-    stop::{Critical, Lifecycle},
+    stop::{Critical, Lifecycle, StopRequests},
     tray::Tray,
 };
 
@@ -282,15 +279,10 @@ pub(super) async fn run(
     let Inbox {
         mut commands,
         requeue,
-        mut lifecycle,
+        lifecycle,
     } = inbox;
-    // A signal quits like the tray's Quit, so the core stops and the proxy is restored. Taken
-    // before the core starts: until then the default action would end the process at once and
-    // leave a just-started core running; a signal that arrives during startup waits here.
-    let mut terminate = signal(SignalKind::terminate()).ok();
-    let mut interrupt = signal(SignalKind::interrupt()).ok();
+    let mut stops = StopRequests::new(lifecycle, events.clone());
     let (hotkey_presses, mut hotkeys) = tokio::sync::mpsc::unbounded_channel();
-    let window = events.clone();
     let critical = Critical::default();
     let mut worker = Worker {
         tray,
@@ -312,10 +304,16 @@ pub(super) async fn run(
         last_scheduled_backup: None,
         critical: critical.clone(),
     };
-    worker.start_session().await;
+    // Starting is a turn like the others, which a stop drops at its next await once the critical
+    // step in it is done: a session it started is kept by then, and stopped below.
+    let mut turn = tokio::select! {
+        biased;
+        _held = stops.arrived(&critical) => Turn::Stop,
+        () = worker.start_session() => Turn::Continue,
+    };
     let mut backup_check = tokio::time::interval(BACKUP_CHECK);
     backup_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    loop {
+    while let Turn::Continue = turn {
         let wake = worker
             .session
             .as_ref()
@@ -326,7 +324,7 @@ pub(super) async fn run(
         let mut state = worker.state.take();
         let mut core_events = worker.core_events.take();
         // Wait for the next thing to do, and do it.
-        let turn = async {
+        let next = async {
             tokio::select! {
                 command = commands.recv() => match command {
                     Some(command) => {
@@ -383,32 +381,16 @@ pub(super) async fn run(
         // fetch with minutes of timeout: the turn is dropped at its next await. That is safe
         // because files are written atomically and a dropped request changes nothing; the steps
         // where it is not are critical, and finish first.
-        let stop = async {
-            tokio::select! {
-                _ = lifecycle.wait_for(|now| *now == Lifecycle::Stopping) => {}
-                Some(()) = async { terminate.as_mut()?.recv().await } => {
-                    let _ = window.send(Event::Window(WindowRequest::Quit));
-                }
-                Some(()) = async { interrupt.as_mut()?.recv().await } => {
-                    let _ = window.send(Event::Window(WindowRequest::Quit));
-                }
-            }
-            critical.enter().await
-        };
-        let turn = tokio::select! {
+        turn = tokio::select! {
             biased;
-            _held = stop => Turn::Stop,
-            turn = turn => turn,
+            _held = stops.arrived(&critical) => Turn::Stop,
+            turn = next => turn,
         };
         if worker.state.is_none() {
             worker.state = state;
         }
         if worker.core_events.is_none() {
             worker.core_events = core_events;
-        }
-        match turn {
-            Turn::Continue => {}
-            Turn::Stop => break,
         }
     }
     // The window saves the drafts it still holds and then asks to stop, so that save is queued

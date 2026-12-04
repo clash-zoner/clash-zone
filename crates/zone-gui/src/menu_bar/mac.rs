@@ -192,7 +192,7 @@ impl MenuBar {
                 if let Some(pick) = pick {
                     cx.update(|cx| match pick {
                         Pick::Show => picker.show(cx),
-                        Pick::Quit => cx.quit(),
+                        Pick::Quit => picker.quit(cx),
                         Pick::Run(command) => picker.commands.send(command),
                     });
                 }

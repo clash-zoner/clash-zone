@@ -174,7 +174,8 @@ pub enum Event {
         expect(dead_code, reason = "the Linux tray lives on the worker")
     )]
     Tray(TrayState),
-    /// The worker has stopped; the app may exit.
+    /// The worker has stopped: it restored the system proxy and stopped a managed core. The app
+    /// quits.
     Stopped,
     /// The worker moved to another core. Delay tests, unlock checks and exit-IP lookups still
     /// running against the old one will not report back (see `bridge::replies`).
