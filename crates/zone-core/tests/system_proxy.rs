@@ -296,19 +296,6 @@ async fn the_system_proxy_follows_the_core_when_a_reload_after_an_edit_moves_it(
     );
 }
 
-/// Save an overlay for `profile` that opens `socks-port` on `port`, as an edit made outside the
-/// app.
-fn open_socks_port(paths: &AppPaths, profile: &ProfileId, port: u16) {
-    std::fs::create_dir_all(paths.overlays_dir()).unwrap();
-    std::fs::write(
-        paths
-            .overlays_dir()
-            .join(format!("{}.yaml", profile.as_str())),
-        format!("override:\n  socks-port: {port}\n"),
-    )
-    .unwrap();
-}
-
 /// A session attached to a core that runs its own config, with the system proxy on, after
 /// `change` hands the core its first profile's config: one that moves the mixed port to the
 /// settings' one and then does not open a socks port another program holds. When `active` is
@@ -339,8 +326,15 @@ async fn after_a_first_config_that_partly_opened(
         .unwrap();
     let own_port = core.configs().await.unwrap().mixed_port;
     let before = desktop.snapshot().await.unwrap();
+    // Edits made outside the app: the profile mihomo takes, with an overlay that opens a socks
+    // port another program holds.
     store.replace_content(&id, PROFILE).unwrap();
-    open_socks_port(&paths, &id, socks);
+    std::fs::create_dir_all(paths.overlays_dir()).unwrap();
+    std::fs::write(
+        paths.overlays_dir().join(format!("{}.yaml", id.as_str())),
+        format!("override:\n  socks-port: {socks}\n"),
+    )
+    .unwrap();
     let error = match change(&mut session, &id).await {
         Ok(()) => "changed".to_owned(),
         Err(error) => error.to_string(),
