@@ -105,9 +105,14 @@ rustPlatform.buildRustPackage {
 
   # The tests that drive a real core read MIHOMO_BIN (they skip without it), and
   # the GNOME system-proxy test needs a real `gsettings` that can see the schema.
-  # reqwest loads the system trust store even for a unix-socket client, and the
-  # build sandbox has none.
-  nativeCheckInputs = [ glib.bin ];
+  # mihomo is also on PATH, as in the devshell: attaching to a core, the app
+  # validates a config with the mihomo it finds there, and the attach tests
+  # expect that check. reqwest loads the system trust store even for a
+  # unix-socket client, and the build sandbox has none.
+  nativeCheckInputs = [
+    glib.bin
+    mihomo
+  ];
   env = {
     MIHOMO_BIN = "${mihomo}/bin/mihomo";
     SSL_CERT_FILE = "${cacert}/etc/ssl/certs/ca-bundle.crt";
