@@ -50,6 +50,8 @@ pub(super) struct Worker {
     /// them (on Wayland that asks the user again).
     bound_hotkeys: Option<HotkeySettings>,
     hotkey_presses: UnboundedSender<Action>,
+    /// Permits for delay tests, shared by all of them.
+    pub(super) delay_tests: std::sync::Arc<tokio::sync::Semaphore>,
 }
 
 impl Worker {
@@ -255,6 +257,9 @@ pub(super) async fn run(
         hotkeys: Hotkeys::none(),
         bound_hotkeys: None,
         hotkey_presses,
+        delay_tests: std::sync::Arc::new(tokio::sync::Semaphore::new(
+            super::handle::DELAY_TESTS_AT_ONCE,
+        )),
     };
     worker.start_session().await;
     // A signal quits like the tray's Quit, so the core stops and the proxy is restored.

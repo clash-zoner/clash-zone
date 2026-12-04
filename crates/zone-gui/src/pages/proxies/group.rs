@@ -65,11 +65,13 @@ pub(super) fn test_group(view: &mut AppView, group: &str, cx: &mut Context<AppVi
         .map(|group| group.all.clone())
         .unwrap_or_default();
     view.store.update(cx, |store, cx| {
-        store.mark_testing(members);
+        store.mark_testing(members.clone());
         cx.notify();
     });
-    view.commands
-        .send(Command::TestDelay(DelayTarget::Group(group.to_owned())));
+    view.commands.send(Command::TestDelay(DelayTarget::Group {
+        group: group.to_owned(),
+        members,
+    }));
 }
 
 /// A group's header: its name, type, current member and size, with the actions on the group.

@@ -42,8 +42,9 @@ pub enum Feed {
 pub enum DelayTarget {
     /// One proxy or group, by name.
     Proxy(String),
-    /// Every member of a group at once.
-    Group(String),
+    /// Every member of a group at once. `members` are the ones the window shows as being
+    /// tested; each gets a result, a failed one included, so none stays "testing".
+    Group { group: String, members: Vec<String> },
 }
 
 /// Requests from the window to the worker.

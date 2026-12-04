@@ -168,7 +168,10 @@ fn testing_a_group_marks_its_members_and_sends_the_test(cx: &mut TestAppContext)
     assert_eq!(
         (ui.sent(), delays, labels),
         (
-            vec![Command::TestDelay(DelayTarget::Group("Pick".into()))],
+            vec![Command::TestDelay(DelayTarget::Group {
+                group: "Pick".into(),
+                members: ["us", "hk", "jp"].map(String::from).to_vec(),
+            })],
             HashMap::from([
                 ("us".to_owned(), DelayState::Testing),
                 ("hk".to_owned(), DelayState::Testing),
@@ -200,8 +203,14 @@ fn test_all_tests_every_group_on_the_page(cx: &mut TestAppContext) {
     assert_eq!(
         ui.sent(),
         vec![
-            Command::TestDelay(DelayTarget::Group("Pick".into())),
-            Command::TestDelay(DelayTarget::Group("Auto".into())),
+            Command::TestDelay(DelayTarget::Group {
+                group: "Pick".into(),
+                members: ["us", "hk", "jp"].map(String::from).to_vec(),
+            }),
+            Command::TestDelay(DelayTarget::Group {
+                group: "Auto".into(),
+                members: ["hk", "jp"].map(String::from).to_vec(),
+            }),
         ]
     );
 }

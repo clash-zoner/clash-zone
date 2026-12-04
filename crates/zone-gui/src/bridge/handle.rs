@@ -17,6 +17,8 @@ use super::{
 /// The page every delay test fetches through the proxy.
 const DELAY_URL: &str = "https://www.gstatic.com/generate_204";
 const DELAY_TIMEOUT: Duration = Duration::from_secs(5);
+/// How many delay tests may run at once.
+pub(super) const DELAY_TESTS_AT_ONCE: usize = 10;
 
 /// Written the first time a profile's overlay is opened, so the format explains itself.
 const OVERLAY_TEMPLATE: &str = "\
@@ -46,7 +48,11 @@ impl Worker {
 
     pub(super) async fn handle(&mut self, command: Command) {
         let Some(session) = self.session.as_mut() else {
-            self.notice(Severity::Error, t!("notice.core_not_running"));
+            match command {
+                // Answered even without a core, so the window stops showing it as running.
+                Command::TestDelay(target) => self.test_delay(target),
+                _ => self.notice(Severity::Error, t!("notice.core_not_running")),
+            }
             return;
         };
         match command {
@@ -337,17 +343,21 @@ impl Worker {
         self.refresh_all(&RUNNING_CONFIG).await;
     }
 
-    /// Run a delay test in the background and report each result.
+    /// Run a delay test in the background and report a result for every name it covers, a
+    /// failure included, so nothing stays shown as being tested. At most
+    /// [`DELAY_TESTS_AT_ONCE`] tests run together, however many groups "test all" starts.
     fn test_delay(&self, target: DelayTarget) {
-        let Some(session) = &self.session else {
-            return;
-        };
-        let client = session.client().clone();
+        let client = self
+            .session
+            .as_ref()
+            .map(|session| session.client().clone());
         let events = self.events.clone();
+        let permits = std::sync::Arc::clone(&self.delay_tests);
         let test = DelayTest::new(DELAY_URL, DELAY_TIMEOUT);
         tokio::spawn(async move {
-            let results: Vec<(String, Option<u16>)> = match target {
-                DelayTarget::Proxy(name) => {
+            let _permit = permits.acquire_owned().await;
+            let results: Vec<(String, Option<u16>)> = match (target, &client) {
+                (DelayTarget::Proxy(name), Some(client)) => {
                     let delay = client
                         .proxy_delay(&name, &test)
                         .await
@@ -355,12 +365,7 @@ impl Worker {
                         .map(|delay| delay.delay);
                     vec![(name, delay)]
                 }
-                DelayTarget::Group(group) => {
-                    let members = client
-                        .proxy(&group)
-                        .await
-                        .map(|group| group.all)
-                        .unwrap_or_default();
+                (DelayTarget::Group { group, members }, Some(client)) => {
                     let measured = client.group_delay(&group, &test).await.unwrap_or_default();
                     members
                         .into_iter()
@@ -370,11 +375,18 @@ impl Worker {
                         })
                         .collect()
                 }
+                (DelayTarget::Proxy(name), None) => vec![(name, None)],
+                (DelayTarget::Group { members, .. }, None) => {
+                    members.into_iter().map(|member| (member, None)).collect()
+                }
             };
             results.into_iter().for_each(|(name, delay)| {
                 let _ = events.send(Event::Delay { name, delay });
             });
-            if let Ok(proxies) = client.proxies().await {
+            if let Some(Ok(proxies)) = match &client {
+                Some(client) => Some(client.proxies().await),
+                None => None,
+            } {
                 let _ = events.send(Event::Proxies(proxies));
             }
         });
