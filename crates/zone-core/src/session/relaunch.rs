@@ -17,8 +17,9 @@ impl Session {
     /// runs: a config the new source would refuse leaves the old core untouched. Then the old core
     /// stops, since two managed cores would fight over the ports and the socket, and the new one
     /// starts and takes the config. If it does not start or does not take the config, it is
-    /// stopped and the previous core starts again on the config it ran: a managed one on the last
-    /// good config, which every config it runs is promoted to.
+    /// stopped and the previous core runs again on the config it ran: a managed one starts on the
+    /// last good config, which every config it runs is promoted to; an attached one, which never
+    /// stopped, keeps its supervisor and with it the config it took last.
     pub(super) async fn relaunch(&mut self, previous: Settings) -> Result<(), SessionError> {
         // A managed core always runs the app's config; an attached one only once a profile is
         // active, as `apply_config` has it.
@@ -83,14 +84,20 @@ impl Session {
             Err(error) => {
                 previous.save(&self.paths.settings_file())?;
                 self.settings = previous;
-                // A managed core goes back to the config it ran, which is the last good one; one
-                // built again from the profile and its overlay would bring in edits made since,
-                // which nothing checked and which it may not start on.
                 match &self.settings.core.source {
-                    CoreSource::Managed { .. } => runtime::restore_last_good(&self.paths)?,
+                    // A managed core goes back to the config it ran, which is the last good one;
+                    // one built again from the profile and its overlay would bring in edits made
+                    // since, which nothing checked and which it may not start on.
+                    CoreSource::Managed { .. } => {
+                        runtime::restore_last_good(&self.paths)?;
+                        self.supervisor =
+                            Supervisor::launch(&self.paths, &self.settings.core).await?;
+                    }
+                    // An attached core never stopped. Its supervisor stays, with the config the
+                    // core took last, which a later reload that fails puts it back on; one
+                    // attached afresh would hold none.
                     CoreSource::Attach { .. } => {}
                 }
-                self.supervisor = Supervisor::launch(&self.paths, &self.settings.core).await?;
                 Err(error)
             }
         }
