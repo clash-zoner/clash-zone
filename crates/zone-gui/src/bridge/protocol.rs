@@ -171,8 +171,8 @@ pub enum Event {
     Tray(TrayState),
     /// The worker has stopped; the app may exit.
     Stopped,
-    /// The worker moved to another core. Tests still running against the old one will not
-    /// report back (see `bridge::replies`).
+    /// The worker moved to another core. Delay tests, unlock checks and exit-IP lookups still
+    /// running against the old one will not report back (see `bridge::replies`).
     CoreReplaced,
 }
 

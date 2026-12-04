@@ -425,6 +425,19 @@ fn the_exit_ip_card_shows_the_answer_and_looks_again_on_request(cx: &mut TestApp
 }
 
 #[gpui_kit::test]
+fn a_replaced_core_ends_the_wait_for_the_exit_ip(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.receive(running());
+    ui.find("home-ip-empty");
+    ui.sent();
+    // The worker drops what the old core's lookup reports (see `bridge::replies`).
+    ui.receive(Event::CoreReplaced);
+    ui.scroll_to_end("home");
+    ui.click("home-ip-refresh");
+    assert_eq!(ui.sent(), vec![Command::LookupIp]);
+}
+
+#[gpui_kit::test]
 fn the_exit_ip_refreshes_every_five_minutes_only_on_home(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     ui.receive(Event::IpInfo(Ok(tokyo())));

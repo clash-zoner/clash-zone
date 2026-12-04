@@ -34,9 +34,12 @@ const GIVE_UP_AFTER: Duration = Duration::from_secs(40);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Lookup {
     Idle,
-    /// Sent when the store had counted `answers` exit-IP answers; waiting for one more.
+    /// Sent when the store had counted `answers` exit-IP answers and `cores` core replacements;
+    /// waiting for one more answer. A replaced core's answer is dropped, so a change of core ends
+    /// the wait too.
     Waiting {
         answers: u32,
+        cores: u32,
     },
 }
 
@@ -88,6 +91,7 @@ impl State {
     pub(super) fn look_up(&mut self, store: &Store, commands: &Commands, cx: &Context<AppView>) {
         self.lookup = Lookup::Waiting {
             answers: store.ip_answers,
+            cores: store.core_replacements,
         };
         self.give_up = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(GIVE_UP_AFTER).await;
@@ -107,7 +111,9 @@ impl State {
     /// turned the lookup off.
     pub(super) fn sync(&mut self, store: &Store, commands: &Commands, cx: &Context<AppView>) {
         match self.lookup {
-            Lookup::Waiting { answers } if answers != store.ip_answers => {
+            Lookup::Waiting { answers, cores }
+                if answers != store.ip_answers || cores != store.core_replacements =>
+            {
                 self.lookup = Lookup::Idle;
                 self.give_up = None;
             }

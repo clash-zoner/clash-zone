@@ -4,8 +4,8 @@ use std::fmt::Display;
 
 use rust_i18n::t;
 use zone_core::{
-    DeepLink, IpInfoClient, Session, Switch, UnlockProbe, UnlockRunner, WebDavClient,
-    export_backup, export_backup_bytes, import_backup, import_backup_bytes,
+    DeepLink, IpInfoClient, Session, Switch, UnlockCache, UnlockError, UnlockProbe, UnlockRunner,
+    WebDavClient, export_backup, export_backup_bytes, import_backup, import_backup_bytes,
 };
 
 use super::{
@@ -293,37 +293,54 @@ impl Worker {
                 let restarted = session.restart_core().await;
                 self.report(restarted);
             }
+            // Both go through a port of the current core, and report only while it is still the
+            // worker's: the answer of a core replaced meanwhile describes another way out.
             Command::CheckUnlock { services, route } => {
                 let port = route.port(&session.settings().core);
                 let cache = self.paths.unlock_cache();
-                let events = self.events.clone();
+                let replies = self.core.replies();
                 tokio::spawn(async move {
-                    let outcome = match UnlockProbe::through_port(port) {
-                        Ok(probe) => UnlockRunner::new(probe).refresh(&cache, &services).await,
+                    let checked = match UnlockProbe::through_port(port) {
+                        Ok(probe) => Ok(UnlockRunner::new(probe).run(&services).await),
                         Err(error) => Err(error),
                     };
-                    match outcome {
-                        Ok(results) => services
-                            .iter()
-                            .filter_map(|service| results.result(*service).cloned())
-                            .for_each(|result| {
-                                let _ = events.send(Event::Unlock(result));
-                            }),
-                        Err(error) => {
-                            let _ = events.send(Event::Notice(Severity::Error, error.to_string()));
+                    // Saved with the earlier results as `UnlockRunner::refresh` would, but only
+                    // for the current core, so the next visit does not show a replaced one's.
+                    let _ = replies.record(|| match checked {
+                        Ok(results) => {
+                            let saved = match UnlockCache::load(&cache) {
+                                Ok(kept) => Ok(kept),
+                                Err(UnlockError::Cache(error)) => {
+                                    tracing::warn!(%error, "discarding the unreadable unlock cache");
+                                    Ok(UnlockCache::default())
+                                }
+                                Err(error) => Err(error),
+                            }
+                            .and_then(|mut kept| {
+                                results.iter().cloned().for_each(|result| kept.record(result));
+                                kept.save(&cache)
+                            });
+                            results
+                                .into_iter()
+                                .map(Event::Unlock)
+                                .chain(saved.err().map(|error| {
+                                    Event::Notice(Severity::Error, error.to_string())
+                                }))
+                                .collect()
                         }
-                    }
+                        Err(error) => vec![Event::Notice(Severity::Error, error.to_string())],
+                    });
                 });
             }
             Command::LookupIp => {
                 let port = session.settings().core.mixed_port;
-                let events = self.events.clone();
+                let replies = self.core.replies();
                 tokio::spawn(async move {
                     let found = match IpInfoClient::through_mixed_port(port) {
                         Ok(client) => client.lookup().await.map_err(|error| error.to_string()),
                         Err(error) => Err(error.to_string()),
                     };
-                    let _ = events.send(Event::IpInfo(found));
+                    let _ = replies.send(Event::IpInfo(found));
                 });
             }
             Command::ExportBackup(path) => {

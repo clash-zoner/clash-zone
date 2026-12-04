@@ -199,6 +199,24 @@ fn a_check_that_never_answers_stops_waiting(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_replaced_core_ends_the_wait_for_the_checks_sent_to_the_old_one(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open_unlock(&mut ui);
+    ui.click("unlock-check-gemini");
+    ui.sent();
+    // The worker drops what the old core's checks report (see `bridge::replies`).
+    ui.receive(Event::CoreReplaced);
+    ui.click("unlock-check-gemini");
+    assert_eq!(
+        ui.sent(),
+        vec![Command::CheckUnlock {
+            services: vec![UnlockService::Gemini],
+            route: UnlockRoute::CoreRouting
+        }]
+    );
+}
+
+#[gpui_kit::test]
 fn a_chosen_node_takes_only_the_checks_in_every_mode(cx: &mut TestAppContext) {
     use std::collections::BTreeMap;
 

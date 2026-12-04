@@ -122,6 +122,9 @@ pub struct State {
     /// Checks asked for and not answered yet, with the result each service had at that time: a
     /// check is answered once its stored result is not that one any more.
     pending: HashMap<UnlockService, Option<UnlockCheckResult>>,
+    /// The store's count of core replacements when the checks were asked for. A replaced core's
+    /// answers are dropped, so the checks stop waiting once it changes.
+    asked_of: u32,
     /// Ends the wait for answers that never come.
     give_up: Option<Task<()>>,
     /// How the checks leave the core, as picked in the menu.
@@ -132,6 +135,7 @@ impl State {
     pub fn new(_window: &mut Window, _cx: &mut Context<AppView>) -> Self {
         Self {
             pending: HashMap::new(),
+            asked_of: 0,
             give_up: None,
             route: UnlockRoute::default(),
         }
@@ -153,6 +157,7 @@ impl State {
                 .cloned();
             self.pending.insert(*service, before);
         });
+        self.asked_of = store.core_replacements;
         self.give_up = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(GIVE_UP_AFTER).await;
             let _ = this.update(cx, |view, cx| {
@@ -187,13 +192,17 @@ pub fn render(
     _window: &mut Window,
     cx: &Context<AppView>,
 ) -> AnyElement {
-    state.pending.retain(|service, before| {
-        store
-            .unlock
-            .iter()
-            .find(|result| result.service == *service)
-            == before.as_ref()
-    });
+    match store.core_replacements == state.asked_of {
+        true => state.pending.retain(|service, before| {
+            store
+                .unlock
+                .iter()
+                .find(|result| result.service == *service)
+                == before.as_ref()
+        }),
+        // The core the checks went through was replaced, and their answers are dropped.
+        false => state.pending.clear(),
+    }
     if state.pending.is_empty() {
         state.give_up = None;
     }

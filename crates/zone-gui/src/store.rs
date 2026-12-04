@@ -65,6 +65,10 @@ pub struct Store {
     pub startup: Startup,
     pub core: CoreState,
     pub settings: Settings,
+    /// How many times the worker moved to another core. The answers to checks sent to a replaced
+    /// core are dropped (see `bridge::replies`), so a page that waits for one stops waiting
+    /// when this changes.
+    pub core_replacements: u32,
     pub profiles: Vec<Profile>,
     pub active_profile: Option<ProfileId>,
     pub system_proxy: Option<Switch>,
@@ -164,11 +168,14 @@ impl Store {
                 self.ip = Some(found);
                 self.ip_answers = self.ip_answers.wrapping_add(1);
             }
-            // The tests still running went to the old core, which will not answer them.
-            Event::CoreReplaced => self.delays.retain(|_, entry| match entry {
-                DelayEntry::Testing => false,
-                DelayEntry::Measured { .. } | DelayEntry::Failed { .. } => true,
-            }),
+            // The tests still running went to the old core, whose answers are dropped.
+            Event::CoreReplaced => {
+                self.core_replacements = self.core_replacements.wrapping_add(1);
+                self.delays.retain(|_, entry| match entry {
+                    DelayEntry::Testing => false,
+                    DelayEntry::Measured { .. } | DelayEntry::Failed { .. } => true,
+                })
+            }
             Event::Backups(backups) => self.backups = backups,
             Event::Autostart(autostart) => self.autostart = autostart,
             Event::Notice(severity, message) => return Some(Effect::Notice(severity, message)),
@@ -405,6 +412,7 @@ mod tests {
             (
                 Store {
                     delays: HashMap::from([("measured".to_owned(), result)]),
+                    core_replacements: 1,
                     ..Store::default()
                 },
                 None

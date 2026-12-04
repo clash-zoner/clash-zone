@@ -1,8 +1,9 @@
 //! Events from background tasks, delivered only while the core they talk to is the worker's.
 //!
-//! A task that captured a core's client (a delay test, a realtime feed) can still report after
-//! the worker moved on to another core: a new session, or settings that relaunched it. What it
-//! reports describes the old core, so it must not replace what the window learned from the new one.
+//! A task that captured a core's client or port (a delay test, a realtime feed, an unlock check,
+//! an exit-IP lookup) can still report after the worker moved on to another core: a new session,
+//! or settings that relaunched it. What it reports describes the old core, so it must not replace
+//! what the window learned from the new one.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -59,9 +60,18 @@ impl CoreGeneration {
 
 impl CoreReplies {
     pub(super) fn send(&self, event: Event) -> Result<(), Unheard> {
+        self.record(|| vec![event])
+    }
+
+    /// Run `record` and send the events it returns, only while the core is the current one. A
+    /// switch cannot come between the check and the two, so what `record` keeps elsewhere, such
+    /// as a cache on disk, does not take in what an earlier core reported either.
+    pub(super) fn record(&self, record: impl FnOnce() -> Vec<Event>) -> Result<(), Unheard> {
         let current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
         match *current == self.generation {
-            true => self.events.send(event).map_err(|_| Unheard),
+            true => record()
+                .into_iter()
+                .try_for_each(|event| self.events.send(event).map_err(|_| Unheard)),
             false => Err(Unheard),
         }
     }

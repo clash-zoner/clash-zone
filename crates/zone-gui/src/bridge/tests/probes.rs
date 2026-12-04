@@ -1,11 +1,117 @@
-//! What the worker measures through the core: delay tests.
+//! What the worker measures through the core: delay tests, unlock checks and exit-IP lookups.
 
-use std::{collections::BTreeMap, time::Duration};
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 
-use zone_core::{AppPaths, CoreSettings, CoreState, Settings};
+use tokio::{io::AsyncReadExt as _, net::TcpListener, task::JoinHandle};
+use zone_core::{
+    AppPaths, CoreSettings, CoreState, Settings, UnlockCache, UnlockRoute, UnlockService,
+};
 
 use super::{Answers, FakeCore, free_port, start};
-use crate::bridge::{Command, DelayTarget, Event, stop::Lifecycle};
+use crate::{
+    bridge::{Command, DelayTarget, Event, stop::Lifecycle},
+    store::Store,
+};
+
+/// A proxy port where every request fails, late: it takes each connection, holds it for `hold`
+/// and drops it. Counts the connections.
+async fn dead_end(hold: Duration) -> (u16, Arc<AtomicUsize>, JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let connections = Arc::<AtomicUsize>::default();
+    let task = tokio::spawn({
+        let connections = Arc::clone(&connections);
+        async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                connections.fetch_add(1, Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut request = [0; 1024];
+                    let _ = stream.read(&mut request).await;
+                    tokio::time::sleep(hold).await;
+                });
+            }
+        }
+    });
+    (port, connections, task)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn late_unlock_and_exit_ip_answers_from_the_core_before_a_switch_are_dropped() {
+    const NO_PROXIES: &str = r#"{"proxies":{}}"#;
+    let old = FakeCore::start(NO_PROXIES, Duration::ZERO).await;
+    let new = FakeCore::start(NO_PROXIES, Duration::ZERO).await;
+    let (port, connections, proxy) = dead_end(Duration::from_millis(300)).await;
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    let settings = Settings {
+        core: CoreSettings {
+            source: old.attached(),
+            mixed_port: port,
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    };
+    settings.save(&paths.settings_file()).unwrap();
+    let (worker, mut window) = start(&paths).await;
+    let script = async {
+        let mut store = Store::default();
+        while let Some(event) = window.events.recv().await {
+            let attached = matches!(event, Event::Core(CoreState::Attached { .. }));
+            store.apply(event);
+            if attached {
+                break;
+            }
+        }
+        [
+            Command::LookupIp,
+            Command::CheckUnlock {
+                services: vec![UnlockService::Spotify],
+                route: UnlockRoute::CoreRouting,
+            },
+        ]
+        .into_iter()
+        .for_each(|command| window.commands.send(command).unwrap());
+        while connections.load(Ordering::SeqCst) < 2 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        window
+            .commands
+            .send(Command::SaveSettings(Box::new(Settings {
+                core: CoreSettings {
+                    source: new.attached(),
+                    mixed_port: free_port(),
+                    ..settings.core.clone()
+                },
+                ..settings.clone()
+            })))
+            .unwrap();
+        // Long enough for both to fail through the old core's port and report it.
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        window.lifecycle.send(Lifecycle::Stopping).unwrap();
+        while let Some(event) = window.events.recv().await {
+            store.apply(event);
+        }
+        store
+    };
+    let (finished, store) = tokio::join!(worker, script);
+    proxy.abort();
+    assert_eq!(
+        (
+            finished.is_ok(),
+            store.ip,
+            store.unlock,
+            UnlockCache::load(&paths.unlock_cache()).unwrap().results,
+        ),
+        (true, None, Vec::new(), Vec::new())
+    );
+}
 
 /// The members of a group, `{prefix}00` on.
 fn members(prefix: &str, count: usize) -> Vec<String> {
