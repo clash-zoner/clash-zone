@@ -405,6 +405,65 @@ async fn the_system_proxy_follows_the_core_when_a_settings_change_that_failed_mo
     );
 }
 
+#[tokio::test]
+async fn the_system_proxy_follows_the_core_when_the_previous_settings_cannot_be_written_back() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    // Root writes into a directory without write permission.
+    if nix::unistd::geteuid().is_root() {
+        eprintln!("running as root; skipping the settings write test");
+        return;
+    }
+    let broken = "proxies:\n  - { name: only, type: direct }\nrules:\n  - MATCH,Missing\n";
+    let Some((outcome, [own_port, settings_port, _])) =
+        after_a_first_config_that_partly_opened(Some(broken), async |session, _| {
+            // Once the new settings are saved, the home turns read-only, so the old ones cannot
+            // be written back when the core does not take the new ones.
+            let (file, home) = (
+                session.paths().settings_file(),
+                session.paths().home().to_owned(),
+            );
+            let saved = std::fs::read(&file).unwrap();
+            let watcher = std::thread::spawn({
+                let home = home.clone();
+                move || {
+                    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+                    while std::fs::read(&file).unwrap_or_default() == saved
+                        && std::time::Instant::now() < deadline
+                    {
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                    std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o500))
+                        .unwrap();
+                }
+            });
+            let next = Settings {
+                core: CoreSettings {
+                    log_level: LogLevel::Debug,
+                    ..session.settings().core.clone()
+                },
+                ..session.settings().clone()
+            };
+            let saved = session.save_settings(next).await;
+            watcher.join().unwrap();
+            std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o700)).unwrap();
+            saved
+        })
+        .await
+    else {
+        return;
+    };
+    assert_eq!(
+        outcome,
+        (
+            pointed_at(own_port),
+            "settings file I/O failed: Permission denied (os error 13)".to_owned(),
+            settings_port,
+            pointed_at(settings_port)
+        )
+    );
+}
+
 /// Restart an attached core that took the active profile as a payload, with the system proxy on.
 /// The profile's content is `edit` by then, saved and not reloaded, and `then` runs on the session
 /// once the core answers with a mixed port again.

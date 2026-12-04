@@ -420,10 +420,13 @@ impl Session {
                 };
                 match applied {
                     Ok(()) => Ok(()),
+                    // The core did not take the new settings, so the session keeps the previous
+                    // ones even when they cannot be written back; that error is the one to tell,
+                    // once the system proxy below has followed the core.
                     Err(error) => {
-                        previous.save(&self.paths.settings_file())?;
+                        let kept = previous.save(&self.paths.settings_file());
                         self.settings = previous;
-                        Err(error)
+                        kept.map_err(SessionError::from).and(Err(error))
                     }
                 }
             }
