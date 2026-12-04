@@ -14,7 +14,10 @@ use tokio::{
 };
 
 use super::output::OutputRing;
-use crate::events::CoreState;
+use crate::{
+    events::CoreState,
+    runtime::{self, ListenerKey},
+};
 
 /// Give up restarting after this many failures in a row.
 const MAX_ATTEMPTS: u32 = 5;
@@ -41,7 +44,6 @@ pub(crate) struct Launch {
     pub home: PathBuf,
     pub config: PathBuf,
     pub socket: PathBuf,
-    pub mixed_port: u16,
     pub client: Client,
     /// [`READY_WITHIN`], or less in tests.
     pub ready_within: Duration,
@@ -142,10 +144,31 @@ pub(crate) async fn run(
 }
 
 /// Spawn the core and wait until its controller answers; on failure the reason names the cause.
+///
+/// The ports come from the runtime config the core is about to load, read on every start, so
+/// that an overlay's extra listeners and LAN access are checked as mihomo will bind them.
 #[tracing::instrument(level = "debug", skip_all, fields(binary = %launch.binary.display()))]
 async fn start(launch: &Launch, output: &OutputRing) -> Result<(Child, String), String> {
-    std::net::TcpListener::bind(("127.0.0.1", launch.mixed_port))
-        .map_err(|error| format!("port {} is not available: {error}", launch.mixed_port))?;
+    let listeners = std::fs::read_to_string(&launch.config)
+        .map_err(|error| error.to_string())
+        .and_then(|yaml| runtime::listeners(&yaml).map_err(|error| error.to_string()))
+        .map_err(|error| format!("could not read {}: {error}", launch.config.display()))?;
+    listeners.iter().try_for_each(|listener| {
+        std::net::TcpListener::bind(listener.address)
+            .map(drop)
+            .map_err(|error| {
+                format!(
+                    "port {} is not available ({} on {}): {error}",
+                    listener.address.port(),
+                    listener.key,
+                    listener.address.ip()
+                )
+            })
+    })?;
+    let mixed_port = listeners
+        .iter()
+        .find(|listener| listener.key == ListenerKey::MixedPort)
+        .map_or(0, |listener| listener.address.port());
     match std::fs::remove_file(&launch.socket) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -182,10 +205,10 @@ async fn start(launch: &Launch, output: &OutputRing) -> Result<(Child, String), 
             // up in `/configs` is the first sign the config is in place.
             let loaded = match launch.client.version().await {
                 Ok(version) => match launch.client.configs().await {
-                    Ok(configs) if configs.mixed_port == launch.mixed_port => Ok(version.version),
+                    Ok(configs) if configs.mixed_port == mixed_port => Ok(version.version),
                     Ok(configs) => Err(format!(
-                        "the config was not applied (mixed port {} instead of {})",
-                        configs.mixed_port, launch.mixed_port
+                        "the config was not applied (mixed port {} instead of {mixed_port})",
+                        configs.mixed_port
                     )),
                     Err(error) => Err(error.to_string()),
                 },
@@ -256,7 +279,6 @@ mod tests {
             home: dir.path().to_owned(),
             config,
             socket: socket.clone(),
-            mixed_port: 0,
             client: Client::new(Endpoint::Unix(socket.clone())).unwrap(),
             ready_within: Duration::from_secs(1),
         };

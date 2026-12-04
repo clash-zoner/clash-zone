@@ -69,16 +69,12 @@ impl Supervisor {
     #[tracing::instrument(level = "debug", skip_all, err)]
     pub async fn launch(paths: &AppPaths, core: &CoreSettings) -> Result<Self, SupervisorError> {
         match &core.source {
-            CoreSource::Managed { binary } => Self::manage(paths, core, binary.as_deref()).await,
+            CoreSource::Managed { binary } => Self::manage(paths, binary.as_deref()).await,
             CoreSource::Attach { endpoint, .. } => Self::attach(endpoint).await,
         }
     }
 
-    async fn manage(
-        paths: &AppPaths,
-        core: &CoreSettings,
-        configured: Option<&Path>,
-    ) -> Result<Self, SupervisorError> {
+    async fn manage(paths: &AppPaths, configured: Option<&Path>) -> Result<Self, SupervisorError> {
         let launch_binary = locate_binary(configured).ok_or(SupervisorError::BinaryNotFound)?;
         let config = paths.runtime_config();
         match config.is_file() {
@@ -98,7 +94,6 @@ impl Supervisor {
                 home: paths.core_home(),
                 config,
                 socket,
-                mixed_port: core.mixed_port,
                 client: client.clone(),
                 ready_within: managed::READY_WITHIN,
             },

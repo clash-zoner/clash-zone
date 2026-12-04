@@ -179,6 +179,61 @@ async fn reports_why_the_core_did_not_start() {
     );
 }
 
+/// Why `fixture` does not start once its runtime config gets `extra` lines.
+async fn start_failure(fixture: Fixture, extra: &str) -> String {
+    let config = std::fs::read_to_string(fixture.paths.runtime_config()).unwrap();
+    std::fs::write(fixture.paths.runtime_config(), format!("{config}{extra}")).unwrap();
+    match Supervisor::launch(&fixture.paths, &fixture.core).await {
+        Err(SupervisorError::Start(reason)) => reason,
+        Ok(supervisor) => {
+            supervisor.shutdown().await;
+            "started".into()
+        }
+        Err(other) => format!("{other:?}"),
+    }
+}
+
+// 127.0.0.2 is a loopback address only on Linux.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn checks_every_port_the_runtime_config_listens_on() {
+    let Some(binary) = mihomo() else { return };
+    let controller = TcpListener::bind("127.0.0.1:0").unwrap();
+    let controller_port = controller.local_addr().unwrap().port();
+    let controller_error = start_failure(
+        fixture(binary.clone()),
+        &format!("external-controller: 127.0.0.1:{controller_port}\n"),
+    )
+    .await;
+    // Taken on another loopback address: free on 127.0.0.1, but not on every interface.
+    let lan = fixture(binary.clone());
+    let lan_port = lan.core.mixed_port;
+    let _mixed = TcpListener::bind(("127.0.0.2", lan_port)).unwrap();
+    let lan_error = start_failure(lan, "allow-lan: true\n").await;
+    let extra = TcpListener::bind("127.0.0.2:0").unwrap();
+    let extra_port = extra.local_addr().unwrap().port();
+    let extra_error = start_failure(
+        fixture(binary),
+        &format!("listeners:\n  - {{ name: extra, type: socks, port: {extra_port} }}\n"),
+    )
+    .await;
+    let prefixes = [
+        format!("port {controller_port} is not available (external-controller on 127.0.0.1)"),
+        format!("port {lan_port} is not available (mixed-port on 0.0.0.0)"),
+        format!("port {extra_port} is not available (listener extra on 0.0.0.0)"),
+    ];
+    let errors = [controller_error, lan_error, extra_error];
+    assert_eq!(
+        errors
+            .iter()
+            .zip(&prefixes)
+            .map(|(error, prefix)| error.starts_with(prefix))
+            .collect::<Vec<_>>(),
+        vec![true; 3],
+        "{errors:#?}"
+    );
+}
+
 #[tokio::test]
 async fn attaches_without_owning_the_core() {
     let Some(binary) = mihomo() else { return };

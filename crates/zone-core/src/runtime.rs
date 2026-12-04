@@ -6,6 +6,7 @@
 //! back, and [`promote_last_good`] records one once it is known to work.
 
 mod enforce;
+mod listeners;
 #[cfg(test)]
 mod tests;
 mod validate;
@@ -21,6 +22,7 @@ use crate::{
     settings::CoreSettings,
 };
 
+pub(crate) use listeners::{ListenerKey, listeners};
 pub use validate::{ValidationError, validate};
 
 /// Listener ports a profile may declare besides `mixed-port`.
