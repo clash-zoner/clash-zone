@@ -21,7 +21,7 @@ use crate::{
     overlay::{Overlay, OverlayError, compose},
     paths::AppPaths,
     platform::Platform,
-    settings::CoreSettings,
+    settings::{AttachEndpoint, CoreSettings, CoreSource},
 };
 
 pub(crate) use listeners::{Listener, ListenerKey, Transport, listeners};
@@ -57,6 +57,15 @@ pub enum RuntimeError {
     /// There is no earlier working config to go back to, as on the very first start.
     #[error("there is no last-good runtime config")]
     NoLastGood,
+    /// The app reaches this attached core over HTTPS. A config replaces the core's whole config,
+    /// the TLS certificate its controller serves with included, which the app has no copy of;
+    /// the reloaded core would answer on plain HTTP, or not at all, and the app would lose it.
+    #[error(
+        "a core attached over HTTPS ({0}) cannot be given a profile: it would lose the TLS \
+         certificate its controller serves with. Attach over a unix socket or plain HTTP, or let \
+         the core run its own config"
+    )]
+    TlsController(String),
 }
 
 /// Compose the YAML text of `runtime.yaml`.
@@ -68,6 +77,9 @@ pub enum RuntimeError {
 /// `allow-lan`, `mode`, `log-level`, `ipv6` and `tun`. Those win over anything the profile or the
 /// overlay says. The profile's `external-controller-tls` is always removed. Last, the group and
 /// listener that unlock checks use to reach a chosen node are added ([`UNLOCK_GROUP`]).
+///
+/// A core the app reaches over HTTPS gets no config at all ([`RuntimeError::TlsController`]):
+/// the config would replace the TLS certificate its controller serves with.
 ///
 /// The result is not checked against mihomo; run [`validate`] on it.
 pub fn build(
@@ -87,6 +99,18 @@ fn build_on(
     paths: &AppPaths,
     platform: Platform,
 ) -> Result<String, RuntimeError> {
+    match &core.source {
+        CoreSource::Attach {
+            endpoint: AttachEndpoint::Http { url, .. },
+            ..
+        } if url
+            .parse::<url::Url>()
+            .is_ok_and(|parsed| parsed.scheme() == "https") =>
+        {
+            return Err(RuntimeError::TlsController(url.clone()));
+        }
+        CoreSource::Managed { .. } | CoreSource::Attach { .. } => {}
+    }
     let mut profile =
         serde_yaml_ng::from_str::<Value>(profile_yaml).map_err(RuntimeError::Profile)?;
     profile.apply_merge().map_err(RuntimeError::Profile)?;

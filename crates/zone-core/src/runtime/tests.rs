@@ -384,6 +384,35 @@ fn tun_is_on_where_the_settings_ask_unless_macos_runs_the_apps_own_core() {
 }
 
 #[test]
+fn a_core_attached_over_https_is_given_no_config() {
+    use crate::settings::{AttachEndpoint, ConfigDelivery, CoreSource};
+
+    let attached = |url: &str| CoreSettings {
+        source: CoreSource::Attach {
+            endpoint: AttachEndpoint::Http {
+                url: url.into(),
+                secret: None,
+            },
+            delivery: ConfigDelivery::Payload,
+        },
+        ..CoreSettings::default()
+    };
+    let profile = "external-controller-tls: 127.0.0.1:9443\n";
+    let built = |url: &str| match build(profile, &Overlay::default(), &attached(url), &paths()) {
+        Ok(_) => Ok(()),
+        Err(RuntimeError::TlsController(url)) => Err(url),
+        Err(other) => panic!("unexpected error: {other}"),
+    };
+    assert_eq!(
+        [
+            built("https://127.0.0.1:9443"),
+            built("http://127.0.0.1:9090")
+        ],
+        [Err("https://127.0.0.1:9443".to_owned()), Ok(())]
+    );
+}
+
+#[test]
 fn an_attached_core_keeps_the_controller_the_app_reaches_it_on() {
     use crate::settings::{AttachEndpoint, ConfigDelivery, CoreSource};
 

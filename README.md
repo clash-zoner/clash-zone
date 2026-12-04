@@ -158,4 +158,8 @@ depends on the machine.
   Apple certificate, which a Nix build cannot hold, so it belongs to a release step that does not
   exist yet. A locally built bundle relies on the ad-hoc signature the linker gives arm64
   binaries; like the rest of the macOS code, this is untested.
+- A core attached over `https://` can be controlled and its settings changed, but it cannot be
+  given a profile: a profile replaces the core's whole config, including the TLS certificate its
+  controller serves with, which the app has no copy of. Attach over a unix socket or plain HTTP
+  to deliver profiles.
 - There is no in-app updater; the package manager updates the app.
