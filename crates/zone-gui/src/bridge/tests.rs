@@ -26,7 +26,7 @@ use zone_core::{
 
 use super::{
     Command, DelayTarget, Event,
-    stop::Lifecycle,
+    stop::{Lifecycle, StopRequests},
     tray::Tray,
     worker::{self, Inbox},
 };
@@ -34,6 +34,7 @@ use crate::store::Store;
 
 mod generation;
 mod probes;
+mod quit;
 
 fn free_port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
@@ -43,11 +44,25 @@ fn free_port() -> u16 {
         .port()
 }
 
-/// What a test drives the worker with, in place of the window.
+/// What a test drives the worker with, in place of the window and the OS.
 struct Window {
     commands: UnboundedSender<Command>,
     lifecycle: watch::Sender<Lifecycle>,
     events: UnboundedReceiver<Event>,
+    /// SIGTERM and SIGINT: a test never sends the process real ones.
+    signals: UnboundedSender<()>,
+}
+
+/// Stop requests whose signals are what `signals` receives.
+fn stop_requests(
+    lifecycle: watch::Receiver<Lifecycle>,
+    window: UnboundedSender<Event>,
+    signals: UnboundedReceiver<()>,
+) -> StopRequests {
+    let signals = futures_util::stream::unfold(signals, |mut signals| async move {
+        signals.recv().await.map(|()| ((), signals))
+    });
+    StopRequests::with_signals(lifecycle, window, Box::pin(signals))
 }
 
 /// The worker for `paths` as [`super::start`] runs it, without a tray icon; it is given 20 s.
@@ -56,8 +71,9 @@ async fn start(paths: &AppPaths) -> (impl Future<Output = Result<(), Elapsed>>, 
         panic!("a fresh home has no running instance");
     };
     let (commands, received) = unbounded_channel();
-    let (lifecycle, stop_requests) = watch::channel(Lifecycle::Running);
+    let (lifecycle, lifecycle_received) = watch::channel(Lifecycle::Running);
     let (events, reported) = unbounded_channel();
+    let (signals, signalled) = unbounded_channel();
     let worker = worker::run(
         paths.clone(),
         DesktopIntegration::Disabled,
@@ -66,7 +82,7 @@ async fn start(paths: &AppPaths) -> (impl Future<Output = Result<(), Elapsed>>, 
         Inbox {
             commands: received,
             requeue: commands.clone(),
-            lifecycle: stop_requests,
+            stops: stop_requests(lifecycle_received, events.clone(), signalled),
         },
         events,
     );
@@ -76,6 +92,7 @@ async fn start(paths: &AppPaths) -> (impl Future<Output = Result<(), Elapsed>>, 
             commands,
             lifecycle,
             events: reported,
+            signals,
         },
     )
 }
@@ -110,7 +127,7 @@ fn running(pid: &str) -> bool {
 /// The worker on its own thread and runtime, as [`super::start`] runs it, without a tray icon.
 fn bridge_thread(paths: &AppPaths) -> super::BridgeThread {
     let (command_sender, commands) = unbounded_channel();
-    let (lifecycle, stop_requests) = watch::channel(Lifecycle::Running);
+    let (lifecycle, lifecycle_received) = watch::channel(Lifecycle::Running);
     let abandon = lifecycle.subscribe();
     let (ending, ended) = std::sync::mpsc::channel();
     let paths = paths.clone();
@@ -122,6 +139,7 @@ fn bridge_thread(paths: &AppPaths) -> super::BridgeThread {
                 panic!("a fresh home has no running instance");
             };
             let (events, _reported) = unbounded_channel();
+            let (_signals, signalled) = unbounded_channel();
             worker::run(
                 paths,
                 DesktopIntegration::Disabled,
@@ -130,7 +148,7 @@ fn bridge_thread(paths: &AppPaths) -> super::BridgeThread {
                 Inbox {
                     commands,
                     requeue,
-                    lifecycle: stop_requests,
+                    stops: stop_requests(lifecycle_received, events.clone(), signalled),
                 },
                 events,
             )

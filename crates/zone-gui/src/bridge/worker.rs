@@ -19,7 +19,7 @@ use super::{
     hotkeys::{Action, Hotkeys},
     protocol::{Command, Data, Event, Severity, WindowRequest},
     replies::CoreGeneration,
-    stop::{Critical, Lifecycle, StopRequests},
+    stop::{Critical, StopRequests},
     tray::Tray,
 };
 
@@ -64,13 +64,14 @@ pub(super) struct Worker {
     pub(super) requeue: UnboundedSender<Command>,
 }
 
-/// What reaches the worker: commands from the window and the tray, and the window's request to
-/// stop, which must get through while a command still runs.
+/// What reaches the worker: commands from the window and the tray, and the requests to stop,
+/// from the window or a signal, which must get through while a command still runs.
 pub(super) struct Inbox {
     pub(super) commands: UnboundedReceiver<Command>,
     /// A sender on `commands`, for work the worker hands itself.
     pub(super) requeue: UnboundedSender<Command>,
-    pub(super) lifecycle: watch::Receiver<Lifecycle>,
+    /// Made before the core starts, so a signal never finds the process without its handler.
+    pub(super) stops: StopRequests,
 }
 
 /// Where a turn of the worker's loop leaves it.
@@ -271,7 +272,7 @@ pub(super) fn profiles_event(session: &Session) -> Event {
     }
 }
 
-/// Run the worker until the window stops it, a signal arrives, or the window goes away.
+/// Run the worker until it is asked to stop (see [`StopRequests`]) or the window goes away.
 pub(super) async fn run(
     paths: AppPaths,
     desktop: DesktopIntegration,
@@ -283,9 +284,8 @@ pub(super) async fn run(
     let Inbox {
         mut commands,
         requeue,
-        lifecycle,
+        mut stops,
     } = inbox;
-    let mut stops = StopRequests::new(lifecycle, events.clone());
     let (hotkey_presses, mut hotkeys) = tokio::sync::mpsc::unbounded_channel();
     let critical = Critical::default();
     let mut worker = Worker {

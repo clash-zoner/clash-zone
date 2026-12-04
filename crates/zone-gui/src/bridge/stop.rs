@@ -1,13 +1,23 @@
 //! How the worker stops: what asks it to, and the steps a stop lets finish first.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
+use futures_util::{
+    StreamExt as _,
+    stream::{self, BoxStream},
+};
 use tokio::{
-    signal::unix::{Signal, SignalKind, signal},
+    signal::unix::{SignalKind, signal},
     sync::{Mutex, OwnedMutexGuard, mpsc::UnboundedSender, watch},
+    time::Instant,
 };
 
 use super::protocol::{Event, WindowRequest};
+
+/// How long the window has to act on the quit a signal asks of it, before the worker stops
+/// without it. The window saves its drafts and stops the worker at once, unless its main thread
+/// is stuck or its event loop is gone.
+pub(super) const SIGNAL_GRACE: Duration = Duration::from_secs(2);
 
 /// Whether the window still wants the worker. [`super::Commands::stop`] moves it on to
 /// `Stopping`; [`super::BridgeThread::stop_within`], the last resort of a quit, to `Abandoned`.
@@ -41,12 +51,20 @@ impl Critical {
 
 /// What asks the worker to stop: the window, or a signal, which quits like the tray's Quit so
 /// the core stops and the proxy is restored.
+///
+/// A signal asks the window to quit, and the window saves the drafts it holds before it stops
+/// the worker ([`crate::shell::Shell::quit`]); stopped at once, the worker would have drained its
+/// queue before that save arrived. The window gets [`SIGNAL_GRACE`] to do so; a second signal,
+/// or no window left to ask, stops the worker at once.
 pub(super) struct StopRequests {
     lifecycle: watch::Receiver<Lifecycle>,
-    terminate: Option<Signal>,
-    interrupt: Option<Signal>,
-    /// Asked to quit when a signal stops the worker, as the app ends with it.
+    /// SIGTERM and SIGINT, one item per signal (tokio merges a burst into one).
+    signals: BoxStream<'static, ()>,
+    /// Asked to quit when a signal arrives.
     window: UnboundedSender<Event>,
+    /// When the worker stops without the window, once a signal came. Kept here, not in the
+    /// future of [`StopRequests::arrived`], which a turn that ends first drops.
+    stop_at: Option<Instant>,
 }
 
 impl StopRequests {
@@ -56,11 +74,29 @@ impl StopRequests {
         lifecycle: watch::Receiver<Lifecycle>,
         window: UnboundedSender<Event>,
     ) -> Self {
+        // Each is taken over here, not when the stream is first polled.
+        let signals =
+            [SignalKind::terminate(), SignalKind::interrupt()].map(|kind| match signal(kind) {
+                Ok(signal) => stream::unfold(signal, |mut signal| async move {
+                    signal.recv().await.map(|()| ((), signal))
+                })
+                .boxed(),
+                Err(_) => stream::empty().boxed(),
+            });
+        Self::with_signals(lifecycle, window, stream::select_all(signals).boxed())
+    }
+
+    /// Stop requests with `signals` in place of the process's own.
+    pub(super) fn with_signals(
+        lifecycle: watch::Receiver<Lifecycle>,
+        window: UnboundedSender<Event>,
+        signals: BoxStream<'static, ()>,
+    ) -> Self {
         Self {
             lifecycle,
-            terminate: signal(SignalKind::terminate()).ok(),
-            interrupt: signal(SignalKind::interrupt()).ok(),
+            signals,
             window,
+            stop_at: None,
         }
     }
 
@@ -69,17 +105,31 @@ impl StopRequests {
     pub(super) async fn arrived(&mut self, critical: &Critical) -> OwnedMutexGuard<()> {
         let Self {
             lifecycle,
-            terminate,
-            interrupt,
+            signals,
             window,
+            stop_at,
         } = self;
-        tokio::select! {
-            _ = lifecycle.wait_for(|now| *now != Lifecycle::Running) => {}
-            Some(()) = async { terminate.as_mut()?.recv().await } => {
-                let _ = window.send(Event::Window(WindowRequest::Quit));
-            }
-            Some(()) = async { interrupt.as_mut()?.recv().await } => {
-                let _ = window.send(Event::Window(WindowRequest::Quit));
+        loop {
+            let until = *stop_at;
+            tokio::select! {
+                _ = lifecycle.wait_for(|now| *now != Lifecycle::Running) => break,
+                () = async {
+                    match until {
+                        Some(until) => tokio::time::sleep_until(until).await,
+                        None => std::future::pending().await,
+                    }
+                } => break,
+                Some(()) = signals.next() => {
+                    *stop_at = Some(match until {
+                        // A second signal: stop now.
+                        Some(_) => Instant::now(),
+                        None => match window.send(Event::Window(WindowRequest::Quit)) {
+                            Ok(()) => Instant::now() + SIGNAL_GRACE,
+                            // No window is left to ask.
+                            Err(_) => Instant::now(),
+                        },
+                    });
+                }
             }
         }
         critical.enter().await

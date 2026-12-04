@@ -31,7 +31,7 @@ use zone_core::{AppPaths, DesktopIntegration, Instance, InstanceMessage};
 
 pub use protocol::{Command, Data, DelayTarget, EditTarget, Event, Feed, Severity, WindowRequest};
 
-use stop::Lifecycle;
+use stop::{Lifecycle, StopRequests};
 use tray::Tray;
 use worker::Inbox;
 
@@ -136,7 +136,7 @@ pub fn start(
                         let inbox = Inbox {
                             commands,
                             requeue: tray_commands.clone(),
-                            lifecycle: stop_requests,
+                            stops: StopRequests::new(stop_requests, event_sender.clone()),
                         };
                         let tray = Tray::start(tray_commands, event_sender.clone()).await;
                         worker::run(paths, desktop, instance, tray, inbox, event_sender).await;
