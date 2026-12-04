@@ -151,6 +151,11 @@ impl Store {
                 self.ip = Some(found);
                 self.ip_answers = self.ip_answers.wrapping_add(1);
             }
+            // The tests still running went to the old core, which will not answer them.
+            Event::CoreReplaced => self.delays.retain(|_, state| match state {
+                DelayState::Testing => false,
+                DelayState::Measured(_) | DelayState::Failed => true,
+            }),
             Event::Backups(backups) => self.backups = backups,
             Event::Autostart(autostart) => self.autostart = autostart,
             Event::Notice(severity, message) => return Some(Effect::Notice(severity, message)),
@@ -308,6 +313,21 @@ mod tests {
                     Effect::Window(WindowRequest::Show),
                 ],
             )
+        );
+    }
+
+    #[test]
+    fn a_replaced_core_ends_the_tests_still_running_and_keeps_results() {
+        let mut store = Store::default();
+        store.apply(Event::Delay {
+            name: "measured".into(),
+            delay: Some(80),
+        });
+        store.mark_testing(["running".to_owned()]);
+        store.apply(Event::CoreReplaced);
+        assert_eq!(
+            store.delays,
+            HashMap::from([("measured".to_owned(), DelayState::Measured(80))])
         );
     }
 

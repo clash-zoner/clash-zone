@@ -8,6 +8,7 @@ mod hotkeys;
 #[cfg(target_os = "macos")]
 pub(crate) use hotkeys::Action as Shortcut;
 mod protocol;
+mod replies;
 mod schedule;
 mod stop;
 #[cfg(test)]
@@ -93,11 +94,12 @@ pub fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Started, St
                 match Instance::acquire(&paths).await {
                     Ok(Instance::Primary(instance)) => {
                         let _ = ready_sender.send(Ok(true));
-                        let tray = Tray::start(tray_commands, event_sender.clone()).await;
                         let inbox = Inbox {
                             commands,
+                            requeue: tray_commands.clone(),
                             lifecycle: stop_requests,
                         };
+                        let tray = Tray::start(tray_commands, event_sender.clone()).await;
                         worker::run(paths, desktop, instance, tray, inbox, event_sender).await;
                     }
                     Ok(Instance::Secondary) => {

@@ -95,7 +95,7 @@ impl Worker {
             Command::Refresh(data) => self.refresh(data).await,
             Command::Watch(feed, Switch::On) => {
                 let client = session.client().clone();
-                self.feeds.start(feed, &client, &self.events);
+                self.feeds.start(feed, &client, &self.core.replies());
             }
             Command::Watch(feed, Switch::Off) => self.feeds.stop(feed),
             Command::SetMode(mode) => {
@@ -393,10 +393,12 @@ impl Worker {
 
     /// A settings change may have relaunched the core: follow the new one.
     async fn after_settings_change(&mut self) {
+        self.core.advance();
         self.resubscribe();
         self.publish_session();
         if let Some(session) = &self.session {
-            self.feeds.restart_all(session.client(), &self.events);
+            self.feeds
+                .restart_all(session.client(), &self.core.replies());
         }
         self.refresh_all(&RUNNING_CONFIG).await;
     }
@@ -404,12 +406,17 @@ impl Worker {
     /// Run a delay test in the background and report a result for every name it covers, a
     /// failure included, so nothing stays shown as being tested. At most
     /// [`DELAY_TESTS_AT_ONCE`] tests run together, however many groups "test all" starts.
+    ///
+    /// The results go out only while the core tested is still the worker's. mihomo also adds
+    /// them to each proxy's history, which the worker fetches in turn, so this snapshot cannot
+    /// overtake one the worker took after a switch.
     fn test_delay(&self, target: DelayTarget) {
         let client = self
             .session
             .as_ref()
             .map(|session| session.client().clone());
-        let events = self.events.clone();
+        let replies = self.core.replies();
+        let requeue = self.requeue.clone();
         let permits = std::sync::Arc::clone(&self.delay_tests);
         let test = DelayTest::new(DELAY_URL, DELAY_TIMEOUT);
         tokio::spawn(async move {
@@ -439,13 +446,10 @@ impl Worker {
                 }
             };
             results.into_iter().for_each(|(name, delay)| {
-                let _ = events.send(Event::Delay { name, delay });
+                let _ = replies.send(Event::Delay { name, delay });
             });
-            if let Some(Ok(proxies)) = match &client {
-                Some(client) => Some(client.proxies().await),
-                None => None,
-            } {
-                let _ = events.send(Event::Proxies(proxies));
+            if client.is_some() {
+                let _ = requeue.send(Command::Refresh(Data::Proxies));
             }
         });
     }

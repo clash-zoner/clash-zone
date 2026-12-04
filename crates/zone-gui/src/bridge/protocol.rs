@@ -163,6 +163,9 @@ pub enum Event {
     Tray(TrayState),
     /// The worker has stopped; the app may exit.
     Stopped,
+    /// The worker moved to another core. Tests still running against the old one will not
+    /// report back (see `bridge::replies`).
+    CoreReplaced,
 }
 
 /// What another launch, or the tray, asked the window to do.

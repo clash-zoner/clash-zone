@@ -4,9 +4,12 @@ use std::{collections::HashMap, time::Duration};
 
 use futures_util::{Stream, StreamExt};
 use mihomo_client::Client;
-use tokio::{sync::mpsc::UnboundedSender, task::JoinHandle};
+use tokio::task::JoinHandle;
 
-use super::protocol::{Event, Feed};
+use super::{
+    protocol::{Event, Feed},
+    replies::CoreReplies,
+};
 
 /// How often log lines are handed to the window, in one batch each time.
 const LOG_BATCH: Duration = Duration::from_millis(100);
@@ -18,21 +21,21 @@ const CONNECTIONS_EVERY: Duration = Duration::from_secs(1);
 pub(super) struct Feeds(HashMap<Feed, JoinHandle<()>>);
 
 impl Feeds {
-    pub(super) fn start(&mut self, feed: Feed, client: &Client, events: &UnboundedSender<Event>) {
+    pub(super) fn start(&mut self, feed: Feed, client: &Client, replies: &CoreReplies) {
         if self.0.contains_key(&feed) {
             return;
         }
-        let events = events.clone();
+        let replies = replies.clone();
         let task = match feed {
-            Feed::Traffic => tokio::spawn(forward(feed, client.traffic(), events, Event::Traffic)),
-            Feed::Memory => tokio::spawn(forward(feed, client.memory(), events, Event::Memory)),
+            Feed::Traffic => tokio::spawn(forward(feed, client.traffic(), replies, Event::Traffic)),
+            Feed::Memory => tokio::spawn(forward(feed, client.memory(), replies, Event::Memory)),
             Feed::Connections => tokio::spawn(forward(
                 feed,
                 client.connection_updates(CONNECTIONS_EVERY),
-                events,
+                replies,
                 |snapshot| Event::Connections(Box::new(snapshot)),
             )),
-            Feed::Logs(level) => tokio::spawn(batch_logs(feed, client.logs(level), events)),
+            Feed::Logs(level) => tokio::spawn(batch_logs(feed, client.logs(level), replies)),
         };
         self.0.insert(feed, task);
     }
@@ -44,11 +47,11 @@ impl Feeds {
     }
 
     /// Point every running feed at a new client, after the core was relaunched.
-    pub(super) fn restart_all(&mut self, client: &Client, events: &UnboundedSender<Event>) {
+    pub(super) fn restart_all(&mut self, client: &Client, replies: &CoreReplies) {
         let running: Vec<Feed> = self.0.keys().copied().collect();
         running.into_iter().for_each(|feed| {
             self.stop(feed);
-            self.start(feed, client, events);
+            self.start(feed, client, replies);
         });
     }
 
@@ -60,7 +63,7 @@ impl Feeds {
 async fn forward<T>(
     feed: Feed,
     stream: impl Stream<Item = mihomo_client::Result<T>> + Send + 'static,
-    events: UnboundedSender<Event>,
+    replies: CoreReplies,
     into: impl Fn(T) -> Event,
 ) {
     let mut stream = Box::pin(stream);
@@ -69,7 +72,7 @@ async fn forward<T>(
             Ok(item) => into(item),
             Err(_) => Event::FeedLost(feed),
         };
-        if events.send(event).is_err() {
+        if replies.send(event).is_err() {
             return;
         }
     }
@@ -79,7 +82,7 @@ async fn forward<T>(
 async fn batch_logs(
     feed: Feed,
     stream: impl Stream<Item = mihomo_client::Result<mihomo_client::LogLine>> + Send + 'static,
-    events: UnboundedSender<Event>,
+    replies: CoreReplies,
 ) {
     let mut stream = Box::pin(stream);
     let mut tick = tokio::time::interval(LOG_BATCH);
@@ -89,14 +92,14 @@ async fn batch_logs(
             item = stream.next() => match item {
                 Some(Ok(line)) => batch.push(line),
                 Some(Err(_)) => {
-                    if events.send(Event::FeedLost(feed)).is_err() {
+                    if replies.send(Event::FeedLost(feed)).is_err() {
                         return;
                     }
                 }
                 None => return,
             },
             _ = tick.tick() => {
-                if !batch.is_empty() && events.send(Event::Logs(std::mem::take(&mut batch))).is_err() {
+                if !batch.is_empty() && replies.send(Event::Logs(std::mem::take(&mut batch))).is_err() {
                     return;
                 }
             }

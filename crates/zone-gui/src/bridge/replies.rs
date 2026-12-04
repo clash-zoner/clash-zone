@@ -1,0 +1,98 @@
+//! Events from background tasks, delivered only while the core they talk to is the worker's.
+//!
+//! A task that captured a core's client (a delay test, a realtime feed) can still report after
+//! the worker moved on to another core: a new session, or settings that relaunched it. What it
+//! reports describes the old core, so it must not replace what the window learned from the new one.
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use tokio::sync::mpsc::UnboundedSender;
+
+use super::protocol::Event;
+
+/// The worker's count of the cores it followed.
+#[derive(Debug)]
+pub(super) struct CoreGeneration {
+    current: Arc<Mutex<u64>>,
+    events: UnboundedSender<Event>,
+}
+
+/// A background task's way to the window, open while the core it talks to is the current one.
+#[derive(Debug, Clone)]
+pub(super) struct CoreReplies {
+    generation: u64,
+    current: Arc<Mutex<u64>>,
+    events: UnboundedSender<Event>,
+}
+
+/// Nothing reached the window: the worker moved to another core, or the window is gone. Either
+/// way the task has no one left to tell, and may end.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Unheard;
+
+impl CoreGeneration {
+    pub(super) fn new(events: UnboundedSender<Event>) -> Self {
+        Self {
+            current: Arc::default(),
+            events,
+        }
+    }
+
+    /// The way to the window for a task that talks to the current core.
+    pub(super) fn replies(&self) -> CoreReplies {
+        CoreReplies {
+            generation: *self.current.lock().unwrap_or_else(PoisonError::into_inner),
+            current: Arc::clone(&self.current),
+            events: self.events.clone(),
+        }
+    }
+
+    /// Move on to another core: tasks that talk to an earlier one fall silent, and the window is
+    /// told [`Event::CoreReplaced`], so it stops waiting for their answers.
+    pub(super) fn advance(&self) {
+        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        *current = current.wrapping_add(1);
+        // Sent under the lock, so an event that passed its check before reaches the window first.
+        let _ = self.events.send(Event::CoreReplaced);
+    }
+}
+
+impl CoreReplies {
+    pub(super) fn send(&self, event: Event) -> Result<(), Unheard> {
+        let current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        match *current == self.generation {
+            true => self.events.send(event).map_err(|_| Unheard),
+            false => Err(Unheard),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::sync::mpsc::unbounded_channel;
+
+    use super::*;
+    use crate::bridge::Severity;
+
+    #[test]
+    fn a_task_of_an_earlier_core_falls_silent_after_the_window_is_told() {
+        let (events, mut received) = unbounded_channel();
+        let generation = CoreGeneration::new(events);
+        let old = generation.replies();
+        let notice = |text: &str| Event::Notice(Severity::Info, text.into());
+        let before = old.send(notice("before"));
+        generation.advance();
+        let after = old.send(notice("after"));
+        let current = generation.replies().send(notice("current"));
+        assert_eq!(
+            (
+                [before, after, current],
+                std::iter::from_fn(|| received.try_recv().ok()).collect::<Vec<_>>(),
+            ),
+            (
+                [Ok(()), Err(Unheard), Ok(())],
+                vec![notice("before"), Event::CoreReplaced, notice("current")],
+            )
+        );
+    }
+}

@@ -21,6 +21,7 @@ use super::{
     feeds::Feeds,
     hotkeys::{Action, Hotkeys},
     protocol::{Command, Data, Event, Severity, WindowRequest},
+    replies::CoreGeneration,
     stop::{Critical, Lifecycle},
     tray::Tray,
 };
@@ -60,12 +61,18 @@ pub(super) struct Worker {
     pub(super) last_scheduled_backup: Option<SystemTime>,
     /// Held through steps a stop must let finish.
     pub(super) critical: Critical,
+    /// Advanced whenever the core the window sees through this worker is replaced.
+    pub(super) core: CoreGeneration,
+    /// Commands the worker queues for itself, behind the window's.
+    pub(super) requeue: UnboundedSender<Command>,
 }
 
 /// What reaches the worker: commands from the window and the tray, and the window's request to
 /// stop, which must get through while a command still runs.
 pub(super) struct Inbox {
     pub(super) commands: UnboundedReceiver<Command>,
+    /// A sender on `commands`, for work the worker hands itself.
+    pub(super) requeue: UnboundedSender<Command>,
     pub(super) lifecycle: watch::Receiver<Lifecycle>,
 }
 
@@ -86,6 +93,7 @@ impl Worker {
 
     /// Start the session and publish everything a window shows first.
     pub(super) async fn start_session(&mut self) {
+        self.core.advance();
         // Critical until the session is kept below, with no await in between: dropped earlier, a
         // core it started would have no owner to stop it.
         let started = {
@@ -99,7 +107,8 @@ impl Worker {
                 self.publish_session();
                 self.refresh_all(&RUNNING_CONFIG).await;
                 if let Some(session) = &self.session {
-                    self.feeds.restart_all(session.client(), &self.events);
+                    self.feeds
+                        .restart_all(session.client(), &self.core.replies());
                 }
             }
             Err(error) => {
@@ -272,6 +281,7 @@ pub(super) async fn run(
 ) {
     let Inbox {
         mut commands,
+        requeue,
         mut lifecycle,
     } = inbox;
     // A signal quits like the tray's Quit, so the core stops and the proxy is restored. Taken
@@ -287,6 +297,8 @@ pub(super) async fn run(
         paths,
         desktop,
         session: None,
+        core: CoreGeneration::new(events.clone()),
+        requeue,
         events,
         feeds: Feeds::default(),
         state: None,
