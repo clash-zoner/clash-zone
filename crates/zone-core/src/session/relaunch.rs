@@ -10,7 +10,9 @@ use crate::{
 
 impl Session {
     /// Start the core described by the current settings in place of the running one; if any step
-    /// fails, go back to `previous` settings, on disk too, and their core.
+    /// fails, go back to `previous` settings, on disk too, and their core. The session and the
+    /// core go back even when the file cannot be written; that error is returned then, once the
+    /// previous core runs again.
     ///
     /// The config the new core is to run is built and checked with `mihomo -t` first, using the
     /// binary the new source runs, or for an attached core the local one, while the old core still
@@ -43,11 +45,12 @@ impl Session {
         };
         let yaml = match checked {
             Ok(yaml) => yaml,
+            // The old core never stopped; only the settings go back.
             Err(error) => {
-                // The old core never stopped; only the settings go back.
-                previous.save(&self.paths.settings_file())?;
+                tracing::warn!(%error, "the new core source cannot run the config");
+                let kept = previous.save(&self.paths.settings_file());
                 self.settings = previous;
-                return Err(error);
+                return kept.map_err(SessionError::from).and(Err(error));
             }
         };
         self.supervisor.stop().await;
@@ -82,23 +85,33 @@ impl Session {
                 Ok(())
             }
             Err(error) => {
-                previous.save(&self.paths.settings_file())?;
+                tracing::warn!(%error, "the new core did not take over; going back");
+                let kept = previous.save(&self.paths.settings_file());
                 self.settings = previous;
-                match &self.settings.core.source {
+                let recovered = match &self.settings.core.source {
                     // A managed core goes back to the config it ran, which is the last good one;
                     // one built again from the profile and its overlay would bring in edits made
                     // since, which nothing checked and which it may not start on.
-                    CoreSource::Managed { .. } => {
-                        runtime::restore_last_good(&self.paths)?;
-                        self.supervisor =
-                            Supervisor::launch(&self.paths, &self.settings.core).await?;
-                    }
+                    CoreSource::Managed { .. } => match runtime::restore_last_good(&self.paths) {
+                        Ok(()) => Supervisor::launch(&self.paths, &self.settings.core)
+                            .await
+                            .map(|supervisor| self.supervisor = supervisor)
+                            .map_err(SessionError::from),
+                        Err(restore) => Err(restore.into()),
+                    },
                     // An attached core never stopped. Its supervisor stays, with the config the
                     // core took last, which a later reload that fails puts it back on; one
                     // attached afresh would hold none.
-                    CoreSource::Attach { .. } => {}
+                    CoreSource::Attach { .. } => Ok(()),
                 }
-                Err(error)
+                .inspect_err(|recovery| {
+                    tracing::warn!(%recovery, "the previous core did not come back");
+                });
+                // Settings that did not go back on disk are what the next start runs, so that
+                // is the error to tell, then a core that did not come back.
+                kept.map_err(SessionError::from)
+                    .and(recovered)
+                    .and(Err(error))
             }
         }
     }
