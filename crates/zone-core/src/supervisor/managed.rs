@@ -154,16 +154,18 @@ async fn start(launch: &Launch, output: &OutputRing) -> Result<(Child, String), 
         .and_then(|yaml| runtime::listeners(&yaml).map_err(|error| error.to_string()))
         .map_err(|error| format!("could not read {}: {error}", launch.config.display()))?;
     listeners.iter().try_for_each(|listener| {
-        std::net::TcpListener::bind(listener.address)
-            .map(drop)
-            .map_err(|error| {
-                format!(
-                    "port {} is not available ({} on {}): {error}",
-                    listener.address.port(),
-                    listener.key,
-                    listener.address.ip()
-                )
-            })
+        match std::net::TcpListener::bind(listener.address) {
+            Ok(_) => Ok(()),
+            // A low port this process may not bind can still be fine for the core: the NixOS
+            // TUN wrapper runs it with CAP_NET_BIND_SERVICE.
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => Ok(()),
+            Err(error) => Err(format!(
+                "port {} is not available ({} on {}): {error}",
+                listener.address.port(),
+                listener.key,
+                listener.address.ip()
+            )),
+        }
     })?;
     let mixed_port = listeners
         .iter()
@@ -265,23 +267,46 @@ mod tests {
     use super::{Launch, start};
     use crate::supervisor::output::OutputRing;
 
+    /// A launch in `dir` of a stand-in core running `script`, with `config` as its runtime config.
+    fn stand_in(dir: &std::path::Path, script: &str, config: &str) -> Launch {
+        let binary = dir.join("mihomo");
+        std::fs::write(&binary, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(dir.join("runtime.yaml"), config).unwrap();
+        let socket = dir.join("mihomo.sock");
+        Launch {
+            binary,
+            home: dir.to_owned(),
+            config: dir.join("runtime.yaml"),
+            socket: socket.clone(),
+            client: Client::new(Endpoint::Unix(socket)).unwrap(),
+            ready_within: Duration::from_secs(1),
+        }
+    }
+
+    #[tokio::test]
+    async fn leaves_a_port_this_process_may_not_bind_to_the_core() {
+        let dir = tempfile::tempdir().unwrap();
+        // Port 1 is privileged; the stand-in exits at once, as a core without the right would.
+        let launch = stand_in(
+            dir.path(),
+            "exit 1",
+            "mixed-port: 0\nexternal-controller: 127.0.0.1:1\n",
+        );
+        let outcome = start(&launch, &OutputRing::default()).await;
+        assert_eq!(
+            outcome
+                .map(|(_, version)| version)
+                .map_err(|reason| reason.starts_with("mihomo exited")),
+            Err(true)
+        );
+    }
+
     #[tokio::test]
     async fn gives_up_on_time_while_the_controller_hangs() {
         let dir = tempfile::tempdir().unwrap();
-        let binary = dir.path().join("mihomo");
-        std::fs::write(&binary, "#!/bin/sh\nexec sleep 30\n").unwrap();
-        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let config = dir.path().join("runtime.yaml");
-        std::fs::write(&config, "mixed-port: 0\n").unwrap();
-        let socket = dir.path().join("mihomo.sock");
-        let launch = Launch {
-            binary,
-            home: dir.path().to_owned(),
-            config,
-            socket: socket.clone(),
-            client: Client::new(Endpoint::Unix(socket.clone())).unwrap(),
-            ready_within: Duration::from_secs(1),
-        };
+        let launch = stand_in(dir.path(), "exec sleep 30", "mixed-port: 0\n");
+        let socket = launch.socket.clone();
         // A controller that takes connections and never answers, bound once `start` has removed
         // the stale socket; every request then runs until the client's own timeout.
         let controller = tokio::spawn(async move {
