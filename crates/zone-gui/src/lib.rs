@@ -38,6 +38,9 @@ use crate::{
     store::{Effect, Store},
 };
 
+/// The kit's virtual default UI family.
+const SYSTEM_FONT: &str = ".SystemUIFont";
+
 /// Open the window and run until the user quits.
 pub fn run(paths: AppPaths, desktop: DesktopIntegration) -> Result<(), String> {
     let settings = Settings::load(&paths.settings_file()).unwrap_or_default();
@@ -136,10 +139,17 @@ fn appearance(settings: &Settings, cx: &mut App) {
         Appearance::Dark => Theme::change(ThemeMode::Dark, None, cx),
     }
     palette::apply(settings.ui.accent.as_deref(), cx);
-    if let Some(family) = &settings.ui.font_family {
-        Theme::update(cx, |theme| theme.font_family = family.clone().into());
-    }
-    Locale::choose(settings.ui.language.as_deref()).apply(cx);
+    let locale = Locale::choose(settings.ui.language.as_deref());
+    // The user's font, else the language's pinned family, else the kit's system font, which the
+    // kit resolves to an installed family again; so clearing a font applies without a restart.
+    let family = settings.ui.font_family.clone().unwrap_or_else(|| {
+        locale
+            .ui_font(&cx.text_system().all_font_names())
+            .unwrap_or(SYSTEM_FONT)
+            .to_owned()
+    });
+    Theme::update(cx, |theme| theme.font_family = family.into());
+    locale.apply(cx);
 }
 
 pub(crate) fn window_options(cx: &App) -> WindowOptions {

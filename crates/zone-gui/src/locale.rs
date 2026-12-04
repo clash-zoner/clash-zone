@@ -113,6 +113,54 @@ impl Locale {
             .unwrap_or_else(|| Self::detect(|name| std::env::var(name).ok()))
     }
 
+    /// The UI font family to pin for this language: the first of its candidates that is installed.
+    ///
+    /// Chinese, Japanese and Korean share code points whose glyphs differ by region, and the
+    /// system font's fallback picks one region whatever the interface language is. Naming the
+    /// regional family draws each language's own forms. Other languages keep the system font.
+    pub fn ui_font(self, installed: &[String]) -> Option<&'static str> {
+        let candidates: &[&'static str] = match self {
+            Self::ZhCn => &[
+                "PingFang SC",
+                "Noto Sans CJK SC",
+                "Source Han Sans SC",
+                "Noto Sans SC",
+            ],
+            Self::ZhTw => &[
+                "PingFang TC",
+                "Noto Sans CJK TC",
+                "Source Han Sans TC",
+                "Noto Sans TC",
+            ],
+            Self::Ja => &[
+                "Hiragino Sans",
+                "Noto Sans CJK JP",
+                "Source Han Sans JP",
+                "Noto Sans JP",
+            ],
+            Self::Ko => &[
+                "Apple SD Gothic Neo",
+                "Noto Sans CJK KR",
+                "Source Han Sans KR",
+                "Noto Sans KR",
+            ],
+            Self::En
+            | Self::Ru
+            | Self::De
+            | Self::Es
+            | Self::Pt
+            | Self::Tr
+            | Self::Id
+            | Self::Fa
+            | Self::Ar
+            | Self::Tt => &[],
+        };
+        candidates
+            .iter()
+            .copied()
+            .find(|family| installed.iter().any(|name| name == family))
+    }
+
     /// The locale the kit's own widget strings use. The kit ships its own translations for fewer
     /// languages and they cannot be added from outside, so its strings fall back to English.
     const fn kit_code(self) -> &'static str {
@@ -179,6 +227,34 @@ mod tests {
         assert_eq!(
             Locale::ALL.map(|locale| Locale::from_code(locale.code())),
             Locale::ALL.map(Some)
+        );
+    }
+
+    #[test]
+    fn cjk_languages_pin_their_regional_family_when_installed() {
+        let installed = [
+            "DejaVu Sans",
+            "Noto Sans CJK JP",
+            "Noto Sans CJK SC",
+            "PingFang TC",
+        ]
+        .map(str::to_owned);
+        assert_eq!(
+            [
+                Locale::ZhCn,
+                Locale::ZhTw,
+                Locale::Ja,
+                Locale::Ko,
+                Locale::En
+            ]
+            .map(|locale| locale.ui_font(&installed)),
+            [
+                Some("Noto Sans CJK SC"),
+                Some("PingFang TC"),
+                Some("Noto Sans CJK JP"),
+                None,
+                None,
+            ]
         );
     }
 
