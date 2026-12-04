@@ -223,9 +223,20 @@ impl Worker {
                 self.after_settings_change().await;
             }
             Command::SaveSettings(settings) => {
+                let core_before = session.settings().core.clone();
                 let saved = session.save_settings(*settings).await;
+                // Only a core change (or a failed one, which relaunches the old core) replaces
+                // what the feeds and data come from; a column width or a theme does not.
+                let core_unchanged = saved.is_ok()
+                    && self
+                        .session
+                        .as_ref()
+                        .is_some_and(|session| session.settings().core == core_before);
                 self.report(saved);
-                self.after_settings_change().await;
+                match core_unchanged {
+                    true => self.publish_session(),
+                    false => self.after_settings_change().await,
+                }
             }
             Command::CloseConnection(id) => {
                 let closed = session.client().close_connection(&id).await;
