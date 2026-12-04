@@ -1,7 +1,4 @@
-use std::collections::HashSet;
-
-use proptest::{collection::vec, prelude::*};
-use serde_yaml_ng::{Mapping, Value};
+use serde_yaml_ng::Mapping;
 
 use super::*;
 
@@ -88,19 +85,30 @@ fn entries_replace_same_named_ones_and_keep_the_rest_in_order() {
 }
 
 #[test]
-fn rules_and_nameless_entries_are_never_replaced() {
+fn exact_repeats_of_rules_and_nameless_entries_are_left_out() {
     let profile = mapping(
-        "rules: ['MATCH,DIRECT']\n\
-         proxies: [just-a-string, {server: no-name}]\n",
+        "rules: ['DOMAIN,a,PROXY', 'DOMAIN,b,DIRECT', 'DOMAIN,c,REJECT', 'MATCH,DIRECT']\n\
+         proxies: [just-a-string, {server: no-name}, {name: x}]\n",
     );
     let overlay = overlay(
-        "prepend:\n  rules: ['MATCH,DIRECT']\n  proxies: [just-a-string, {server: no-name}]\n",
+        "prepend:\n  \
+           rules: ['DOMAIN,c,REJECT', 'DOMAIN,d,PROXY', 'DOMAIN,d,PROXY']\n  \
+           proxies: [{server: no-name}]\n\
+         append:\n  \
+           rules: ['DOMAIN,b,DIRECT', 'DOMAIN,e,PROXY', 'DOMAIN,e,PROXY', 'DOMAIN,d,PROXY']\n  \
+           proxies: [just-a-string, other-string]\n",
     );
     assert_eq!(
         compose(&profile, &overlay).unwrap(),
         mapping(
-            "rules: ['MATCH,DIRECT', 'MATCH,DIRECT']\n\
-             proxies: [just-a-string, {server: no-name}, just-a-string, {server: no-name}]\n",
+            "rules:\n  \
+               - DOMAIN,c,REJECT\n  \
+               - DOMAIN,d,PROXY\n  \
+               - DOMAIN,a,PROXY\n  \
+               - DOMAIN,b,DIRECT\n  \
+               - MATCH,DIRECT\n  \
+               - DOMAIN,e,PROXY\n\
+             proxies: [{server: no-name}, just-a-string, {name: x}, other-string]\n",
         )
     );
 }
@@ -227,117 +235,4 @@ fn ids_cannot_leave_the_overlays_directory() {
         ids.map(|id| Overlay::load(&paths, id).unwrap_err().to_string()),
         ids.map(|id| format!("{id:?} cannot be used as an overlay file name"))
     );
-}
-
-fn scalar() -> impl Strategy<Value = Value> {
-    prop_oneof![
-        Just(Value::Null),
-        any::<bool>().prop_map(Value::from),
-        any::<i32>().prop_map(Value::from),
-        "[a-z0-9 ]{0,6}".prop_map(Value::from),
-    ]
-}
-
-fn value() -> impl Strategy<Value = Value> {
-    scalar().prop_recursive(3, 24, 4, |inner| {
-        prop_oneof![
-            vec(inner.clone(), 0..4).prop_map(Value::Sequence),
-            vec(("[a-z]{1,3}", inner), 0..4).prop_map(|pairs| Value::Mapping(
-                pairs
-                    .into_iter()
-                    .map(|(key, value)| (Value::from(key), value))
-                    .collect()
-            )),
-        ]
-    })
-}
-
-/// A profile whose lists may hold anything, so that the property below also covers a `rules`
-/// that is not a sequence.
-fn profile() -> impl Strategy<Value = Mapping> {
-    vec(("rules|proxies|proxy-groups|dns|[a-z]{1,3}", value()), 0..6).prop_map(|pairs| {
-        pairs
-            .into_iter()
-            .map(|(key, value)| (Value::from(key), value))
-            .collect()
-    })
-}
-
-fn names() -> impl Strategy<Value = Vec<String>> {
-    // Three letters keep collisions, within and across the lists, likely.
-    vec("[a-c]", 0..6)
-}
-
-fn entries(names: &[String], from: &str) -> Vec<(String, Value)> {
-    names
-        .iter()
-        .enumerate()
-        .map(|(at, name)| {
-            (
-                name.clone(),
-                serde_yaml_ng::from_str(&format!("{{name: {name}, from: {from}, at: {at}}}"))
-                    .unwrap(),
-            )
-        })
-        .collect()
-}
-
-proptest! {
-    #[test]
-    fn an_empty_overlay_leaves_the_profile_unchanged(profile in profile()) {
-        prop_assert_eq!(compose(&profile, &Overlay::default()).unwrap(), profile);
-    }
-
-    #[test]
-    fn an_overlay_name_appears_once_and_other_entries_keep_their_order(
-        existing in names(),
-        prepend in names(),
-        append in names(),
-    ) {
-        let (existing, prepend, append) = (
-            entries(&existing, "profile"),
-            entries(&prepend, "prepend"),
-            entries(&append, "append"),
-        );
-        let values = |entries: &[(String, Value)]| entries.iter().map(|(_, entry)| entry.clone()).collect::<Vec<_>>();
-        let profile = Mapping::from_iter([(Value::from("proxies"), Value::Sequence(values(&existing)))]);
-        let overlay = Overlay {
-            prepend: Insertions { proxies: values(&prepend), ..Insertions::default() },
-            append: Insertions { proxies: values(&append), ..Insertions::default() },
-            ..Overlay::default()
-        };
-
-        // Reference model: an overlay entry survives unless a later overlay entry has its name,
-        // and a profile entry survives unless any overlay entry has its name.
-        let added = prepend.iter().chain(&append).collect::<Vec<_>>();
-        let survivors = |range: std::ops::Range<usize>| {
-            range
-                .filter(|&at| !added[at + 1..].iter().any(|(name, _)| *name == added[at].0))
-                .map(|at| added[at].1.clone())
-                .collect::<Vec<_>>()
-        };
-        let overlay_names = added.iter().map(|(name, _)| name.clone()).collect::<HashSet<_>>();
-        let expected = [
-            survivors(0..prepend.len()),
-            existing
-                .iter()
-                .filter(|(name, _)| !overlay_names.contains(name))
-                .map(|(_, entry)| entry.clone())
-                .collect(),
-            survivors(prepend.len()..added.len()),
-        ]
-        .concat();
-
-        let composed = compose(&profile, &overlay).unwrap();
-        let result = composed["proxies"].as_sequence().cloned().unwrap_or_default();
-        let appearances = overlay_names
-            .iter()
-            .map(|name| result.iter().filter(|entry| entry["name"] == name.as_str()).count())
-            .collect::<Vec<_>>();
-        prop_assert_eq!(appearances, vec![1; overlay_names.len()]);
-        prop_assert_eq!(
-            composed,
-            Mapping::from_iter([(Value::from("proxies"), Value::Sequence(expected))])
-        );
-    }
 }

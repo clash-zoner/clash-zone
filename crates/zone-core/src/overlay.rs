@@ -17,6 +17,8 @@
 
 mod compose;
 #[cfg(test)]
+mod properties;
+#[cfg(test)]
 mod tests;
 
 use std::{
@@ -51,7 +53,9 @@ pub struct Overlay {
 /// Entries an overlay adds to the front or the back of the profile's lists.
 ///
 /// `proxies` and `proxy-groups` entries are identified by `name`: an entry that shares a name with
-/// one already in the list replaces it, because mihomo rejects duplicate names.
+/// one already in the list replaces it, because mihomo rejects duplicate names. A rule, or an
+/// entry without a name, is kept only at its first place in the list, since a later exact copy
+/// could never match; see [`compose`].
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Insertions {

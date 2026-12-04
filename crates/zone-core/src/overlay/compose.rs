@@ -31,8 +31,8 @@ impl Section {
         }
     }
 
-    /// What makes two entries "the same": the `name` of a proxy or group. Rules have no identity
-    /// and are never replaced, and neither are entries that carry no `name`.
+    /// What makes two entries "the same": the `name` of a proxy or group. Rules have no name, and
+    /// neither do entries that carry no `name`; those are only ever the same as an exact copy.
     fn identity(self, entry: &Value) -> Option<&Value> {
         match self {
             Self::Rules => None,
@@ -60,6 +60,19 @@ enum Placement {
 /// Entries of `proxies` and `proxy-groups` replace existing ones of the same `name`; the original
 /// is dropped so names stay unique. When the overlay itself names one twice, the later entry wins:
 /// within a list the one further down, and across lists `append` over `prepend`.
+///
+/// Rules, and entries without a `name`, are kept once where they first take effect:
+///
+/// - a prepended one goes first, and exact copies of it further down the list are dropped;
+/// - an appended one is left out when the list already holds an exact copy.
+///
+/// mihomo tries rules in order and uses the first that matches. An exact copy of a rule matches
+/// the same connections as the rule, so whichever copy comes second can never be reached, and
+/// dropping it changes no routing. Keeping only the first copy is what makes applying an overlay
+/// twice give the same config as applying it once.
+///
+/// Composing again with the same overlay therefore changes nothing, as long as every proxy and
+/// group the overlay adds has a `name`, which mihomo requires anyway.
 pub fn compose(profile: &Mapping, overlay: &Overlay) -> Result<Mapping, OverlayError> {
     let mut config = profile.clone();
     overlay.remove.iter().for_each(|key| {
@@ -110,7 +123,8 @@ fn splice(config: &mut Mapping, section: Section, overlay: &Overlay) -> Result<(
     }
 }
 
-/// Put `entries` at the `placement` end of `existing`, dropping the existing entries they replace.
+/// Put `entries` at the `placement` end of `existing`, dropping the existing entries they replace
+/// and the exact copies of unnamed entries that could never take effect; see [`compose`].
 fn insert_entries(
     section: Section,
     existing: Vec<Value>,
@@ -132,14 +146,34 @@ fn insert_entries(
         .iter()
         .filter_map(|entry| section.identity(entry))
         .collect::<HashSet<_>>();
-    let kept = existing.into_iter().filter(|entry| {
-        section
-            .identity(entry)
-            .is_none_or(|identity| !replaced.contains(identity))
-    });
-    let fresh = fresh.into_iter().cloned();
+    let kept = existing
+        .into_iter()
+        .filter(|entry| {
+            section
+                .identity(entry)
+                .is_none_or(|identity| !replaced.contains(identity))
+        })
+        .collect::<Vec<_>>();
     match placement {
-        Placement::Front => fresh.chain(kept).collect(),
-        Placement::Back => kept.chain(fresh).collect(),
+        Placement::Front => {
+            let mut placed = HashSet::new();
+            let fresh = fresh
+                .into_iter()
+                .filter(|entry| section.identity(entry).is_some() || placed.insert(*entry))
+                .collect::<Vec<_>>();
+            let kept = kept
+                .into_iter()
+                .filter(|entry| section.identity(entry).is_some() || !placed.contains(entry));
+            fresh.into_iter().cloned().chain(kept).collect()
+        }
+        Placement::Back => {
+            let mut present = kept.iter().collect::<HashSet<_>>();
+            let fresh = fresh
+                .into_iter()
+                .filter(|entry| section.identity(entry).is_some() || present.insert(*entry))
+                .cloned()
+                .collect::<Vec<_>>();
+            kept.into_iter().chain(fresh).collect()
+        }
     }
 }
