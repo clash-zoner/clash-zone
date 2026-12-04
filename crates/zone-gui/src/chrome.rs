@@ -6,6 +6,7 @@ use gpui_kit::{
     component::{
         ActiveTheme as _, StyledExt as _, TitleBar,
         button::{Button, ButtonVariants as _},
+        tag::Tag,
     },
     div,
     prelude::*,
@@ -54,14 +55,8 @@ pub fn title_bar(view: &AppView, cx: &Context<AppView>) -> impl IntoElement {
             .id(id)
             .test_support()
             .accessibility_id(id)
-            .px_2()
-            .py(px(2.))
-            .rounded_md()
-            .text_xs()
-            .bg(cx.theme().background)
-            .border_1()
-            .border_color(cx.theme().border)
-            .child(text)
+            .aria_label(text.clone())
+            .child(Tag::secondary().child(text))
     };
     TitleBar::new()
         .h(px(44.))

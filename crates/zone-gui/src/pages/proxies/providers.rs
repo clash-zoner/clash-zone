@@ -5,7 +5,9 @@ use gpui_kit::{
     App, ClickEvent, Context, Entity, IntoElement, Render, SharedString, Subscription, Window,
     assets::IconName,
     base::TestSupportExt as _,
-    component::{ActiveTheme as _, Sizable as _, StyledExt as _, WindowExt as _, button::Button},
+    component::{
+        ActiveTheme as _, Sizable as _, StyledExt as _, WindowExt as _, button::Button, tag::Tag,
+    },
     div,
     prelude::*,
     px,
@@ -171,17 +173,7 @@ fn card(store: &Store, name: &str, commands: &Commands, cx: &App) -> impl IntoEl
                         .items_center()
                         .gap_2()
                         .child(div().font_medium().truncate().child(name.to_owned()))
-                        .child(
-                            div()
-                                .flex_shrink_0()
-                                .px_2()
-                                .py(px(2.))
-                                .rounded_md()
-                                .text_xs()
-                                .border_1()
-                                .border_color(theme.border)
-                                .child(vehicle),
-                        )
+                        .child(div().flex_shrink_0().child(Tag::secondary().child(vehicle)))
                         .child(
                             div()
                                 .flex_shrink_0()

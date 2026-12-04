@@ -7,6 +7,7 @@ use gpui_kit::{
     component::{
         ActiveTheme as _, Icon, Sizable as _, StyledExt as _,
         button::{Button, ButtonVariants as _},
+        tag::Tag,
     },
     div,
     prelude::*,
@@ -167,17 +168,7 @@ pub(super) fn header(
                             .text_color(theme.muted_foreground),
                         )
                         .child(div().font_medium().truncate().child(name.to_owned()))
-                        .child(
-                            div()
-                                .flex_shrink_0()
-                                .px_2()
-                                .py(px(2.))
-                                .rounded_md()
-                                .text_xs()
-                                .border_1()
-                                .border_color(theme.border)
-                                .child(kind),
-                        )
+                        .child(div().flex_shrink_0().child(Tag::secondary().child(kind)))
                         .child(
                             div()
                                 .min_w_0()
