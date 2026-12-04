@@ -1,6 +1,6 @@
 //! Building the runtime config from the active profile and handing it to the core.
 
-use std::path::Path;
+use std::{io, path::Path};
 
 use mihomo_client::ReloadSource;
 
@@ -49,9 +49,11 @@ pub(super) async fn validate(
 
 /// Hand `yaml` to the running core the way its source expects.
 ///
-/// A managed core is validated first and reloaded from `runtime.yaml`; if the reload fails the
-/// last good config is put back and reloaded, so the core never keeps running a half-applied
-/// change.
+/// It is validated first with the local mihomo, which an attached core may also have. A managed
+/// core is reloaded from `runtime.yaml`; if the reload fails the last good config is put back and
+/// reloaded, so the core never keeps running a half-applied change. A shared directory gets its
+/// previous `config.yaml` back the same way, so the service does not restart on a config it
+/// refused.
 #[tracing::instrument(level = "debug", skip_all, err)]
 pub(super) async fn deliver(
     paths: &AppPaths,
@@ -60,11 +62,11 @@ pub(super) async fn deliver(
     yaml: &str,
 ) -> Result<(), SessionError> {
     let client = supervisor.client();
+    if let Some(binary) = supervisor.binary() {
+        validate(paths, binary, yaml).await?;
+    }
     match &settings.core.source {
         CoreSource::Managed { .. } => {
-            if let Some(binary) = supervisor.binary() {
-                validate(paths, binary, yaml).await?;
-            }
             runtime::write(paths, yaml)?;
             let file = ReloadSource::Path(paths.runtime_config());
             match client.reload_config(&file).await {
@@ -92,8 +94,35 @@ pub(super) async fn deliver(
             ..
         } => {
             let file = path.join("config.yaml");
+            let previous = match std::fs::read(&file) {
+                Ok(bytes) => Some(bytes),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+                Err(error) => return Err(error.into()),
+            };
             write_atomic(&file, yaml.as_bytes())?;
-            Ok(client.reload_config(&ReloadSource::Path(file)).await?)
+            let reload = ReloadSource::Path(file.clone());
+            match client.reload_config(&reload).await {
+                Ok(()) => Ok(()),
+                Err(error) => {
+                    tracing::warn!(%error, "reload failed; restoring the shared config");
+                    // Without an earlier file the new one is only removed: mihomo reloading a
+                    // missing path would write and run a default config there.
+                    match previous.map(|bytes| write_atomic(&file, &bytes)) {
+                        Some(Ok(())) => {
+                            let _ = client.reload_config(&reload).await;
+                        }
+                        Some(Err(restore)) => {
+                            tracing::warn!(%restore, "could not restore the shared config")
+                        }
+                        None => {
+                            if let Err(remove) = std::fs::remove_file(&file) {
+                                tracing::warn!(%remove, "could not remove the refused config")
+                            }
+                        }
+                    }
+                    Err(error.into())
+                }
+            }
         }
     }
 }

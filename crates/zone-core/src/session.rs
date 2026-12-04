@@ -2,9 +2,13 @@
 //! consistent with each other. The GUI's bridge thread and the headless probe both own one.
 
 mod compose;
+mod launch;
 mod updates;
 
-use std::time::{Duration, SystemTime};
+use std::{
+    sync::Mutex,
+    time::{Duration, SystemTime},
+};
 
 use mihomo_client::{Client, ConfigPatch, Mode};
 use tokio::sync::{broadcast, watch};
@@ -74,6 +78,9 @@ pub struct Session {
     desktop: Option<DesktopProxy>,
     system_proxy: Switch,
     events: broadcast::Sender<CoreEvent>,
+    /// Holds the notices sent while starting, when nobody could subscribe yet, for the first
+    /// [`Session::subscribe`].
+    startup_events: Mutex<Option<broadcast::Receiver<CoreEvent>>>,
     retries: updates::Retries,
 }
 
@@ -85,7 +92,7 @@ impl Session {
         paths.create_private_dirs()?;
         let settings = Settings::load(&paths.settings_file())?;
         let profiles = ProfileStore::open(paths.clone())?;
-        let (events, _) = broadcast::channel(64);
+        let (events, startup_events) = broadcast::channel(64);
         let desktop = match desktop {
             DesktopIntegration::Detect => DesktopProxy::detect(),
             DesktopIntegration::Disabled => None,
@@ -97,22 +104,7 @@ impl Session {
                 message: "Restored the system proxy left on by an earlier run.".into(),
             });
         }
-        let yaml = compose::compose(&paths, &settings, &profiles)?;
-        let supervisor = match &settings.core.source {
-            CoreSource::Managed { .. } => {
-                runtime::write(&paths, &yaml)?;
-                let supervisor = Supervisor::launch(&paths, &settings.core).await?;
-                runtime::promote_last_good(&paths)?;
-                supervisor
-            }
-            CoreSource::Attach { .. } => {
-                let supervisor = Supervisor::launch(&paths, &settings.core).await?;
-                if profiles.active().is_some() {
-                    compose::deliver(&paths, &settings, &supervisor, &yaml).await?;
-                }
-                supervisor
-            }
-        };
+        let supervisor = launch::start(&paths, &settings, &profiles, &events).await?;
         let wanted = match settings.system_proxy.enable {
             true => Switch::On,
             false => Switch::Off,
@@ -125,6 +117,7 @@ impl Session {
             desktop,
             system_proxy: Switch::Off,
             events,
+            startup_events: Mutex::new(Some(startup_events)),
             retries: updates::Retries::default(),
         };
         if let Err(error) = session.apply_system_proxy(wanted).await {
@@ -162,8 +155,14 @@ impl Session {
         self.supervisor.output()
     }
 
+    /// Follow background events; the first receiver also gets the notices sent while starting,
+    /// such as a system proxy restored after a crash.
     pub fn subscribe(&self) -> broadcast::Receiver<CoreEvent> {
-        self.events.subscribe()
+        self.startup_events
+            .lock()
+            .ok()
+            .and_then(|mut first| first.take())
+            .unwrap_or_else(|| self.events.subscribe())
     }
 
     pub fn system_proxy(&self) -> Switch {
@@ -304,7 +303,9 @@ impl Session {
 
     /// Save `next` and bring the core and the system proxy in line with it.
     ///
-    /// A different core source relaunches the core; other core settings reload the config.
+    /// A different core source relaunches the core; other core settings reload the config. If
+    /// the core does not take the change, the previous settings stay, on disk too, so the next
+    /// start does not build the refused config again.
     pub async fn save_settings(&mut self, next: Settings) -> Result<(), SessionError> {
         next.save(&self.paths.settings_file())?;
         let previous = std::mem::replace(&mut self.settings, next);
@@ -315,7 +316,14 @@ impl Session {
             previous.core == self.settings.core,
         ) {
             (false, _) => self.relaunch(previous).await?,
-            (true, false) => self.apply_config().await?,
+            (true, false) => match self.apply_config().await {
+                Ok(()) => {}
+                Err(error) => {
+                    previous.save(&self.paths.settings_file())?;
+                    self.settings = previous;
+                    return Err(error);
+                }
+            },
             (true, true) => {}
         }
         let wanted = match self.settings.system_proxy.enable {
