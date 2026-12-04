@@ -10,10 +10,11 @@
 (* This proves properties of the model, not of the Rust code.  Paths are   *)
 (* under crates/zone-gui/src unless they name another crate.               *)
 (*                                                                         *)
-(* `inst` is a ghost: the core the session uses.  A task measures through  *)
-(* the core it captured; once the worker has left that core (stopped it,   *)
-(* or moved the session to another), what it measures is not about the     *)
-(* session's core ("bogus").                                               *)
+(* `inst` is a ghost: the core the session uses, with the config it runs.  *)
+(* A task measures through the core it captured; once the worker has left  *)
+(* that core (stopped it, moved the session to another, or handed it       *)
+(* another config, where a node of the same name can be another node),     *)
+(* what it measures is not about the session's core ("bogus").             *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences
 
@@ -26,6 +27,9 @@ CONSTANTS
                     \* change to the core (handle.rs:65-70, 260-264), before restart_session
                     \* stops the session (worker.rs:126-131) and before RestartCore
                     \* (handle.rs:311-313). FALSE is the code before 81438ba (see SwitchByRelaunch)
+    AdvanceOnProfile, \* the generation advances before the core is handed another config: a
+                    \* profile activated, removed, updated or reloaded, or updated on schedule
+                    \* (see SwitchByProfile). FALSE is the code before it did
     Kinds,          \* the kinds of task: "delay" (send) and "unlock" (record, with the cache)
     MaxTasks,
     MaxSwitches
@@ -89,6 +93,21 @@ SwitchByRestart ==
     /\ wpc = "idle" /\ switches < MaxSwitches
     /\ switches' = switches + 1
     /\ IF AdvanceFirst
+       THEN Advance /\ wpc' = "newCorePending" /\ UNCHANGED inst
+       ELSE NewCore /\ UNCHANGED <<gen, chan, wpc>>
+    /\ UNCHANGED <<tasks, seen, ghosts>>
+
+\* A profile change: the core is handed another config. With AdvanceOnProfile, the code now:
+\* advance before ActivateProfile and ReloadConfig (handle.rs:175-176, 286-287), before
+\* UpdateProfile, UpdateAllProfiles and RemoveProfile when they touch the running profile
+\* (handle.rs:196-200, 210-223, 233-237), and before a scheduled update of it
+\* (core_events.rs:19-28); then the session hands the core the config
+\* (zone-core src/session.rs:237, 287, 311). The feeds start again afterwards on the new generation
+\* (handle.rs:399-405). Before, it never advanced.
+SwitchByProfile ==
+    /\ wpc = "idle" /\ switches < MaxSwitches
+    /\ switches' = switches + 1
+    /\ IF AdvanceOnProfile
        THEN Advance /\ wpc' = "newCorePending" /\ UNCHANGED inst
        ELSE NewCore /\ UNCHANGED <<gen, chan, wpc>>
     /\ UNCHANGED <<tasks, seen, ghosts>>
@@ -174,7 +193,7 @@ Quiet ==
 
 Next ==
     \/ \E kind \in Kinds : Spawn(kind)
-    \/ SwitchByRelaunch \/ SwitchByRestart \/ SwitchDone
+    \/ SwitchByRelaunch \/ SwitchByRestart \/ SwitchByProfile \/ SwitchDone
     \/ \E t \in DOMAIN tasks : Measure(t)
     \/ \E t \in DOMAIN tasks : ReportUnderLock(t)
     \/ \E t \in DOMAIN tasks : Check(t)
@@ -198,8 +217,8 @@ NoReplyAfterReplaced == ~staleApplied
 \* A task writes the unlock cache only while its core is the current one.
 CacheOnlyCurrent == ~staleCached
 
-\* Nothing measured through a core the worker has left (stopped, or moved the session away
-\* from) reaches the store or the cache.
+\* Nothing measured through a core the worker has left (stopped, moved the session away from, or
+\* handed another config) reaches the store or the cache.
 NoReplyFromStoppedCore == ~bogusApplied /\ ~bogusCached
 
 =============================================================================

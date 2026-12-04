@@ -3,7 +3,7 @@
 
 use std::{collections::HashMap, time::Duration};
 
-use zone_core::{AppPaths, CoreSettings, CoreState, Settings};
+use zone_core::{AppPaths, CoreSettings, CoreState, ProfileStore, Settings};
 
 use super::{Answers, FakeCore, Window, free_port, start};
 use crate::{
@@ -77,6 +77,81 @@ async fn a_delay_test_across_a_core_restart_reports_nothing() {
         (finished.is_ok(), core.asked_for("/restart"), store.delays),
         (true, true, HashMap::new())
     );
+}
+
+/// A profile whose node has the name of the one the core runs, as two subscriptions of one
+/// provider often do.
+const SAME_NAMED: &str = "proxies:\n  - { name: node, type: direct }\nrules:\n  - MATCH,node\n";
+
+/// How the core comes to run another config.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProfileChange {
+    /// The user picks another profile.
+    Activate,
+    /// The user reloads the running one after an edit.
+    Reload,
+    /// The user deletes the running one, which leaves the core on direct-only rules.
+    Remove,
+}
+
+/// A profile change hands the core another config, where a node of the same name can be another
+/// node: a delay test of the node before it that answers after the change is dropped.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_answer_from_before_a_profile_change_is_dropped() {
+    let (mut outcomes, mut expected) = (Vec::new(), Vec::new());
+    for change in [
+        ProfileChange::Activate,
+        ProfileChange::Reload,
+        ProfileChange::Remove,
+    ] {
+        let mixed_port = free_port();
+        // A core that takes the configs it is handed and then serves the settings' port.
+        let core = FakeCore::answering(Answers {
+            proxies: ONE_PROXY,
+            delay_after: Duration::from_millis(800),
+            version_after: Duration::ZERO,
+            data_after: Duration::ZERO,
+            mixed_port: Some(mixed_port),
+        })
+        .await;
+        let home = tempfile::tempdir().unwrap();
+        let paths = AppPaths::at(home.path());
+        Settings {
+            core: CoreSettings {
+                source: core.attached(),
+                mixed_port,
+                ..CoreSettings::default()
+            },
+            ..Settings::default()
+        }
+        .save(&paths.settings_file())
+        .unwrap();
+        let profiles = ProfileStore::open(paths.clone()).unwrap();
+        let profile = profiles.add_local("Other", SAME_NAMED).unwrap().id;
+        let (command, active) = match change {
+            ProfileChange::Activate => (Command::ActivateProfile(profile.clone()), Some(profile)),
+            ProfileChange::Reload => {
+                profiles.set_active(&profile).unwrap();
+                (Command::ReloadConfig, Some(profile))
+            }
+            ProfileChange::Remove => {
+                profiles.set_active(&profile).unwrap();
+                (Command::RemoveProfile(profile), None)
+            }
+        };
+        let (worker, mut window) = start(&paths).await;
+        let script = async {
+            let store = testing_node(&mut window, &core).await;
+            window.commands.send(command).unwrap();
+            // Long enough for the delay test to answer, and whatever follows it.
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            stopped(window, store).await
+        };
+        let (finished, store) = tokio::join!(worker, script);
+        outcomes.push((change, finished.is_ok(), store.active_profile, store.delays));
+        expected.push((change, true, active, HashMap::new()));
+    }
+    assert_eq!(outcomes, expected);
 }
 
 /// A settings change that moves to another core: the old core's delay test answers while the

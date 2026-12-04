@@ -4,6 +4,10 @@
 //! an exit-IP lookup) can still report after the worker moved on to another core: a new session,
 //! or settings that relaunched it. What it reports describes the old core, so it must not replace
 //! what the window learned from the new one.
+//!
+//! A core handed another config counts as another core here: a profile activated, removed,
+//! updated or reloaded. Delay results are kept by node name, and the new config can have a node
+//! of the same name that is another node.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -51,8 +55,9 @@ impl CoreGeneration {
     /// Move on to another core: tasks that talk to an earlier one fall silent, and the window is
     /// told [`Event::CoreReplaced`], so it stops waiting for their answers.
     ///
-    /// Called before the worker leaves a core, that is before the core stops or the session
-    /// switches away from it, so nothing measured through a core it is leaving reaches the window.
+    /// Called before the worker leaves a core, that is before the core stops, the session
+    /// switches away from it or the core is handed another config, so nothing measured through a
+    /// core it is leaving reaches the window.
     pub(super) fn advance(&self) {
         let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
         *current = current.wrapping_add(1);

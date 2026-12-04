@@ -204,12 +204,13 @@ impl Store {
                 self.ip = Some(found);
                 self.ip_answers = self.ip_answers.wrapping_add(1);
             }
-            // The tests still running went to the old core, whose answers are dropped. Results
-            // that arrived stay: each came while its core was the worker's, which moves on before
-            // it leaves a core, so none was measured through a core being stopped or left. They
-            // show as the last results, delays for DELAY_FRESH_FOR and unlock results with their
-            // time, as the unlock cache shows them after a restart of the app; and a node or
-            // profile picked since changes them as much without replacing any core.
+            // The tests still running went to the old core, or the config it ran before, whose
+            // answers are dropped. Results that arrived stay: each came while its core and config
+            // were the worker's, which moves on before it leaves either, so none was measured
+            // through a core being stopped or left. They show as the last results, delays for
+            // DELAY_FRESH_FOR and unlock results with their time, as the unlock cache shows them
+            // after a restart of the app; and a node picked since changes them as much without
+            // replacing any core.
             Event::CoreReplaced => {
                 self.core_replacements = self.core_replacements.wrapping_add(1);
                 self.delays.retain(|_, entry| match entry {

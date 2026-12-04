@@ -528,15 +528,34 @@ async fn answer(
     log: Arc<Mutex<Vec<String>>>,
     delays: Arc<Mutex<InFlight>>,
 ) {
-    let mut head = Vec::new();
-    while !head.windows(4).any(|window| window == b"\r\n\r\n") {
+    let mut request = Vec::new();
+    let body_at = loop {
+        if let Some(end) = request.windows(4).position(|window| window == b"\r\n\r\n") {
+            break end + 4;
+        }
         let mut chunk = [0; 1024];
         match stream.read(&mut chunk).await {
             Ok(0) | Err(_) => return,
-            Ok(read) => head.extend_from_slice(&chunk[..read]),
+            Ok(read) => request.extend_from_slice(&chunk[..read]),
+        }
+    };
+    let head = String::from_utf8_lossy(&request[..body_at]).into_owned();
+    // The body is read before the answer: a socket closed with unread data resets the connection.
+    let length = head
+        .lines()
+        .find_map(|line| {
+            line.to_ascii_lowercase()
+                .strip_prefix("content-length:")
+                .and_then(|length| length.trim().parse::<usize>().ok())
+        })
+        .unwrap_or(0);
+    while request.len() < body_at + length {
+        let mut chunk = [0; 4096];
+        match stream.read(&mut chunk).await {
+            Ok(0) | Err(_) => return,
+            Ok(read) => request.extend_from_slice(&chunk[..read]),
         }
     }
-    let head = String::from_utf8_lossy(&head).into_owned();
     let method = head.split(' ').next().unwrap_or_default().to_owned();
     let target = head.split(' ').nth(1).unwrap_or_default().to_owned();
     log.lock().unwrap().push(target.clone());
@@ -552,8 +571,8 @@ async fn answer(
             ("200 OK", r#"{"meta":true,"version":"v1.19.0"}"#.to_owned())
         }
         "/restart" => ("200 OK", r#"{"status":"ok"}"#.to_owned()),
-        // A mode switch, taken.
-        "/configs" if method == "PATCH" => ("204 No Content", String::new()),
+        // A mode switch, or a config handed over in the request, taken.
+        "/configs" if method == "PATCH" || method == "PUT" => ("204 No Content", String::new()),
         "/configs" if method == "GET" => match answers.mixed_port {
             Some(port) => (
                 "200 OK",

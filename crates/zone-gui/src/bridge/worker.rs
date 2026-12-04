@@ -365,7 +365,7 @@ pub(super) async fn run(
                         // What was missed may be an update that reloaded the core.
                         Err(broadcast::error::RecvError::Lagged(_)) => {
                             worker.publish_session();
-                            worker.refresh_all(&RUNNING_CONFIG).await;
+                            worker.after_profile_change().await;
                         }
                         Err(broadcast::error::RecvError::Closed) => core_events = None,
                     }
@@ -384,9 +384,7 @@ pub(super) async fn run(
                     Turn::Continue
                 }
                 () = tokio::time::sleep(wake) => {
-                    if let Some(session) = worker.session.as_mut() {
-                        session.update_due_profiles(SystemTime::now()).await;
-                    }
+                    worker.update_due_profiles().await;
                     Turn::Continue
                 }
             }

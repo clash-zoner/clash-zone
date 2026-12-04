@@ -316,10 +316,16 @@ impl Session {
         }
     }
 
+    /// The subscriptions [`Session::update_due_profiles`] fetches at `now`: those that are due and
+    /// not backing off from a recent failure.
+    pub fn due_profiles(&self, now: SystemTime) -> Vec<ProfileId> {
+        self.retries.ready(&self.profiles.index(), now)
+    }
+
     /// Fetch every subscription that is due and not backing off from a recent failure.
     pub async fn update_due_profiles(&mut self, now: SystemTime) -> Vec<CoreEvent> {
         let mut happened = Vec::new();
-        for id in self.retries.ready(&self.profiles.index(), now) {
+        for id in self.due_profiles(now) {
             let event = match self.update_profile(&id).await {
                 Ok(_) => {
                     self.retries.succeeded(&id);

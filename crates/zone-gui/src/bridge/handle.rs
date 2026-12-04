@@ -7,6 +7,7 @@ use zone_core::{DeepLink, IpInfoClient, Settings, Switch, UNLOCK_GROUP};
 
 use super::{
     autostart,
+    core_events::runs,
     protocol::{Command, Data, EditTarget, Event, Severity, WindowRequest},
     worker::{RUNNING_CONFIG, Worker, profiles_event},
 };
@@ -168,7 +169,11 @@ impl Worker {
                 self.report(done);
                 self.refresh(Data::Proxies).await;
             }
+            // A config the core is handed can have a node of the same name that is another node:
+            // what tasks measure through the config it runs falls silent first, as before a core
+            // change.
             Command::ActivateProfile(id) => {
+                self.core.advance();
                 let done = session.activate_profile(&id).await;
                 self.report(done);
                 self.after_profile_change().await;
@@ -189,6 +194,10 @@ impl Worker {
                 self.refresh(Data::Profiles).await;
             }
             Command::UpdateProfile(id) => {
+                match runs(session, &id) {
+                    false => {}
+                    true => self.core.advance(),
+                }
                 let updated = session.update_profile(&id).await;
                 if let Some(profile) = self.report(updated) {
                     self.notice(
@@ -208,6 +217,10 @@ impl Worker {
                     })
                     .map(|profile| profile.id)
                     .collect();
+                match remote.iter().any(|id| runs(session, id)) {
+                    false => {}
+                    true => self.core.advance(),
+                }
                 for id in remote {
                     let updated = match self.session.as_mut() {
                         Some(session) => session.update_profile(&id).await,
@@ -218,6 +231,10 @@ impl Worker {
                 self.after_profile_change().await;
             }
             Command::RemoveProfile(id) => {
+                match runs(session, &id) {
+                    false => {}
+                    true => self.core.advance(),
+                }
                 let removed = session.remove_profile(&id).await;
                 self.report(removed);
                 self.after_profile_change().await;
@@ -267,6 +284,7 @@ impl Worker {
                 }
             }
             Command::ReloadConfig => {
+                self.core.advance();
                 let applied = session.reload_config().await;
                 if self.report(applied).is_some() {
                     self.notice(Severity::Success, t!("notice.config_reloaded"));
@@ -375,11 +393,16 @@ impl Worker {
     /// The core may run another config: show it, with the profiles and the system proxy. Handing
     /// the core a config can move its mixed port, and the system proxy follows it there, or is
     /// off when the desktop refused to follow, whether or not the core took the config.
+    ///
+    /// The core generation moved on before the core was handed a config, which silenced the
+    /// feeds: they start again on the new one.
     pub(super) async fn after_profile_change(&mut self) {
         if let Some(session) = &self.session {
             self.send(profiles_event(session));
             self.send(Event::SystemProxy(session.system_proxy()));
             self.tray.update(session);
+            self.feeds
+                .restart_all(session.client(), &self.core.replies());
         }
         self.refresh_all(&RUNNING_CONFIG).await;
     }
