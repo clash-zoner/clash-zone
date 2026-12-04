@@ -143,15 +143,18 @@ pub fn write(paths: &AppPaths, yaml: &str) -> Result<(), RuntimeError> {
 /// edit that nothing checked, which the core's next start would then fail on. Every config takes
 /// every mode, so the file stays one the core starts on.
 pub fn set_mode(paths: &AppPaths, mode: Mode) -> Result<(), RuntimeError> {
-    let mut config =
-        serde_yaml_ng::from_str::<Mapping>(&std::fs::read_to_string(paths.runtime_config())?)
-            .map_err(RuntimeError::Decode)?;
-    config.insert(Value::from("mode"), Value::from(enforce::mode_name(mode)));
     write(
         paths,
-        &serde_yaml_ng::to_string(&config).map_err(RuntimeError::Encode)?,
+        &with_mode(&std::fs::read_to_string(paths.runtime_config())?, mode)?,
     )?;
     promote_last_good(paths)
+}
+
+/// The config `yaml` with `mode` in place of its own, and every other key as it was.
+pub(crate) fn with_mode(yaml: &str, mode: Mode) -> Result<String, RuntimeError> {
+    let mut config = serde_yaml_ng::from_str::<Mapping>(yaml).map_err(RuntimeError::Decode)?;
+    config.insert(Value::from("mode"), Value::from(enforce::mode_name(mode)));
+    serde_yaml_ng::to_string(&config).map_err(RuntimeError::Encode)
 }
 
 fn last_good_file(paths: &AppPaths) -> PathBuf {

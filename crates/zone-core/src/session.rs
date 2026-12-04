@@ -5,6 +5,7 @@ mod compose;
 mod detect;
 mod launch;
 mod listening;
+mod mode;
 mod own_config;
 mod ports;
 mod relaunch;
@@ -16,7 +17,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use mihomo_client::{Client, ConfigPatch, Mode};
+use mihomo_client::Client;
 use tokio::sync::{broadcast, watch};
 
 use crate::{
@@ -24,7 +25,7 @@ use crate::{
     events::{CoreEvent, CoreState},
     overlay::OverlayError,
     profiles::{Profile, ProfileError, ProfileId, ProfileStore},
-    runtime::{self, RuntimeError, ValidationError},
+    runtime::{RuntimeError, ValidationError},
     settings::{CoreSource, Settings, SettingsError},
     supervisor::{Supervisor, SupervisorError},
     sysproxy::{
@@ -353,26 +354,6 @@ impl Session {
     /// Restart the core: a managed process is replaced, an attached core restarts itself.
     pub async fn restart_core(&self) -> Result<(), SessionError> {
         Ok(self.supervisor.restart().await?)
-    }
-
-    /// Switch the routing mode at once and remember it for the next start.
-    ///
-    /// A managed core restarts on `runtime.yaml`, which gets the mode and nothing else
-    /// ([`runtime::set_mode`]): a profile edited since the core loaded it reaches the core only
-    /// through a reload, which checks it first.
-    pub async fn set_mode(&mut self, mode: Mode) -> Result<(), SessionError> {
-        self.client()
-            .patch_configs(&ConfigPatch {
-                mode: Some(mode),
-                ..ConfigPatch::default()
-            })
-            .await?;
-        self.settings.core.mode = mode;
-        self.settings.save(&self.paths.settings_file())?;
-        match &self.settings.core.source {
-            CoreSource::Managed { .. } => Ok(runtime::set_mode(&self.paths, mode)?),
-            CoreSource::Attach { .. } => Ok(()),
-        }
     }
 
     /// Save `next` and bring the core and the system proxy in line with it.
