@@ -8,15 +8,17 @@
 mod support;
 
 use std::{
+    net::TcpListener,
     path::Path,
     sync::{Arc, Mutex},
 };
 
+use mihomo_client::LogLevel;
 use zone_core::{
     AppPaths, CoreSettings, DesktopIntegration, DesktopProxy, DesktopSnapshot, FetchRoute,
-    GnomeProxy, GnomeSetting, GnomeSnapshot, ManualProxy, ProcessRunner, ProfileSettings,
-    ProfileStore, Session, SessionError, Settings, Switch, SystemProxy, SystemProxySettings,
-    enable_system_proxy,
+    GnomeProxy, GnomeSetting, GnomeSnapshot, ManualProxy, ProcessRunner, ProfileId,
+    ProfileSettings, ProfileStore, Session, SessionError, Settings, Switch, SystemProxy,
+    SystemProxySettings, enable_system_proxy,
 };
 
 use support::{attach_with, free_port, home, own_config_core};
@@ -290,6 +292,120 @@ async fn the_system_proxy_follows_the_core_when_a_reload_after_an_edit_moves_it(
             pointed_at(own_port),
             Ok(()),
             (settings_port, pointed_at(settings_port))
+        )
+    );
+}
+
+/// Save an overlay for `profile` that opens `socks-port` on `port`, as an edit made outside the
+/// app.
+fn open_socks_port(paths: &AppPaths, profile: &ProfileId, port: u16) {
+    std::fs::create_dir_all(paths.overlays_dir()).unwrap();
+    std::fs::write(
+        paths
+            .overlays_dir()
+            .join(format!("{}.yaml", profile.as_str())),
+        format!("override:\n  socks-port: {port}\n"),
+    )
+    .unwrap();
+}
+
+/// A session attached to a core that runs its own config, with the system proxy on, after
+/// `change` hands the core its first profile's config: one that moves the mixed port to the
+/// settings' one and then does not open a socks port another program holds. When `active` is
+/// given, the profile starts active with that content, which the core keeps its own config over.
+///
+/// Returns the desktop before `change`, its error, the core's mixed port and the desktop after;
+/// then the core's own port, the settings' one and the socks port.
+async fn after_a_first_config_that_partly_opened(
+    active: Option<&str>,
+    change: impl AsyncFnOnce(&mut Session, &ProfileId) -> Result<(), SessionError>,
+) -> Option<((DesktopSnapshot, String, u16, DesktopSnapshot), [u16; 3])> {
+    let (dir, paths) = home()?;
+    let (mut process, source, core) = own_config_core(dir.path()).await;
+    attach_with(&paths, source);
+    proxy_on(&paths);
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+    let socks = taken.local_addr().unwrap().port();
+    let store = ProfileStore::open(paths.clone()).unwrap();
+    let id = store.add_local("Local", PROFILE).unwrap().id;
+    if let Some(content) = active {
+        store.replace_content(&id, content).unwrap();
+        store.set_active(&id).unwrap();
+    }
+    let config_home = tempfile::tempdir().unwrap();
+    let desktop = keyfile_desktop(config_home.path());
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Backend(desktop.clone()))
+        .await
+        .unwrap();
+    let own_port = core.configs().await.unwrap().mixed_port;
+    let before = desktop.snapshot().await.unwrap();
+    store.replace_content(&id, PROFILE).unwrap();
+    open_socks_port(&paths, &id, socks);
+    let error = match change(&mut session, &id).await {
+        Ok(()) => "changed".to_owned(),
+        Err(error) => error.to_string(),
+    };
+    let after = (
+        core.configs().await.unwrap().mixed_port,
+        desktop.snapshot().await.unwrap(),
+    );
+    let settings_port = session.settings().core.mixed_port;
+    session.shutdown().await;
+    process.kill().await.unwrap();
+    Some((
+        (before, error, after.0, after.1),
+        [own_port, settings_port, socks],
+    ))
+}
+
+#[tokio::test]
+async fn the_system_proxy_follows_the_core_when_an_activation_that_failed_moved_it() {
+    let Some((outcome, [own_port, settings_port, socks])) =
+        after_a_first_config_that_partly_opened(None, async |session, id| {
+            session.activate_profile(id).await
+        })
+        .await
+    else {
+        return;
+    };
+    assert_eq!(
+        outcome,
+        (
+            pointed_at(own_port),
+            format!("the core did not open socks-port {socks}; its log says why"),
+            settings_port,
+            pointed_at(settings_port)
+        )
+    );
+}
+
+#[tokio::test]
+async fn the_system_proxy_follows_the_core_when_a_settings_change_that_failed_moved_it() {
+    // The active profile does not reach the core at the start: mihomo rejects it. The user then
+    // fixes it in an editor, and changes a setting before reloading.
+    let broken = "proxies:\n  - { name: only, type: direct }\nrules:\n  - MATCH,Missing\n";
+    let Some((outcome, [own_port, settings_port, socks])) =
+        after_a_first_config_that_partly_opened(Some(broken), async |session, _| {
+            let next = Settings {
+                core: CoreSettings {
+                    log_level: LogLevel::Debug,
+                    ..session.settings().core.clone()
+                },
+                ..session.settings().clone()
+            };
+            session.save_settings(next).await
+        })
+        .await
+    else {
+        return;
+    };
+    assert_eq!(
+        outcome,
+        (
+            pointed_at(own_port),
+            format!("the core did not open socks-port {socks}; its log says why"),
+            settings_port,
+            pointed_at(settings_port)
         )
     );
 }

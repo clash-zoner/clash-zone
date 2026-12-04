@@ -231,15 +231,17 @@ impl Session {
     /// Make `id` the active profile; if the core rejects it, the previous one stays active.
     ///
     /// The first profile an attached core runs replaces its own config and with it the mixed
-    /// port, so a system proxy that is on follows it there.
+    /// port, so a system proxy that is on follows it there. It does so whether the activation
+    /// worked or not, as [`Session::reload_config`] does: a core that took the config and did
+    /// not open all of its ports serves the new mixed port, when it took no config of the app's
+    /// before that it could be put back on.
     pub async fn activate_profile(&mut self, id: &ProfileId) -> Result<(), SessionError> {
         let previous = self.profiles.active().map(|profile| profile.id);
         self.profiles.set_active(id)?;
-        match self.apply_config().await {
-            Ok(()) => {
-                self.follow_core_port().await;
-                Ok(())
-            }
+        let applied = self.apply_config().await;
+        self.follow_core_port().await;
+        match applied {
+            Ok(()) => Ok(()),
             Err(error) => {
                 match previous {
                     Some(previous) => self.profiles.set_active(&previous)?,
@@ -300,7 +302,8 @@ impl Session {
     }
 
     /// Delete a profile; deleting the active one leaves the core on direct-only rules, and a
-    /// system proxy that is on at the port an attached core then reports.
+    /// system proxy that is on at the port the core then reports, whether that config took or
+    /// not, as [`Session::reload_config`] has it.
     pub async fn remove_profile(&mut self, id: &ProfileId) -> Result<(), SessionError> {
         let was_active = self
             .profiles
@@ -309,9 +312,9 @@ impl Session {
         self.profiles.remove(id)?;
         match was_active {
             true => {
-                self.apply_config().await?;
+                let applied = self.apply_config().await;
                 self.follow_core_port().await;
-                Ok(())
+                applied
             }
             false => Ok(()),
         }
@@ -362,7 +365,9 @@ impl Session {
     /// attached core that runs its own config, with no profile active, gets the changed keys
     /// patched in instead, which last only until that core restarts; settings a patch cannot
     /// change fail. If the core does not take the change, the previous settings stay, on disk
-    /// too, so the next start does not build the refused config again.
+    /// too, so the next start does not build the refused config again; a system proxy that is
+    /// on still follows the mixed port the core reports then, which a config the core took and
+    /// did not open all of can have moved ([`Session::reload_config`]).
     pub async fn save_settings(&mut self, next: Settings) -> Result<(), SessionError> {
         next.save(&self.paths.settings_file())?;
         let previous = std::mem::replace(&mut self.settings, next);
@@ -371,11 +376,11 @@ impl Session {
         let proxy_may_move = previous.system_proxy.bypass != self.settings.system_proxy.bypass
             || previous.core.mixed_port != self.settings.core.mixed_port
             || previous.core.source != self.settings.core.source;
-        match (
+        let changed = match (
             previous.core.source == self.settings.core.source,
             previous.core == self.settings.core,
         ) {
-            (false, _) => self.relaunch(previous).await?,
+            (false, _) => self.relaunch(previous).await,
             (true, false) => {
                 let applied = match (&self.settings.core.source, self.profiles.active()) {
                     (CoreSource::Attach { .. }, None) => {
@@ -386,26 +391,34 @@ impl Session {
                     }
                 };
                 match applied {
-                    Ok(()) => {}
+                    Ok(()) => Ok(()),
                     Err(error) => {
                         previous.save(&self.paths.settings_file())?;
                         self.settings = previous;
-                        return Err(error);
+                        Err(error)
                     }
                 }
             }
-            (true, true) => {}
-        }
-        let wanted = match self.settings.system_proxy.enable {
-            true => Switch::On,
-            false => Switch::Off,
+            (true, true) => Ok(()),
         };
-        match (wanted, self.system_proxy(), proxy_may_move) {
-            (Switch::On, Switch::Off, _) | (Switch::Off, Switch::On, _) => {
-                self.apply_system_proxy(wanted).await
+        match changed {
+            Ok(()) => {
+                let wanted = match self.settings.system_proxy.enable {
+                    true => Switch::On,
+                    false => Switch::Off,
+                };
+                match (wanted, self.system_proxy(), proxy_may_move) {
+                    (Switch::On, Switch::Off, _) | (Switch::Off, Switch::On, _) => {
+                        self.apply_system_proxy(wanted).await
+                    }
+                    (Switch::On, Switch::On, true) => self.repoint_system_proxy().await,
+                    (Switch::On, Switch::On, false) | (Switch::Off, Switch::Off, _) => Ok(()),
+                }
             }
-            (Switch::On, Switch::On, true) => self.repoint_system_proxy().await,
-            (Switch::On, Switch::On, false) | (Switch::Off, Switch::Off, _) => Ok(()),
+            Err(error) => {
+                self.follow_core_port().await;
+                Err(error)
+            }
         }
     }
 
