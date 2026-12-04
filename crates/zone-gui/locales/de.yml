@@ -377,8 +377,8 @@ settings.about.core_version: Kernversion
 settings.about.core_unknown: Läuft nicht
 
 # unlock
-unlock.hint: Jede Prüfung ruft den Dienst über den Proxy auf, den der Kern gerade verwendet. Um einen anderen Ausgang zu testen, zuerst den Knoten wechseln.
-unlock.through: "Über %{group}: %{node}"
+unlock.hint: "Jede Prüfung ruft den Dienst so auf, wie der Kern den Verkehr gerade leitet, nach Modus und Regeln. Ein hier gewählter Knoten gilt für den gesamten Verkehr dieser Gruppe, nicht nur für die Prüfungen."
+unlock.node: "Knoten in %{group}: %{node}"
 unlock.core_off: Den Kern starten, um Prüfungen auszuführen.
 unlock.check_all: Alle prüfen
 unlock.check: Prüfen

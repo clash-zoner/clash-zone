@@ -377,8 +377,8 @@ settings.about.core_version: Versi inti
 settings.about.core_unknown: Tidak berjalan
 
 # unlock.yml
-unlock.hint: Setiap pengecekan mengakses layanan melalui proksi yang sedang dipakai inti, jadi ganti node terlebih dahulu untuk menguji jalur keluar lain.
-unlock.through: "Melalui %{group}: %{node}"
+unlock.hint: "Setiap pengecekan mengakses layanan sesuai cara inti merutekan lalu lintas sekarang, menurut mode dan aturannya. Memilih node di sini mengganti grup itu untuk semua lalu lintas, bukan hanya untuk pengecekan."
+unlock.node: "Node di %{group}: %{node}"
 unlock.core_off: Mulai inti untuk menjalankan pengecekan.
 unlock.check_all: Cek semua
 unlock.check: Cek

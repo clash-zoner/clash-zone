@@ -377,8 +377,8 @@ settings.about.core_version: Versión del núcleo
 settings.about.core_unknown: Inactivo
 
 # unlock
-unlock.hint: Cada comprobación accede al servicio a través del proxy que usa el núcleo en este momento; para probar otra salida, primero hay que cambiar de nodo.
-unlock.through: "A través de %{group}: %{node}"
+unlock.hint: "Cada comprobación accede al servicio tal como el núcleo enruta ahora el tráfico, según su modo y sus reglas. Elegir aquí un nodo cambia ese grupo para todo el tráfico, no solo para las comprobaciones."
+unlock.node: "Nodo en %{group}: %{node}"
 unlock.core_off: El núcleo debe estar en ejecución para hacer comprobaciones.
 unlock.check_all: Comprobar todos
 unlock.check: Comprobar

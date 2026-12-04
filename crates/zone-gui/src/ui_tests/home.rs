@@ -22,7 +22,7 @@ fn running() -> Event {
     })
 }
 
-fn configs(mode: Mode) -> Event {
+pub(super) fn configs(mode: Mode) -> Event {
     Event::Configs(Box::new(Configs {
         port: 0,
         socks_port: 0,

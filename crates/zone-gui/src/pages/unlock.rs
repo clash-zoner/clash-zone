@@ -16,7 +16,7 @@ use gpui_kit::{
     px,
 };
 use jiff::tz::TimeZone;
-use mihomo_client::ProxyKind;
+use mihomo_client::{Mode, ProxyKind};
 use rust_i18n::t;
 use zone_core::{UnlockCheckResult, UnlockService, UnlockStatus};
 
@@ -31,18 +31,23 @@ use crate::{
 /// only, so after this the rows stop waiting and can be checked again.
 const GIVE_UP_AFTER: Duration = Duration::from_secs(30);
 
-/// The control that picks which node the checks go through: the members of the group most rules
-/// end in (the first selector in config order, or `GLOBAL` in global mode). Choosing one selects
-/// it in that group, as the proxies page does, so the checks then run through it.
+/// The control that switches the node the checks most likely leave by: the members of `GLOBAL`
+/// in global mode, else of the first selector in config order, which is the group most profiles
+/// route by default. Choosing one selects it in that group for all traffic, as the proxies page
+/// does; a rule may still send a checked service through another group, as the hint says. Direct
+/// mode uses no group, so the control is left out there.
 fn through(store: &Store, commands: &Commands) -> Option<impl IntoElement + use<>> {
-    let group = store
-        .groups()
-        .into_iter()
-        .find(|group| group.kind == ProxyKind::Selector)?;
+    let group = match store.configs.as_ref().map(|configs| configs.mode) {
+        Some(Mode::Direct) => None,
+        Some(Mode::Rule | Mode::Global) | None => store
+            .groups()
+            .into_iter()
+            .find(|group| group.kind == ProxyKind::Selector),
+    }?;
     let (name, now) = (group.name.clone(), group.now.clone().unwrap_or_default());
     let members = group.all.clone();
     let commands = commands.clone();
-    let label = t!("unlock.through", group = name, node = now).to_string();
+    let label = t!("unlock.node", group = name, node = now).to_string();
     Some(
         Button::new("unlock-through")
             .small()

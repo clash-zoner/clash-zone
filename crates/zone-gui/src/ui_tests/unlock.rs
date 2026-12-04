@@ -182,10 +182,12 @@ fn a_check_that_never_answers_stops_waiting(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_through_menu_selects_the_node_the_checks_go_through(cx: &mut TestAppContext) {
+fn the_node_menu_selects_in_the_main_group_and_is_gone_in_direct_mode(cx: &mut TestAppContext) {
     use std::collections::BTreeMap;
 
-    use mihomo_client::{Proxy, ProxyKind};
+    use mihomo_client::{Mode, Proxy, ProxyKind};
+
+    use super::home::configs;
 
     let proxy = |name: &str, kind: ProxyKind, all: &[&str], now: Option<&str>| Proxy {
         name: name.into(),
@@ -225,17 +227,29 @@ fn the_through_menu_selects_the_node_the_checks_go_through(cx: &mut TestAppConte
         ("us".into(), proxy("us", ProxyKind::Shadowsocks, &[], None)),
         ("jp".into(), proxy("jp", ProxyKind::Shadowsocks, &[], None)),
     ])));
-    let shown = ui.find("unlock-through").label().map(str::to_owned);
+    let label = |ui: &mut Ui| {
+        ui.try_find("unlock-through")
+            .and_then(|button| button.label().map(str::to_owned))
+    };
+    ui.receive(configs(Mode::Rule));
+    let in_rule_mode = label(&mut ui);
     ui.click("unlock-through");
     ui.click("unlock-through-jp");
+    let sent = ui.sent();
+    ui.receive(configs(Mode::Global));
+    let in_global_mode = label(&mut ui);
+    ui.receive(configs(Mode::Direct));
+    let in_direct_mode = label(&mut ui);
     assert_eq!(
-        (shown, ui.sent()),
+        (in_rule_mode, sent, in_global_mode, in_direct_mode),
         (
-            Some("Through Pick: us".to_owned()),
+            Some("Node in Pick: us".to_owned()),
             vec![Command::Select {
                 group: "Pick".into(),
                 member: "jp".into(),
             }],
+            Some("Node in GLOBAL: DIRECT".to_owned()),
+            None,
         )
     );
 }

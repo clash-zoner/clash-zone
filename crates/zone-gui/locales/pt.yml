@@ -377,8 +377,8 @@ settings.about.core_version: Versão do núcleo
 settings.about.core_unknown: Inativo
 
 # unlock.yml
-unlock.hint: Cada verificação acessa o serviço pelo proxy que o núcleo usa no momento; para testar outra saída, troque de nó primeiro.
-unlock.through: "Via %{group}: %{node}"
+unlock.hint: "Cada verificação acessa o serviço do jeito que o núcleo roteia o tráfego agora, conforme o modo e as regras. Escolher um nó aqui troca esse grupo para todo o tráfego, não só para as verificações."
+unlock.node: "Nó em %{group}: %{node}"
 unlock.core_off: Inicie o núcleo para executar as verificações.
 unlock.check_all: Verificar todos
 unlock.check: Verificar
