@@ -63,6 +63,64 @@ async fn a_save_built_before_a_tray_change_keeps_that_change() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_save_replaces_a_settings_file_that_does_not_load_and_starts_the_core() {
+    let core = FakeCore::start(r#"{"proxies":{}}"#, Duration::ZERO).await;
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    std::fs::create_dir_all(paths.settings_file().parent().unwrap()).unwrap();
+    std::fs::write(paths.settings_file(), "core = [not toml").unwrap();
+    let (worker, mut window) = start(&paths).await;
+    // Built on the defaults: the worker reported no settings.
+    let fixed = Settings {
+        core: CoreSettings {
+            source: core.attached(),
+            mixed_port: free_port(),
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    };
+    let script = async {
+        let mut reported = Vec::new();
+        while let Some(event) = window.events.recv().await {
+            match event {
+                Event::StartFailed(_) => break,
+                event => reported.push(event),
+            }
+        }
+        window
+            .commands
+            .send(Command::SaveSettings(Box::new(SettingsChange {
+                base: Settings::default(),
+                next: fixed.clone(),
+            })))
+            .unwrap();
+        let mut attached = false;
+        while let Some(event) = window.events.recv().await {
+            match event {
+                Event::Core(CoreState::Attached { .. }) => attached = true,
+                Event::SaveAnswered => break,
+                _ => {}
+            }
+        }
+        window.lifecycle.send(Lifecycle::Stopping).unwrap();
+        while window.events.recv().await.is_some() {}
+        let settings_reported = reported
+            .iter()
+            .any(|event| matches!(event, Event::Settings(_)));
+        (settings_reported, attached)
+    };
+    let (finished, seen) = tokio::join!(worker, script);
+    assert_eq!(
+        (
+            finished.is_ok(),
+            seen,
+            Settings::load(&paths.settings_file()).unwrap()
+        ),
+        (true, (false, true), fixed)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn only_a_core_change_reloads_what_the_core_runs() {
     let core = FakeCore::start(r#"{"proxies":{}}"#, Duration::ZERO).await;
     let home = tempfile::tempdir().unwrap();
