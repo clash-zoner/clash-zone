@@ -3,7 +3,6 @@
 use gpui_kit::{
     AnyElement, Context, IntoElement, Role, SharedString,
     assets::IconName,
-    base::TestSupportExt as _,
     component::{
         ActiveTheme as _, Icon, Sizable as _, StyledExt as _,
         button::{Button, ButtonVariants as _},
@@ -131,6 +130,46 @@ pub(super) fn header(
             }))
     });
     let test_id = SharedString::from(format!("test-group-{name}"));
+    // The kit's list item brings the hover fill; it is no button, so the fold toggle spells out
+    // its role and expanded state. It wraps its children in a block, so they share one row here.
+    let fold_toggle = ListItem::new(id.clone())
+        .accessibility_id(id)
+        .accessibility_label(summary.to_string())
+        .role(Role::Button)
+        .aria_expanded(expanded)
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .overflow_hidden()
+        .cursor_pointer()
+        .child(
+            div()
+                .h_flex()
+                .w_full()
+                .min_w_0()
+                .overflow_hidden()
+                .items_center()
+                .gap_2()
+                .child(
+                    Icon::new(match expanded {
+                        true => IconName::ChevronDown,
+                        false => IconName::ChevronRight,
+                    })
+                    .size_4()
+                    .text_color(theme.muted_foreground),
+                )
+                .child(div().font_medium().truncate().child(name.to_owned()))
+                .child(div().flex_shrink_0().child(Tag::secondary().child(kind)))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_sm()
+                        .text_color(theme.muted_foreground)
+                        .child(t!("proxies.now", name = now).to_string()),
+                ),
+        )
+        .on_click(toggle);
     div()
         .w_full()
         .h(px(GROUP_ROW))
@@ -145,41 +184,7 @@ pub(super) fn header(
                 .gap_3()
                 .border_b_1()
                 .border_color(theme.border)
-                .child(
-                    div()
-                        .id(id.clone())
-                        .test_support()
-                        .accessibility_id(id)
-                        .role(Role::Button)
-                        .aria_label(summary.to_string())
-                        .aria_expanded(expanded)
-                        .h_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .items_center()
-                        .gap_2()
-                        .cursor_pointer()
-                        .child(
-                            Icon::new(match expanded {
-                                true => IconName::ChevronDown,
-                                false => IconName::ChevronRight,
-                            })
-                            .size_4()
-                            .text_color(theme.muted_foreground),
-                        )
-                        .child(div().font_medium().truncate().child(name.to_owned()))
-                        .child(div().flex_shrink_0().child(Tag::secondary().child(kind)))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .text_sm()
-                                .text_color(theme.muted_foreground)
-                                .child(t!("proxies.now", name = now).to_string()),
-                        )
-                        .on_click(toggle),
-                )
+                .child(fold_toggle)
                 .child(
                     div()
                         .flex_shrink_0()
