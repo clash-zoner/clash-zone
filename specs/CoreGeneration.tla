@@ -4,36 +4,39 @@
 (* feeds, unlock checks, exit-IP lookups) report through a CoreReplies     *)
 (* stamped with the generation current when they started                   *)
 (* (bridge/replies.rs).  The worker advances the generation, under the     *)
-(* same lock, when it moves to another core, and tells the window          *)
-(* CoreReplaced.  The window applies events in channel order.              *)
+(* same lock, when it leaves a core, and tells the window CoreReplaced.    *)
+(* The window applies events in channel order.                             *)
 (*                                                                         *)
 (* This proves properties of the model, not of the Rust code.  Paths are   *)
 (* under crates/zone-gui/src unless they name another crate.               *)
 (*                                                                         *)
-(* `inst` is a ghost: which core process runs.  A task measures through    *)
-(* the core it captured; once that core has stopped, what it measures is   *)
-(* about no running core ("bogus").                                        *)
+(* `inst` is a ghost: the core the session uses.  A task measures through  *)
+(* the core it captured; once the worker has left that core (stopped it,   *)
+(* or moved the session to another), what it measures is not about the     *)
+(* session's core ("bogus").                                               *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences
 
 CONSTANTS
     Fix64a09e3,     \* delay tests and feeds report through CoreReplies (delay.rs:44, 82; feeds.rs:75)
     Fix6c4630e,     \* unlock checks and exit-IP lookups too, and the unlock cache is written only
-                    \* while their core is current (handle.rs:308, 316-339, 345-351)
-    SendUnderLock,  \* CoreReplies::record checks and sends under one lock (replies.rs:69-77)
-    AdvanceFirst,   \* proposed: advance before the old core stops, for a relaunch and for
-                    \* RestartCore alike. FALSE is the code now (see Switch)
+                    \* while their core is current (handle.rs:323, 331-354, 359-365)
+    SendUnderLock,  \* CoreReplies::record checks and sends under one lock (replies.rs:72-80)
+    AdvanceFirst,   \* the generation advances before the worker leaves a core: before a settings
+                    \* change to the core (handle.rs:65-70, 260-264), before restart_session
+                    \* stops the session (worker.rs:126-131) and before RestartCore
+                    \* (handle.rs:311-313). FALSE is the code before 81438ba (see SwitchByRelaunch)
     Kinds,          \* the kinds of task: "delay" (send) and "unlock" (record, with the cache)
     MaxTasks,
     MaxSwitches
 
 VARIABLES
     gen,       \* CoreGeneration::current (replies.rs:17)
-    inst,      \* ghost: the core process that runs
+    inst,      \* ghost: the core the session uses
     wpc,       \* the worker: "idle", or between the two halves of a switch
     tasks,     \* the background tasks spawned so far
     chan,      \* the events channel, worker and tasks to window
-    seen,      \* the generation the window has heard of: 1 + core_replacements (store.rs:198-204)
+    seen,      \* the generation the window has heard of: 1 + core_replacements (store.rs:203-209)
     switches,
     staleApplied, staleCached, bogusApplied, bogusCached   \* ghosts for the invariants
 
@@ -51,7 +54,7 @@ Replaced == [t |-> "replaced", gen |-> 0, valid |-> TRUE]
 (* The worker *)
 
 \* CoreGeneration::replies captures the generation (replies.rs:43-49) for a task the worker spawns
-\* with the current core's client or port (delay.rs:40-47, handle.rs:118, 308, 344).
+\* with the current core's client or port (delay.rs:40-47, handle.rs:123, 323, 359).
 Spawn(kind) ==
     /\ wpc = "idle" /\ Len(tasks) < MaxTasks
     /\ tasks' = Append(tasks, [kind |-> kind, gen |-> gen, inst |-> inst,
@@ -59,20 +62,20 @@ Spawn(kind) ==
     /\ UNCHANGED <<gen, inst, wpc, chan, seen, switches, ghosts>>
 
 \* CoreGeneration::advance: the count moves on and CoreReplaced is sent, under the lock
-\* (replies.rs:53-58).
+\* (replies.rs:56-61).
 Advance ==
     /\ gen' = gen + 1
     /\ chan' = Append(chan, Replaced)
 
-\* A new core in place of the old one: Session::relaunch stops the old core first
-\* (zone-core src/session.rs:386-392), as do restart_session (worker.rs:125-127) and
-\* RestartCore (handle.rs:299-301, zone-core src/supervisor.rs:183-191).
+\* The session leaves its core for another: Session::relaunch stops the old core or attaches
+\* elsewhere (zone-core src/session.rs:386-392), restart_session stops the session
+\* (worker.rs:129-131), RestartCore restarts the core (handle.rs:313,
+\* zone-core src/supervisor.rs:183-191).
 NewCore == inst' = inst + 1
 
-\* A switch. The code now: a settings change relaunches the core inside save_settings
-\* (handle.rs:69) and advances afterwards in after_settings_change (handle.rs:82, 414); a backup
-\* restore stops the session, then start_session advances (worker.rs:125-129, 93). RestartCore
-\* never advances.
+\* A switch. With AdvanceFirst, the code now: advance, then the new core. Before 81438ba: a
+\* settings change relaunched the core inside save_settings and advanced afterwards in
+\* after_settings_change, and a backup restore stopped the session, then start_session advanced.
 SwitchByRelaunch ==
     /\ wpc = "idle" /\ switches < MaxSwitches
     /\ switches' = switches + 1
@@ -81,6 +84,7 @@ SwitchByRelaunch ==
        ELSE NewCore /\ wpc' = "advancePending" /\ UNCHANGED <<gen, chan>>
     /\ UNCHANGED <<tasks, seen, ghosts>>
 
+\* RestartCore. Before 81438ba it never advanced.
 SwitchByRestart ==
     /\ wpc = "idle" /\ switches < MaxSwitches
     /\ switches' = switches + 1
@@ -100,18 +104,18 @@ SwitchDone ==
 -----------------------------------------------------------------------------
 (* The tasks *)
 
-\* The task talks to the core it captured (delay.rs:76-80, handle.rs:310-312, 346-349).
+\* The task talks to the core it captured (delay.rs:76-80, handle.rs:325-328, 361-364).
 Measure(t) ==
     /\ tasks[t].pc = "measure"
     /\ tasks' = [tasks EXCEPT ![t].pc = "report", ![t].valid = (tasks[t].inst = inst)]
     /\ UNCHANGED <<gen, inst, wpc, chan, seen, switches, ghosts>>
 
-\* What the task keeps on disk: the unlock cache (handle.rs:316-329).
+\* What the task keeps on disk: the unlock cache (handle.rs:331-344).
 Cache(t) ==
     /\ staleCached' = (staleCached \/ (tasks[t].kind = "unlock" /\ tasks[t].gen # gen))
     /\ bogusCached' = (bogusCached \/ (tasks[t].kind = "unlock" /\ ~tasks[t].valid))
 
-\* CoreReplies::record: check, record and send under the lock (replies.rs:69-77).
+\* CoreReplies::record: check, record and send under the lock (replies.rs:72-80).
 ReportUnderLock(t) ==
     /\ tasks[t].pc = "report" /\ Guarded(tasks[t].kind) /\ SendUnderLock
     /\ tasks' = [tasks EXCEPT ![t].pc = "done"]
@@ -141,7 +145,7 @@ ReportRaw(t) ==
     /\ UNCHANGED <<gen, inst, wpc, seen, switches, staleApplied, bogusApplied>>
 
 -----------------------------------------------------------------------------
-(* The window: Store::apply in channel order (store.rs:126-213) *)
+(* The window: Store::apply in channel order (store.rs:126-218) *)
 
 Apply ==
     /\ chan # <<>>
@@ -194,7 +198,8 @@ NoReplyAfterReplaced == ~staleApplied
 \* A task writes the unlock cache only while its core is the current one.
 CacheOnlyCurrent == ~staleCached
 
-\* Nothing measured through a core that had already stopped reaches the store or the cache.
+\* Nothing measured through a core the worker has left (stopped, or moved the session away
+\* from) reaches the store or the cache.
 NoReplyFromStoppedCore == ~bogusApplied /\ ~bogusCached
 
 =============================================================================
