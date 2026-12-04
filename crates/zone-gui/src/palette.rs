@@ -2,7 +2,8 @@
 //!
 //! `background` and `popover` are the canvas, `muted` the soft surface, `accent` the surface card
 //! (also a hovered row), `border` and `input` the hairline, and `primary` the coral, or the
-//! user's chosen color.
+//! user's chosen color. The sidebar's selected row, `sidebar_accent`, is the canvas: the sidebar
+//! lies on the soft surface, where a surface-card box would barely show in dark mode.
 
 use gpui_kit::{App, Hsla, component::Theme, rgb};
 
@@ -72,6 +73,8 @@ pub fn apply(accent: Option<&str>, cx: &mut App) {
         colors.secondary_foreground = foreground;
         colors.title_bar = muted;
         colors.title_bar_border = border;
+        colors.sidebar_accent = background;
+        colors.sidebar_accent_foreground = foreground;
         colors.primary = primary;
         colors.primary_foreground = on_primary;
         colors.button_primary = primary;

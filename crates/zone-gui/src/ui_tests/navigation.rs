@@ -92,9 +92,10 @@ fn the_sidebar_folds_to_its_icons_and_saves_that(cx: &mut TestAppContext) {
     ui.receive(Event::Settings(Box::new(with_sidebar(
         SidebarLayout::Collapsed,
     ))));
+    // The folded row's name and tooltip are the kit's `SidebarMenuItem`'s, on an element of its
+    // own that tests cannot query.
     let collapsed = (
         ui.find("nav-home").bounds().size.width < wide,
-        ui.find("nav-home").label().map(str::to_owned),
         ui.try_find("traffic-meter").is_some(),
     );
     ui.click("sidebar-toggle");
@@ -105,7 +106,7 @@ fn the_sidebar_folds_to_its_icons_and_saves_that(cx: &mut TestAppContext) {
                 Settings::default(),
                 with_sidebar(SidebarLayout::Collapsed)
             )],
-            (true, Some("Home".into()), false),
+            (true, false),
             // The first save is not answered yet, so this one builds on it.
             vec![save(
                 with_sidebar(SidebarLayout::Collapsed),

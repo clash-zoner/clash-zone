@@ -1,16 +1,22 @@
 //! Page navigation, with the traffic meter at its foot and the button that folds it to icons.
 //!
 //! The layout is a setting (`ui.sidebar`), so the sidebar comes back as the user left it.
+//!
+//! Each page is a kit `SidebarMenuItem`, which brings the selected and hovered row, the icon, the
+//! label hidden when folded, and the folded row's tooltip. The rows are rendered one by one rather
+//! than through `SidebarMenu` or the kit's `Sidebar`, which name them by index: the ids stay
+//! `nav-<page>`. The meter has no kit sidebar part. The fold button is a kit `Button`, as the
+//! kit's `SidebarToggleButton` has a fixed id and no tooltip.
 
 use gpui_kit::{
-    Context, IntoElement, Role, SharedString,
+    AnyElement, Context, IntoElement, Role, SharedString, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{
-        ActiveTheme as _, Icon, Sizable as _, StyledExt as _,
+        ActiveTheme as _, Sizable as _, StyledExt as _,
         button::{Button, ButtonVariants as _},
         chart::AreaChart,
-        tooltip::Tooltip,
+        sidebar::{SidebarItem as _, SidebarMenuItem},
     },
     div,
     prelude::*,
@@ -108,41 +114,27 @@ fn meter(traffic: &[Traffic], cx: &Context<AppView>) -> impl IntoElement {
         .child(rate(format!("↓ {down}"), theme.primary))
 }
 
-pub fn sidebar(view: &AppView, cx: &Context<AppView>) -> impl IntoElement {
+pub fn sidebar(view: &AppView, window: &mut Window, cx: &mut Context<AppView>) -> impl IntoElement {
     let store = view.store.read(cx);
     let layout = store.settings.ui.sidebar;
-    let rows = Page::ALL.into_iter().map(|page| {
-        let selected = page == view.page;
-        let id = format!("nav-{}", page.id());
-        let name: SharedString = {
+    let samples = store.traffic.len().saturating_sub(GRAPH_SAMPLES);
+    let recent: Vec<Traffic> = store.traffic.iter().skip(samples).copied().collect();
+    let rows: Vec<AnyElement> = Page::ALL
+        .into_iter()
+        .map(|page| {
             let key = format!("nav.{}", page.id());
-            t!(&key).into()
-        };
-        div()
-            .id(SharedString::from(id.clone()))
-            .test_support()
-            .accessibility_id(id)
-            .role(Role::Tab)
-            .aria_label(name.clone())
-            .aria_selected(selected)
-            .h_flex()
-            .items_center()
-            .gap_2()
-            .h(px(34.))
-            .rounded_lg()
-            .cursor_pointer()
-            .text_sm()
-            .when(selected, |row| row.bg(cx.theme().background).font_medium())
-            .hover(|style| style.bg(cx.theme().accent))
-            .child(Icon::new(icon(page)).size_4())
-            .map(|row| match layout {
-                SidebarLayout::Expanded => row.px_3().child(name),
-                SidebarLayout::Collapsed => row
-                    .justify_center()
-                    .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx)),
-            })
-            .on_click(cx.listener(move |view, _, window, cx| view.navigate(page, window, cx)))
-    });
+            SidebarMenuItem::new(t!(&key))
+                .icon(icon(page))
+                .active(page == view.page)
+                .collapsed(match layout {
+                    SidebarLayout::Expanded => false,
+                    SidebarLayout::Collapsed => true,
+                })
+                .on_click(cx.listener(move |view, _, window, cx| view.navigate(page, window, cx)))
+                .render(SharedString::from(format!("nav-{}", page.id())), window, cx)
+                .into_any_element()
+        })
+        .collect();
     let (toggle_icon, toggle_label, next) = match layout {
         SidebarLayout::Expanded => (
             IconName::PanelLeftClose,
@@ -165,8 +157,6 @@ pub fn sidebar(view: &AppView, cx: &Context<AppView>) -> impl IntoElement {
         .on_click(
             cx.listener(move |view, _, _, cx| view.save(cx, |settings| settings.ui.sidebar = next)),
         );
-    let samples = store.traffic.len().saturating_sub(GRAPH_SAMPLES);
-    let recent: Vec<Traffic> = store.traffic.iter().skip(samples).copied().collect();
     div()
         .v_flex()
         .w(px(width(layout)))
@@ -178,9 +168,10 @@ pub fn sidebar(view: &AppView, cx: &Context<AppView>) -> impl IntoElement {
         .child(
             div()
                 .id("navigation")
-                .role(Role::TabList)
+                // The kit's rows are tree items.
+                .role(Role::Tree)
                 .v_flex()
-                .gap_1()
+                .gap_2()
                 .children(rows),
         )
         .child(

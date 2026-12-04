@@ -304,7 +304,7 @@ impl Render for AppView {
                     .flex_1()
                     .min_h_0()
                     .h_flex()
-                    .child(crate::sidebar::sidebar(self, cx))
+                    .child(crate::sidebar::sidebar(self, window, cx))
                     .child(
                         div()
                             .flex_1()
