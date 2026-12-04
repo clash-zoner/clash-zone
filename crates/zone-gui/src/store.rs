@@ -49,6 +49,14 @@ pub enum DelayEntry {
     Failed { at: Timestamp },
 }
 
+/// Settings the window sent to the worker that it has not answered yet: how many saves, and the
+/// settings of the last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unanswered {
+    pub saves: u32,
+    pub last: Settings,
+}
+
 /// What an event asks of the window beyond updating the store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
@@ -64,7 +72,11 @@ pub enum Effect {
 pub struct Store {
     pub startup: Startup,
     pub core: CoreState,
+    /// The settings in effect, as the worker reported them.
     pub settings: Settings,
+    /// Saves the worker has not answered yet. A change builds on the last of them, not on
+    /// `settings`, so two changes made before the worker answers the first both stay.
+    pub unanswered: Option<Unanswered>,
     /// How many times the worker moved to another core. The answers to checks sent to a replaced
     /// core are dropped (see `bridge::replies`), so a page that waits for one stops waiting
     /// when this changes.
@@ -119,6 +131,20 @@ impl Store {
                 self.core = state;
             }
             Event::Settings(settings) => self.settings = *settings,
+            // Once all are answered, `settings` holds what became of the last, whether the
+            // worker took it or put the old settings back.
+            Event::SaveAnswered => {
+                self.unanswered =
+                    self.unanswered
+                        .take()
+                        .and_then(|unanswered| match unanswered.saves {
+                            0 | 1 => None,
+                            saves => Some(Unanswered {
+                                saves: saves - 1,
+                                ..unanswered
+                            }),
+                        })
+            }
             Event::Profiles { profiles, active } => {
                 self.profiles = profiles;
                 self.active_profile = active;
@@ -190,6 +216,26 @@ impl Store {
     pub fn watch_log_level(&mut self, level: LogLevel) {
         self.log_level = level;
         self.logs.clear();
+    }
+
+    /// Remember a save the window sends, until the worker answers it.
+    pub fn sent_settings(&mut self, settings: Settings) {
+        let saves = self
+            .unanswered
+            .as_ref()
+            .map_or(0, |unanswered| unanswered.saves);
+        self.unanswered = Some(Unanswered {
+            saves: saves.saturating_add(1),
+            last: settings,
+        });
+    }
+
+    /// The settings a change builds on: the last the window sent while the worker has not
+    /// answered all of them, else the ones in effect.
+    pub fn settings_to_change(&self) -> &Settings {
+        self.unanswered
+            .as_ref()
+            .map_or(&self.settings, |unanswered| &unanswered.last)
     }
 
     /// Show these proxies as being tested until their results arrive.
@@ -416,6 +462,36 @@ mod tests {
                     ..Store::default()
                 },
                 None
+            )
+        );
+    }
+
+    #[test]
+    fn changes_build_on_the_last_save_until_every_save_is_answered() {
+        let with_port = |mixed_port| Settings {
+            core: zone_core::CoreSettings {
+                mixed_port,
+                ..zone_core::CoreSettings::default()
+            },
+            ..Settings::default()
+        };
+        let mut store = Store::default();
+        store.sent_settings(with_port(1));
+        store.sent_settings(with_port(2));
+        // The first is refused: the worker puts the settings in effect back.
+        store.apply(Event::Settings(Box::default()));
+        store.apply(Event::SaveAnswered);
+        let one_answered = store.settings_to_change().clone();
+        store.apply(Event::Settings(Box::new(with_port(2))));
+        store.apply(Event::SaveAnswered);
+        assert_eq!(
+            (one_answered, store),
+            (
+                with_port(2),
+                Store {
+                    settings: with_port(2),
+                    ..Store::default()
+                }
             )
         );
     }

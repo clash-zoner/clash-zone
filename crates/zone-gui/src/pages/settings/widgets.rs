@@ -23,7 +23,7 @@ use crate::app::AppView;
 
 /// Ask the worker to save the current settings with `edit` applied, unless that changes nothing;
 /// see [`AppView::save`].
-pub fn save(view: &mut AppView, cx: &App, edit: impl FnOnce(&mut Settings)) {
+pub fn save(view: &mut AppView, cx: &mut App, edit: impl FnOnce(&mut Settings)) {
     view.save(cx, edit)
 }
 

@@ -53,6 +53,41 @@ impl Worker {
                 self.send(autostart::event());
                 return;
             }
+            Command::SaveSettings(settings) => {
+                match self.session.as_mut() {
+                    // With no core running the settings page is how the user fixes what stopped
+                    // it: saving writes the file and tries to start the core again.
+                    None => match settings.save(&self.paths.settings_file()) {
+                        Ok(()) => self.start_session().await,
+                        Err(error) => self.notice(Severity::Error, error.to_string()),
+                    },
+                    Some(session) => {
+                        let core_before = session.settings().core.clone();
+                        // May relaunch the core and change the desktop's proxy.
+                        let saved = {
+                            let _critical = self.critical.enter().await;
+                            session.save_settings(*settings).await
+                        };
+                        // Only a core change (or a failed one, which relaunches the old core)
+                        // replaces what the feeds and data come from; a column width or a theme
+                        // does not.
+                        let core_unchanged = saved.is_ok()
+                            && self
+                                .session
+                                .as_ref()
+                                .is_some_and(|session| session.settings().core == core_before);
+                        self.report(saved);
+                        match core_unchanged {
+                            true => self.publish_session(),
+                            false => self.after_settings_change().await,
+                        }
+                    }
+                }
+                // Whatever became of the change, after the settings it led to: the window builds
+                // its changes on the ones it sent until each is answered (`Store::unanswered`).
+                self.send(Event::SaveAnswered);
+                return;
+            }
             // A link brings the window forward, then imports what it names like any import.
             Command::OpenLink(link) => {
                 self.send(Event::Window(WindowRequest::Show));
@@ -67,15 +102,7 @@ impl Worker {
             command => command,
         };
         let Some(session) = self.session.as_mut() else {
-            // With no core running the settings page is how the user fixes what stopped it:
-            // saving writes the file and tries to start the core again.
             match command {
-                Command::SaveSettings(settings) => {
-                    match settings.save(&self.paths.settings_file()) {
-                        Ok(()) => self.start_session().await,
-                        Err(error) => self.notice(Severity::Error, error.to_string()),
-                    }
-                }
                 // Opening a page asks for its data before anything has started; nothing to say.
                 Command::Refresh(_) | Command::Watch(..) => {}
                 // Answered even without a core, so the window stops showing it as running.
@@ -232,26 +259,6 @@ impl Worker {
                 self.report(saved);
                 self.after_settings_change().await;
             }
-            Command::SaveSettings(settings) => {
-                let core_before = session.settings().core.clone();
-                // May relaunch the core and change the desktop's proxy.
-                let saved = {
-                    let _critical = self.critical.enter().await;
-                    session.save_settings(*settings).await
-                };
-                // Only a core change (or a failed one, which relaunches the old core) replaces
-                // what the feeds and data come from; a column width or a theme does not.
-                let core_unchanged = saved.is_ok()
-                    && self
-                        .session
-                        .as_ref()
-                        .is_some_and(|session| session.settings().core == core_before);
-                self.report(saved);
-                match core_unchanged {
-                    true => self.publish_session(),
-                    false => self.after_settings_change().await,
-                }
-            }
             Command::CloseConnection(id) => {
                 let closed = session.client().close_connection(&id).await;
                 self.report(closed);
@@ -388,8 +395,9 @@ impl Worker {
                 self.report(deleted);
                 self.refresh(Data::Backups).await;
             }
-            // Handled before the core is needed: autostart directly, a link as an import.
-            Command::SetAutostart(_) | Command::OpenLink(_) => {}
+            // Handled before the core is needed: autostart directly, a link as an import, and
+            // settings with or without a core.
+            Command::SetAutostart(_) | Command::OpenLink(_) | Command::SaveSettings(_) => {}
         }
     }
 

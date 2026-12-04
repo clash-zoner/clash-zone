@@ -131,7 +131,12 @@ pub enum Event {
     /// The session could not start; `reason` is shown in place of the pages.
     StartFailed(String),
     Core(CoreState),
+    /// The settings in effect. Sent after every [`Command::SaveSettings`], whether the change was
+    /// taken or put back, and whenever something else changed them.
     Settings(Box<Settings>),
+    /// The worker is done with a [`Command::SaveSettings`], one event per command: it took the
+    /// change, put it back, or could not save it. The [`Event::Settings`] it led to comes first.
+    SaveAnswered,
     Profiles {
         profiles: Vec<Profile>,
         active: Option<ProfileId>,

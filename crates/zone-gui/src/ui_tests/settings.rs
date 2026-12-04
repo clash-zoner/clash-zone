@@ -46,6 +46,7 @@ fn applied(ui: &mut Ui, save: Command) -> Settings {
     match save {
         Command::SaveSettings(settings) => {
             ui.receive(Event::Settings(settings.clone()));
+            ui.receive(Event::SaveAnswered);
             frames(ui);
             *settings
         }
@@ -174,6 +175,70 @@ fn the_core_controls_save_the_settings(cx: &mut TestAppContext) {
             expected(8079, true, true, LogLevel::Info),
             expected(8079, true, true, LogLevel::Error),
         ]
+    );
+}
+
+#[gpui_kit::test]
+fn a_change_made_before_the_worker_answers_the_last_keeps_it(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    ui.click("settings-core-allow-lan");
+    ui.click("settings-core-ipv6");
+    let save = |allow_lan: bool, ipv6: bool| {
+        Command::SaveSettings(Box::new(Settings {
+            core: CoreSettings {
+                allow_lan,
+                ipv6,
+                ..CoreSettings::default()
+            },
+            ..Settings::default()
+        }))
+    };
+    assert_eq!(ui.sent(), vec![save(true, false), save(true, true)]);
+}
+
+#[gpui_kit::test]
+fn changes_build_on_what_the_worker_put_back_once_it_answered_them_all(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    let save = |allow_lan: bool, ipv6: bool, log_level: LogLevel| {
+        Command::SaveSettings(Box::new(Settings {
+            core: CoreSettings {
+                allow_lan,
+                ipv6,
+                log_level,
+                ..CoreSettings::default()
+            },
+            ..Settings::default()
+        }))
+    };
+    // The worker refuses each change and puts the old settings back.
+    let refused = |ui: &mut Ui| {
+        ui.receive(Event::Settings(Box::default()));
+        ui.receive(Event::SaveAnswered);
+        frames(ui);
+    };
+    ui.click("settings-core-allow-lan");
+    ui.click("settings-core-ipv6");
+    let two = ui.sent();
+    refused(&mut ui);
+    // One save is still unanswered, so a change still builds on it.
+    choose(&mut ui, "settings-core-log-level", &["down", "down"]);
+    let third = ui.sent();
+    refused(&mut ui);
+    refused(&mut ui);
+    // All answered: the next change builds on what the worker put back.
+    ui.click("settings-core-ipv6");
+    assert_eq!(
+        (two, third, ui.sent()),
+        (
+            vec![
+                save(true, false, LogLevel::Info),
+                save(true, true, LogLevel::Info)
+            ],
+            vec![save(true, true, LogLevel::Error)],
+            vec![save(false, true, LogLevel::Info)],
+        )
     );
 }
 

@@ -1,8 +1,11 @@
 //! Saving the settings, at once or once a control stands still.
 //!
-//! The window keeps no copy of the settings: a change goes to the worker as the store's settings
-//! with the change applied, in a [`Command::SaveSettings`], and the worker answers with the
-//! settings it applied. A click saves at once. A control that changes many times a second, such
+//! A change goes to the worker as whole settings with the change applied, in a
+//! [`Command::SaveSettings`], and the worker answers with the settings in effect, then
+//! [`crate::bridge::Event::SaveAnswered`]. Until it has answered every save, a change builds on
+//! the last settings the window sent rather than on the ones in effect, so a second change made
+//! before the first is answered keeps the first (see [`crate::store::Store::unanswered`]). A
+//! click saves at once. A control that changes many times a second, such
 //! as the accent's sliders while one is dragged or the connection columns while one is resized,
 //! hands its value over as a [`Draft`] instead, and the drafts are saved together once none came
 //! for [`SAVE_DELAY`]. Each save writes and syncs the settings file, so a drag saves once.
@@ -53,18 +56,24 @@ impl AppView {
     /// Nothing is saved before the worker has reported the settings, so the defaults the store
     /// starts with never overwrite the user's. Once the core failed to start the worker has
     /// reported what is on disk, and a save is how the user fixes it.
-    pub(crate) fn save(&mut self, cx: &App, edit: impl FnOnce(&mut Settings)) {
+    pub(crate) fn save(&mut self, cx: &mut App, edit: impl FnOnce(&mut Settings)) {
         self.drafts.wait = None;
         let drafts = mem::take(&mut self.drafts.pending);
-        let store = self.store.read(cx);
-        let mut next = store.settings.clone();
-        drafts.into_iter().for_each(|draft| draft.apply(&mut next));
-        edit(&mut next);
-        match (&store.startup, next == store.settings) {
-            (Startup::Starting, _) | (Startup::Ready | Startup::Failed(_), true) => {}
-            (Startup::Ready | Startup::Failed(_), false) => {
-                self.commands.send(Command::SaveSettings(Box::new(next)))
+        let next = {
+            let store = self.store.read(cx);
+            let base = store.settings_to_change();
+            let mut next = base.clone();
+            drafts.into_iter().for_each(|draft| draft.apply(&mut next));
+            edit(&mut next);
+            match (&store.startup, next == *base) {
+                (Startup::Starting, _) | (Startup::Ready | Startup::Failed(_), true) => None,
+                (Startup::Ready | Startup::Failed(_), false) => Some(next),
             }
+        };
+        if let Some(next) = next {
+            self.store
+                .update(cx, |store, _| store.sent_settings(next.clone()));
+            self.commands.send(Command::SaveSettings(Box::new(next)));
         }
     }
 
@@ -82,7 +91,7 @@ impl AppView {
     }
 
     /// Save the drafts now, if there are any.
-    pub(crate) fn flush(&mut self, cx: &App) {
+    pub(crate) fn flush(&mut self, cx: &mut App) {
         match self.drafts.pending.is_empty() {
             true => {}
             false => self.save(cx, |_| {}),
