@@ -12,7 +12,7 @@ use tokio::{
     },
 };
 use zone_core::{
-    AppPaths, CoreEvent, CoreState, DeepLink, DesktopIntegration, HotkeySettings, InstanceMessage,
+    AppPaths, CoreEvent, CoreState, DesktopIntegration, HotkeySettings, InstanceMessage,
     PrimaryInstance, Session, Settings, Switch, UnlockCache,
 };
 
@@ -191,15 +191,7 @@ impl Worker {
         match message {
             InstanceMessage::Show => self.send(Event::Window(WindowRequest::Show)),
             InstanceMessage::ToggleWindow => self.send(Event::Window(WindowRequest::Toggle)),
-            InstanceMessage::OpenUrl(link) => {
-                self.send(Event::Window(WindowRequest::Show));
-                match DeepLink::parse(&link) {
-                    Some(DeepLink::InstallConfig { url, .. }) => {
-                        self.handle(Command::ImportProfile(url)).await;
-                    }
-                    None => self.notice(Severity::Error, t!("notice.bad_link", link = link)),
-                }
-            }
+            InstanceMessage::OpenUrl(link) => self.handle(Command::OpenLink(link)).await,
         }
     }
 
@@ -255,6 +247,11 @@ pub(super) async fn run(
     commands_for_tray: UnboundedSender<Command>,
     events: UnboundedSender<Event>,
 ) {
+    // A signal quits like the tray's Quit, so the core stops and the proxy is restored. Taken
+    // before the core starts: until then the default action would end the process at once and
+    // leave a just-started core running; a signal that arrives during startup waits here.
+    let mut terminate = signal(SignalKind::terminate()).ok();
+    let mut interrupt = signal(SignalKind::interrupt()).ok();
     let (hotkey_presses, mut hotkeys) = tokio::sync::mpsc::unbounded_channel();
     let mut worker = Worker {
         tray: Tray::start(commands_for_tray, events.clone()).await,
@@ -276,9 +273,6 @@ pub(super) async fn run(
     worker.start_session().await;
     let mut backup_check = tokio::time::interval(BACKUP_CHECK);
     backup_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    // A signal quits like the tray's Quit, so the core stops and the proxy is restored.
-    let mut terminate = signal(SignalKind::terminate()).ok();
-    let mut interrupt = signal(SignalKind::interrupt()).ok();
     loop {
         let wake = worker
             .session

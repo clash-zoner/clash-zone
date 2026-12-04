@@ -16,12 +16,14 @@ pub async fn run(
     desktop: DesktopIntegration,
     mut instance: PrimaryInstance,
 ) -> Result<(), String> {
+    // Taken before the core starts, so a signal during startup still stops the core it started.
+    let mut terminate = signal(SignalKind::terminate()).map_err(|error| error.to_string())?;
+    let mut interrupt = signal(SignalKind::interrupt()).map_err(|error| error.to_string())?;
     let mut session = Session::start(paths, desktop)
         .await
         .map_err(|error| error.to_string())?;
     let mut state = session.core_state();
     let mut events = session.subscribe();
-    let mut terminate = signal(SignalKind::terminate()).map_err(|error| error.to_string())?;
     println!("core: {:?}", *state.borrow());
     loop {
         let wake = session
@@ -47,7 +49,7 @@ pub async fn run(
             () = tokio::time::sleep(wake) => {
                 session.update_due_profiles(SystemTime::now()).await;
             }
-            _ = tokio::signal::ctrl_c() => break,
+            _ = interrupt.recv() => break,
             _ = terminate.recv() => break,
         }
     }
