@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use mihomo_client::Mode;
-use zone_core::{AppPaths, CoreSettings, CoreState, Settings};
+use zone_core::{AppPaths, CoreSettings, CoreState, Settings, ThemeMode};
 
 use super::{FakeCore, free_port, start};
 use crate::bridge::{Command, Event, SettingsChange, stop::Lifecycle};
@@ -60,4 +60,56 @@ async fn a_save_built_before_a_tray_change_keeps_that_change() {
         ),
         (true, expected)
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_a_core_change_reloads_what_the_core_runs() {
+    let core = FakeCore::start(r#"{"proxies":{}}"#, Duration::ZERO).await;
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    let settings = Settings {
+        core: CoreSettings {
+            source: core.attached(),
+            mixed_port: free_port(),
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    };
+    settings.save(&paths.settings_file()).unwrap();
+    let (worker, mut window) = start(&paths).await;
+    let mut themed = settings.clone();
+    themed.ui.theme = ThemeMode::Dark;
+    let mut accented = themed.clone();
+    accented.ui.accent = Some("#123456".into());
+    let mut shared = accented.clone();
+    shared.core.allow_lan = true;
+    let script = async {
+        // What the core was asked for while the worker took `next`, built on `base`.
+        let mut asked_for = async |base: &Settings, next: &Settings| {
+            let before = core.asked().len();
+            window
+                .commands
+                .send(Command::SaveSettings(Box::new(SettingsChange {
+                    base: base.clone(),
+                    next: next.clone(),
+                })))
+                .unwrap();
+            while window
+                .events
+                .recv()
+                .await
+                .is_some_and(|event| event != Event::SaveAnswered)
+            {}
+            core.asked().split_off(before)
+        };
+        // The worker takes the first save once it has started and fetched what the core runs.
+        asked_for(&settings, &themed).await;
+        let accent = asked_for(&themed, &accented).await;
+        let allow_lan = asked_for(&accented, &shared).await;
+        window.lifecycle.send(Lifecycle::Stopping).unwrap();
+        while window.events.recv().await.is_some() {}
+        (accent, allow_lan.contains(&"/proxies".to_owned()))
+    };
+    let (finished, asked) = tokio::join!(worker, script);
+    assert_eq!((finished.is_ok(), asked), (true, (Vec::new(), true)));
 }
