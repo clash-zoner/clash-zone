@@ -11,8 +11,8 @@ use crate::{
 impl Session {
     /// Start the core described by the current settings in place of the running one; if any step
     /// fails, go back to `previous` settings, on disk too, and their core. The session and the
-    /// core go back even when the file cannot be written; that error is returned then, once the
-    /// previous core runs again.
+    /// core go back even when the file cannot be written; that error is returned then, ahead of
+    /// one from starting the previous core again.
     ///
     /// The config the new core is to run is built and checked with `mihomo -t` first, using the
     /// binary the new source runs, or for an attached core the local one, while the old core still
