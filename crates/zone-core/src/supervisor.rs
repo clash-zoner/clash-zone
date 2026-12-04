@@ -4,6 +4,7 @@
 //! and drops proxy connections that arrive in between; that window is short and the UI treats
 //! the core as running once the controller answers.
 
+mod attached;
 mod managed;
 mod output;
 pub(crate) mod preflight;
@@ -47,6 +48,9 @@ pub enum SupervisorError {
     Client(#[from] mihomo_client::Error),
     #[error("the core did not start: {0}")]
     Start(String),
+    /// An attached core asked to restart did not take this step of it in time.
+    #[error("the core did not {step} within {within} s of its restart")]
+    Restart { step: &'static str, within: u64 },
 }
 
 /// Whether the app owns the core process.
@@ -180,6 +184,14 @@ impl Supervisor {
             .unwrap_or_else(PoisonError::into_inner) = Some(yaml.to_owned());
     }
 
+    /// Forget the config the core took: it runs one of its own again, as after a restart.
+    pub(crate) fn forget_config(&self) {
+        *self
+            .delivered
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
     /// The mihomo binary used to validate configs: the one a managed core runs, or a local one
     /// when attached (none if mihomo is not installed).
     pub fn binary(&self) -> Option<&Path> {
@@ -203,15 +215,16 @@ impl Supervisor {
         self.output.snapshot()
     }
 
-    /// Restart the core: a managed process is stopped and started again, an attached core is
-    /// asked to restart itself.
+    /// Restart the core: a managed process is stopped and started again on `runtime.yaml`, an
+    /// attached core is asked to restart itself, and this waits until its new process answers,
+    /// reporting its config's mixed port where that has one.
     pub async fn restart(&self) -> Result<(), SupervisorError> {
         match &self.commands {
             Some(commands) => commands
                 .send(Command::Restart)
                 .await
                 .map_err(|_| SupervisorError::Start("the supervisor stopped".into())),
-            None => Ok(self.client.restart().await?),
+            None => attached::restart(&self.client).await,
         }
     }
 

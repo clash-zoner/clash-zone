@@ -8,6 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use futures_util::SinkExt as _;
 use mihomo_client::{Client, Endpoint};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -18,6 +19,10 @@ use tokio::{
     },
     task::JoinHandle,
     time::error::Elapsed,
+};
+use tokio_tungstenite::{
+    WebSocketStream,
+    tungstenite::{Message, handshake::derive_accept_key, protocol::Role},
 };
 use zone_core::{
     AppPaths, AttachEndpoint, BackupSettings, ConfigDelivery, CoreSettings, CoreSource, CoreState,
@@ -466,6 +471,7 @@ impl FakeCore {
         let url = format!("http://{}", listener.local_addr().unwrap());
         let log = Arc::<Mutex<Vec<String>>>::default();
         let delays = Arc::<Mutex<InFlight>>::default();
+        let restarts = Arc::new(watch::Sender::new(0_u32));
         let task = tokio::spawn({
             let (log, delays) = (Arc::clone(&log), Arc::clone(&delays));
             async move {
@@ -475,6 +481,7 @@ impl FakeCore {
                         answers,
                         Arc::clone(&log),
                         Arc::clone(&delays),
+                        Arc::clone(&restarts),
                     ));
                 }
             }
@@ -527,6 +534,7 @@ async fn answer(
     answers: Answers,
     log: Arc<Mutex<Vec<String>>>,
     delays: Arc<Mutex<InFlight>>,
+    restarts: Arc<watch::Sender<u32>>,
 ) {
     let mut request = Vec::new();
     let body_at = loop {
@@ -560,6 +568,29 @@ async fn answer(
     let target = head.split(' ').nth(1).unwrap_or_default().to_owned();
     log.lock().unwrap().push(target.clone());
     let path = target.split('?').next().unwrap_or_default();
+    let websocket_key = head.lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.trim()
+            .eq_ignore_ascii_case("sec-websocket-key")
+            .then(|| value.trim().to_owned())
+    });
+    // The connection stream: a first, empty snapshot, then open until the core restarts, as
+    // mihomo's process takes its streams with it when it replaces itself.
+    if let ("/connections", Some(key)) = (path, websocket_key) {
+        let accept = derive_accept_key(key.as_bytes());
+        let upgrade = format!(
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+             Sec-WebSocket-Accept: {accept}\r\n\r\n"
+        );
+        let mut restarted = restarts.subscribe();
+        if stream.write_all(upgrade.as_bytes()).await.is_ok() {
+            let mut socket = WebSocketStream::from_raw_socket(stream, Role::Server, None).await;
+            let snapshot = r#"{"downloadTotal":0,"uploadTotal":0,"connections":[],"memory":0}"#;
+            let _ = socket.send(Message::text(snapshot)).await;
+            let _ = restarted.changed().await;
+        }
+        return;
+    }
     let one_proxy = |name: &str| {
         serde_json::from_str::<serde_json::Value>(answers.proxies)
             .ok()
@@ -570,7 +601,10 @@ async fn answer(
             tokio::time::sleep(answers.version_after).await;
             ("200 OK", r#"{"meta":true,"version":"v1.19.0"}"#.to_owned())
         }
-        "/restart" => ("200 OK", r#"{"status":"ok"}"#.to_owned()),
+        "/restart" => {
+            restarts.send_modify(|count| *count += 1);
+            ("200 OK", r#"{"status":"ok"}"#.to_owned())
+        }
         // A mode switch, or a config handed over in the request, taken.
         "/configs" if method == "PATCH" || method == "PUT" => ("204 No Content", String::new()),
         "/configs" if method == "GET" => match answers.mixed_port {

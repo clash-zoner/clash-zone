@@ -352,12 +352,16 @@ impl Worker {
                 }
             }
             // The core stops and starts again: its tasks fall silent first, and the feeds follow
-            // the new one.
+            // the new one. An attached core comes back on another mixed port, which the system
+            // proxy follows, or turns off at when the desktop refuses.
             Command::RestartCore => {
                 self.core.advance();
                 let restarted = session.restart_core().await;
                 self.feeds
                     .restart_all(session.client(), &self.core.replies());
+                self.tray.update(session);
+                let proxy = session.system_proxy();
+                self.send(Event::SystemProxy(proxy));
                 self.report(restarted);
             }
             // Both go through a port of the current core, and report only while it is still the

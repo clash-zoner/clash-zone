@@ -11,6 +11,7 @@ use std::{
     net::TcpListener,
     path::Path,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use mihomo_client::LogLevel;
@@ -400,6 +401,103 @@ async fn the_system_proxy_follows_the_core_when_a_settings_change_that_failed_mo
             format!("the core did not open socks-port {socks}; its log says why"),
             settings_port,
             pointed_at(settings_port)
+        )
+    );
+}
+
+/// Restart an attached core that took the active profile as a payload, with the system proxy on.
+/// The profile's content is `edit` by then, saved and not reloaded, and `then` runs on the session
+/// once the core answers with a mixed port again.
+///
+/// Returns what the restart came to, the core's mixed port and the desktop after it, and what
+/// `then` came to; then the core's own port and the settings' one.
+async fn restart_on_a_profile<T>(
+    edit: &str,
+    then: impl AsyncFnOnce(&mut Session) -> T,
+) -> Option<((Result<(), String>, u16, DesktopSnapshot, T), [u16; 2])> {
+    let (dir, paths) = home()?;
+    let (mut process, source, core) = own_config_core(dir.path()).await;
+    attach_with(&paths, source);
+    proxy_on(&paths);
+    let config_home = tempfile::tempdir().unwrap();
+    let desktop = keyfile_desktop(config_home.path());
+    let mut session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
+        .await
+        .unwrap();
+    let own_port = core.configs().await.unwrap().mixed_port;
+    let id = session.profiles().add_local("Local", PROFILE).unwrap().id;
+    session.activate_profile(&id).await.unwrap();
+    session.profiles().replace_content(&id, edit).unwrap();
+    let restarted = session
+        .restart_core()
+        .await
+        .map_err(|error| error.to_string());
+    let port = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            match core.configs().await {
+                Ok(configs) if configs.mixed_port != 0 => break configs.mixed_port,
+                Ok(_) | Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+            }
+        }
+    })
+    .await
+    .unwrap();
+    let after = desktop.snapshot().await.unwrap();
+    let settings_port = session.settings().core.mixed_port;
+    let then = then(&mut session).await;
+    session.shutdown().await;
+    process.kill().await.unwrap();
+    Some(((restarted, port, after, then), [own_port, settings_port]))
+}
+
+#[tokio::test]
+async fn a_restarted_attached_core_gets_the_active_profile_again() {
+    let Some((outcome, [_, settings_port])) = restart_on_a_profile(PROFILE, async |_| ()).await
+    else {
+        return;
+    };
+    assert_eq!(
+        outcome,
+        (Ok(()), settings_port, pointed_at(settings_port), ())
+    );
+}
+
+#[tokio::test]
+async fn a_restarted_attached_core_that_cannot_have_the_profile_is_followed_on_its_own_config() {
+    // The profile was edited outside the app since the core took it, and mihomo rejects it now.
+    let broken = "proxies:\n  - { name: only, type: direct }\nrules:\n  - MATCH,Missing\n";
+    let Some(((restarted, port, after, reloaded), [own_port, settings_port])) =
+        restart_on_a_profile(broken, async |session| {
+            // The user fixes it while another program holds the settings' mixed port. The core
+            // runs its own config, which the app has no copy of, so the reload checks every port
+            // the profile's config opens.
+            let id = session.profiles().active().unwrap().id;
+            session.profiles().replace_content(&id, PROFILE).unwrap();
+            let port = session.settings().core.mixed_port;
+            let _taken = TcpListener::bind(("127.0.0.1", port)).unwrap();
+            session
+                .reload_config()
+                .await
+                .map_err(|error| error.to_string())
+        })
+        .await
+    else {
+        return;
+    };
+    assert_eq!(
+        (
+            restarted.map_err(|error| error.starts_with("mihomo rejected the new config")),
+            port,
+            after,
+            reloaded
+        ),
+        (
+            Err(true),
+            own_port,
+            pointed_at(own_port),
+            Err(format!(
+                "the core did not open mixed-port {settings_port}; its log says why"
+            ))
         )
     );
 }

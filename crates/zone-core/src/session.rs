@@ -26,7 +26,7 @@ use crate::{
     overlay::OverlayError,
     profiles::{Profile, ProfileError, ProfileId, ProfileStore},
     runtime::{RuntimeError, ValidationError},
-    settings::{CoreSource, Settings, SettingsError},
+    settings::{ConfigDelivery, CoreSource, Settings, SettingsError},
     supervisor::{Supervisor, SupervisorError},
     sysproxy::{
         DesktopProxy, ManualProxy, Restoration, SysProxyError, disable_system_proxy,
@@ -355,8 +355,36 @@ impl Session {
     }
 
     /// Restart the core: a managed process is replaced, an attached core restarts itself.
-    pub async fn restart_core(&self) -> Result<(), SessionError> {
-        Ok(self.supervisor.restart().await?)
+    ///
+    /// A managed core starts again on `runtime.yaml`, the config it ran. An attached core comes
+    /// back on the config it was started with: a shared-directory service on the `config.yaml`
+    /// the app wrote, a core that took payloads on its own, and with its own mixed port. That one
+    /// is handed the active profile again, built and checked as at a start ([`Session::start`]).
+    /// A system proxy that is on follows the mixed port an attached core reports then, whether
+    /// the profile reached it or not.
+    pub async fn restart_core(&mut self) -> Result<(), SessionError> {
+        self.supervisor.restart().await?;
+        match &self.settings.core.source {
+            CoreSource::Managed { .. } => Ok(()),
+            CoreSource::Attach {
+                delivery: ConfigDelivery::SharedDir { .. },
+                ..
+            } => {
+                self.follow_core_port().await;
+                Ok(())
+            }
+            CoreSource::Attach {
+                delivery: ConfigDelivery::Payload,
+                ..
+            } => {
+                // A payload is lost with the process: a mode change or a rollback must not take
+                // the one before the restart for what the core runs.
+                self.supervisor.forget_config();
+                let delivered = self.apply_config().await;
+                self.follow_core_port().await;
+                delivered
+            }
+        }
     }
 
     /// Save `next` and bring the core and the system proxy in line with it.
