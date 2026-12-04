@@ -198,6 +198,29 @@ fn a_change_made_before_the_worker_answers_the_last_keeps_it(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn a_switch_shows_what_was_sent_so_a_second_click_turns_it_back(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    ui.click("settings-core-allow-lan");
+    frames(&mut ui);
+    let shown = ui.find("settings-core-allow-lan").checked();
+    ui.click("settings-core-allow-lan");
+    let save = |allow_lan: bool| {
+        Command::SaveSettings(Box::new(Settings {
+            core: CoreSettings {
+                allow_lan,
+                ..CoreSettings::default()
+            },
+            ..Settings::default()
+        }))
+    };
+    assert_eq!(
+        (shown, ui.sent()),
+        (Some(true), vec![save(true), save(false)])
+    );
+}
+
+#[gpui_kit::test]
 fn changes_build_on_what_the_worker_put_back_once_it_answered_them_all(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     open(&mut ui, &Settings::default());

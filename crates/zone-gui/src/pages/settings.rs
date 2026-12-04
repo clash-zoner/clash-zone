@@ -1,9 +1,11 @@
 //! Settings: core, network, subscriptions, appearance, start at login, backup and about, as
 //! cards on one scrolling page.
 //!
-//! The page keeps no copy of the settings. Every control is filled from `store.settings` and a
-//! change goes back to the worker as a copy of them in a [`Command::SaveSettings`]; the worker
-//! answers with the settings it applied, which fill the controls again. That also holds while the
+//! The page keeps no copy of the settings. Every control is filled from the settings a change
+//! builds on ([`Store::settings_to_change`]): the last ones sent while the worker has not answered,
+//! else the ones in effect. A change goes back to the worker as a copy of them in a
+//! [`Command::SaveSettings`]; the worker answers with the settings it applied, which fill the
+//! controls again, so a change it refuses springs back. That also holds while the
 //! core failed to start: the worker then reports what is on disk, and saving tries to start the
 //! core again, which is how a wrong core setting gets fixed.
 
@@ -98,7 +100,7 @@ pub fn render(
 ) -> AnyElement {
     // Controls are filled between frames, where they can be updated; the one that has the focus
     // is left alone so typing is not overwritten.
-    let shown = &store.settings;
+    let shown = store.settings_to_change();
     match state.filled.as_ref() == Some(shown) {
         true => {}
         false => {

@@ -56,7 +56,7 @@ pub fn render(controls: &Controls, store: &Store, cx: &Context<AppView>) -> AnyE
                 t!("settings.network.exit_ip"),
                 t!("settings.network.exit_ip_hint"),
                 Toggle::new("settings-exit-ip")
-                    .checked(store.settings.ui.show_exit_ip)
+                    .checked(store.settings_to_change().ui.show_exit_ip)
                     .accessibility_label(t!("settings.network.exit_ip"))
                     .on_click(cx.listener(|view, checked: &bool, _, cx| {
                         save(view, cx, |settings| settings.ui.show_exit_ip = *checked)
