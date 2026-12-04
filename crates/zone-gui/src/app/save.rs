@@ -22,7 +22,10 @@ use gpui_kit::{App, Context, Task};
 use zone_core::{ColumnPreference, Settings};
 
 use super::AppView;
-use crate::{bridge::Command, store::Startup};
+use crate::{
+    bridge::Command,
+    store::{Startup, Store},
+};
 
 /// How long the drafts must stand still before they are saved.
 const SAVE_DELAY: Duration = Duration::from_millis(800);
@@ -47,33 +50,52 @@ impl Draft {
 /// The drafts not saved yet, the latest of each setting, and the wait before they are.
 #[derive(Default)]
 pub struct Drafts {
-    pending: Vec<Draft>,
+    pending: Pending,
     wait: Option<Task<()>>,
 }
 
-impl AppView {
-    /// Save the settings with the drafts and then `edit` applied, unless that changes nothing.
+/// The drafts not saved yet, the latest of each setting. Everything a save decides is decided
+/// here, on the store alone, apart from the window, so it can be run without one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Pending(Vec<Draft>);
+
+impl Pending {
+    /// Keep `draft` in place of an earlier draft of the same setting.
+    fn hold(&mut self, draft: Draft) {
+        self.0
+            .retain(|pending| mem::discriminant(pending) != mem::discriminant(&draft));
+        self.0.push(draft);
+    }
+
+    /// Take the drafts into a save of `edit`: the settings changes build on, with the drafts and
+    /// then `edit` applied, unless that changes nothing. What is sent is noted in `store`.
     ///
     /// Nothing is saved before the worker has reported the settings, so the defaults the store
     /// starts with never overwrite the user's. Once the core failed to start the worker has
     /// reported what is on disk, and a save is how the user fixes it.
+    fn save(&mut self, store: &mut Store, edit: impl FnOnce(&mut Settings)) -> Option<Settings> {
+        let base = store.settings_to_change();
+        let mut next = base.clone();
+        mem::take(&mut self.0)
+            .into_iter()
+            .for_each(|draft| draft.apply(&mut next));
+        edit(&mut next);
+        let next = match (&store.startup, next == *base) {
+            (Startup::Starting, _) | (Startup::Ready | Startup::Failed(_), true) => None,
+            (Startup::Ready | Startup::Failed(_), false) => Some(next),
+        }?;
+        store.sent_settings(next.clone());
+        Some(next)
+    }
+}
+
+impl AppView {
+    /// Save the settings with the drafts and then `edit` applied, unless that changes nothing
+    /// (see [`Pending::save`]).
     pub(crate) fn save(&mut self, cx: &mut App, edit: impl FnOnce(&mut Settings)) {
         self.drafts.wait = None;
-        let drafts = mem::take(&mut self.drafts.pending);
-        let next = {
-            let store = self.store.read(cx);
-            let base = store.settings_to_change();
-            let mut next = base.clone();
-            drafts.into_iter().for_each(|draft| draft.apply(&mut next));
-            edit(&mut next);
-            match (&store.startup, next == *base) {
-                (Startup::Starting, _) | (Startup::Ready | Startup::Failed(_), true) => None,
-                (Startup::Ready | Startup::Failed(_), false) => Some(next),
-            }
-        };
-        if let Some(next) = next {
-            self.store
-                .update(cx, |store, _| store.sent_settings(next.clone()));
+        let pending = &mut self.drafts.pending;
+        if let Some(next) = self.store.update(cx, |store, _| pending.save(store, edit)) {
             self.commands.send(Command::SaveSettings(Box::new(next)));
         }
     }
@@ -81,10 +103,7 @@ impl AppView {
     /// Save `draft`, which replaces an earlier draft of the same setting, once no draft came for
     /// [`SAVE_DELAY`].
     pub(crate) fn save_later(&mut self, draft: Draft, cx: &mut Context<Self>) {
-        self.drafts
-            .pending
-            .retain(|pending| mem::discriminant(pending) != mem::discriminant(&draft));
-        self.drafts.pending.push(draft);
+        self.drafts.pending.hold(draft);
         self.drafts.wait = Some(cx.spawn(async move |view, cx| {
             cx.background_executor().timer(SAVE_DELAY).await;
             _ = view.update(cx, |view, cx| view.flush(cx));
@@ -93,7 +112,7 @@ impl AppView {
 
     /// Save the drafts now, if there are any.
     pub(crate) fn flush(&mut self, cx: &mut App) {
-        match self.drafts.pending.is_empty() {
+        match self.drafts.pending.0.is_empty() {
             true => {}
             false => self.save(cx, |_| {}),
         }
