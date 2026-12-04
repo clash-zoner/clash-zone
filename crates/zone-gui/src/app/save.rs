@@ -125,3 +125,6 @@ impl AppView {
         }
     }
 }
+
+#[cfg(test)]
+mod properties;

@@ -68,7 +68,7 @@ pub enum Effect {
     Stopped,
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Store {
     pub startup: Startup,
     pub core: CoreState,
