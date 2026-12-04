@@ -230,7 +230,10 @@ mod tests {
     use mihomo_client::Mode;
 
     use super::*;
-    use crate::settings::{BackupSchedule, BackupSettings, CoreSettings, WebDavSettings};
+    use crate::settings::{
+        AttachEndpoint, BackupSchedule, BackupSettings, ConfigDelivery, CoreSettings, CoreSource,
+        WebDavSettings,
+    };
 
     /// Every file and directory under `root`, keyed by relative path; directories end in `/`.
     fn tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
@@ -647,6 +650,49 @@ mod tests {
                 tree(home.path())
             ),
             (expected, before)
+        );
+    }
+
+    #[test]
+    fn a_backup_made_while_attached_over_https_restores_and_still_checks_its_profiles() {
+        // Startup accepts such a home: a core reached over HTTPS gets no config delivered.
+        let settings: &[u8] = b"[core.source]\nkind = \"attach\"\n\
+            endpoint = { kind = \"http\", url = \"https://127.0.0.1:9443\" }\n";
+        let manifest = manifest_json(APP_ID, 1);
+        let archive = |profile: &[u8]| {
+            zip_of(&[
+                (MANIFEST, manifest.as_slice()),
+                (SETTINGS, settings),
+                (PROFILES_INDEX, WORK_INDEX),
+                ("profiles/work.yaml", profile),
+            ])
+        };
+        let outcomes = [WORK_PROFILE, b"- not\n- a mapping\n"].map(|profile| {
+            let home = tempfile::tempdir().unwrap();
+            import_bytes(&AppPaths::at(home.path()), &archive(profile))
+                .map(|_| {
+                    Settings::load(&home.path().join(SETTINGS))
+                        .unwrap()
+                        .core
+                        .source
+                })
+                .map_err(|error| error.to_string())
+        });
+        assert_eq!(
+            outcomes,
+            [
+                Ok(CoreSource::Attach {
+                    endpoint: AttachEndpoint::Http {
+                        url: "https://127.0.0.1:9443".into(),
+                        secret: None,
+                    },
+                    delivery: ConfigDelivery::Payload,
+                }),
+                Err(
+                    "profile work in the archive would not start: profile is not a YAML mapping"
+                        .to_owned()
+                ),
+            ]
         );
     }
 }
