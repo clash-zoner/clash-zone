@@ -49,14 +49,29 @@ fn named_entry() -> impl Strategy<Value = Value> {
     })
 }
 
-/// `config`'s entries at `key` whose `name` is, or is not, `name`.
-fn entries(config: &Mapping, key: &str, name: &str, wanted: bool) -> Vec<Value> {
+/// Which of a section's entries [`entries`] returns.
+#[derive(Debug, Clone, Copy)]
+enum Keep {
+    /// The entries with the name asked for.
+    Named,
+    /// Every other entry.
+    Others,
+}
+
+/// `config`'s entries at `key` that `keep` asks for, by whether their `name` is `name`.
+fn entries(config: &Mapping, key: &str, name: &str, keep: Keep) -> Vec<Value> {
     config
         .get(key)
         .and_then(Value::as_sequence)
         .into_iter()
         .flatten()
-        .filter(|entry| (entry.get("name") == Some(&Value::from(name))) == wanted)
+        .filter(|entry| {
+            let named = entry.get("name") == Some(&Value::from(name));
+            match keep {
+                Keep::Named => named,
+                Keep::Others => !named,
+            }
+        })
         .cloned()
         .collect()
 }
@@ -136,12 +151,12 @@ proptest! {
         )).unwrap();
         prop_assert_eq!(
             ["proxy-groups", "listeners"].map(|key| (
-                entries(&built, key, UNLOCK_GROUP, true),
-                entries(&built, key, UNLOCK_GROUP, false),
+                entries(&built, key, UNLOCK_GROUP, Keep::Named),
+                entries(&built, key, UNLOCK_GROUP, Keep::Others),
             )),
             [
-                (vec![group], entries(&profile, "proxy-groups", UNLOCK_GROUP, false)),
-                (vec![listener], entries(&profile, "listeners", UNLOCK_GROUP, false)),
+                (vec![group], entries(&profile, "proxy-groups", UNLOCK_GROUP, Keep::Others)),
+                (vec![listener], entries(&profile, "listeners", UNLOCK_GROUP, Keep::Others)),
             ]
         );
     }

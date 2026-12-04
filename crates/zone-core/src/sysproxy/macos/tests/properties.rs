@@ -4,11 +4,7 @@ use super::*;
 
 /// The three kinds a saved proxy can be: never configured, configured and off, and on.
 fn kinds() -> [MacosProxyEntry; 3] {
-    [
-        entry(false, "", 0),
-        entry(false, "proxy.corp", 3128),
-        entry(true, "proxy.corp", 3128),
-    ]
+    [off("", 0), off("proxy.corp", 3128), on("proxy.corp", 3128)]
 }
 
 /// Every service the kinds make: each of its three proxies of any kind, with and without a
@@ -56,7 +52,7 @@ async fn an_enable_and_disable_cycle_restores_every_kind_of_proxy() {
             outcomes.push((empty_server, restoration, backend.snapshot().await.unwrap()));
             // A `networksetup` that refuses an empty server leaves the core's behind, turned off.
             let back = |saved: &MacosProxyEntry| match (empty_server, saved.host.as_str()) {
-                (EmptyServer::Refused, "") => entry(false, PROXY_HOST, proxy.port),
+                (EmptyServer::Refused, "") => off(PROXY_HOST, proxy.port),
                 (EmptyServer::Stored, _) | (EmptyServer::Refused, _) => saved.clone(),
             };
             expected.push((

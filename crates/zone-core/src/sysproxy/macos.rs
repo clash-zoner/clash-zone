@@ -384,9 +384,19 @@ mod tests {
         networksetup(args)
     }
 
-    fn entry(enabled: bool, host: &str, port: u16) -> MacosProxyEntry {
+    /// A proxy turned on, at `host:port`.
+    fn on(host: &str, port: u16) -> MacosProxyEntry {
         MacosProxyEntry {
-            enabled,
+            enabled: true,
+            host: host.to_owned(),
+            port,
+        }
+    }
+
+    /// A proxy turned off, keeping `host:port`; `("", 0)` when it was never set.
+    fn off(host: &str, port: u16) -> MacosProxyEntry {
+        MacosProxyEntry {
+            enabled: false,
             host: host.to_owned(),
             port,
         }
@@ -424,16 +434,16 @@ mod tests {
         let backend = MacosProxy::new(desktop());
         let wifi = MacosServiceSnapshot {
             service: "Wi-Fi".to_owned(),
-            web: entry(false, "", 0),
-            secure_web: entry(true, "proxy.corp", 3128),
-            socks: entry(false, "", 0),
+            web: off("", 0),
+            secure_web: on("proxy.corp", 3128),
+            socks: off("", 0),
             bypass: vec!["*.local".to_owned(), "169.254/16".to_owned()],
         };
         let usb = MacosServiceSnapshot {
             service: "USB LAN".to_owned(),
-            web: entry(false, "", 0),
-            secure_web: entry(false, "", 0),
-            socks: entry(false, "", 0),
+            web: off("", 0),
+            secure_web: off("", 0),
+            socks: off("", 0),
             bypass: vec![],
         };
         assert_eq!(
@@ -513,7 +523,7 @@ mod tests {
 
     /// Wi-Fi with a corporate HTTPS proxy and a bypass list, and a USB LAN that never had a proxy.
     fn office() -> MacosSnapshot {
-        let never_set = || entry(false, "", 0);
+        let never_set = || off("", 0);
         MacosSnapshot {
             services: vec![
                 MacosServiceSnapshot {
@@ -526,7 +536,7 @@ mod tests {
                 MacosServiceSnapshot {
                     service: "Wi-Fi".to_owned(),
                     web: never_set(),
-                    secure_web: entry(true, "proxy.corp", 3128),
+                    secure_web: on("proxy.corp", 3128),
                     socks: never_set(),
                     bypass: vec!["*.local".to_owned(), "169.254/16".to_owned()],
                 },
@@ -548,7 +558,7 @@ mod tests {
         let enabled = backend.snapshot().await.unwrap();
         disable_system_proxy(&paths, &backend).await.unwrap();
 
-        let core = || entry(true, "127.0.0.1", 7890);
+        let core = || on("127.0.0.1", 7890);
         let pointed_at_the_core = |service: &str| MacosServiceSnapshot {
             service: service.to_owned(),
             web: core(),
@@ -581,7 +591,7 @@ mod tests {
         let restoration = disable_system_proxy(&paths, &backend).await.unwrap();
 
         // The proxies that had no server keep the core's, unused.
-        let left_over = || entry(false, "127.0.0.1", 7890);
+        let left_over = || off("127.0.0.1", 7890);
         let mut office = office();
         let [usb, wifi] = &mut office.services[..] else {
             unreachable!("office() has two services");
