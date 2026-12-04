@@ -32,6 +32,7 @@ notice.bad_link: "clash-zone no reconoce este enlace: %{link}"
 notice.update_failed: "No se pudo actualizar %{name}: %{reason}"
 notice.shortcut_taken: "El atajo %{shortcut} ya está en uso"
 notice.shortcut_failed: "No se pudo registrar el atajo %{shortcut}: %{reason}"
+notice.unlock_node_busy: "Las comprobaciones siguen en curso; elige otro nodo cuando terminen."
 notice.profile_imported: "Se importó %{name}"
 notice.profile_updated: "Se actualizó %{name}"
 notice.config_reloaded: Configuración recargada

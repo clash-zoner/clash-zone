@@ -104,6 +104,9 @@ notice.shortcut_taken:
 notice.shortcut_failed:
   en: "Could not register the shortcut %{shortcut}: %{reason}"
   zh-CN: "无法注册快捷键 %{shortcut}：%{reason}"
+notice.unlock_node_busy:
+  en: "The checks are still running; choose another node once they finish."
+  zh-CN: "检测仍在进行，请在结束后再选择其他节点。"
 notice.profile_imported:
   en: "Imported %{name}"
   zh-CN: "已导入 %{name}"

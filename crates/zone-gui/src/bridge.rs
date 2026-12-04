@@ -17,6 +17,7 @@ mod stop;
 #[cfg(test)]
 mod tests;
 mod tray;
+mod unlock;
 mod worker;
 
 use std::{

@@ -335,6 +335,42 @@ fn a_chosen_node_takes_only_the_checks_in_every_mode(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_page_opened_again_while_checks_run_keeps_the_node(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open_unlock(&mut ui);
+    ui.receive(proxies("jp"));
+    ui.click("unlock-check-netflix");
+    ui.receive(Event::UnlockChecks(1));
+    // The window closed and opened again: the page starts over, without the checks it asked for.
+    ui.reopen();
+    ui.click("nav-unlock");
+    ui.sent();
+    let fixed_while_checking = ui.find("unlock-through").disabled();
+    ui.click("unlock-through");
+    let picked_while_checking = match ui.try_find("unlock-through-us") {
+        Some(_) => {
+            ui.click("unlock-through-us");
+            ui.sent()
+        }
+        None => ui.sent(),
+    };
+    ui.receive(Event::UnlockChecks(0));
+    ui.click("unlock-through");
+    ui.click("unlock-through-us");
+    assert_eq!(
+        (fixed_while_checking, picked_while_checking, ui.sent()),
+        (
+            Some(true),
+            vec![],
+            vec![Command::Select {
+                group: UNLOCK_GROUP.into(),
+                member: "us".into(),
+            }],
+        )
+    );
+}
+
+#[gpui_kit::test]
 fn the_node_stays_fixed_while_a_check_runs(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     open_unlock(&mut ui);

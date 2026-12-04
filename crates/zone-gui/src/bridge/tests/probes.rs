@@ -22,7 +22,7 @@ use crate::{
 
 /// A proxy port where every request fails, late: it takes each connection, holds it for `hold`
 /// and drops it. Counts the connections.
-async fn dead_end(hold: Duration) -> (u16, Arc<AtomicUsize>, JoinHandle<()>) {
+pub(super) async fn dead_end(hold: Duration) -> (u16, Arc<AtomicUsize>, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let connections = Arc::<AtomicUsize>::default();

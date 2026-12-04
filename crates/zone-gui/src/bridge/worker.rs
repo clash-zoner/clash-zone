@@ -21,6 +21,7 @@ use super::{
     replies::CoreGeneration,
     stop::{Critical, StopRequests},
     tray::Tray,
+    unlock::UnlockChecks,
 };
 
 /// How long to sleep when no profile update is scheduled.
@@ -58,6 +59,8 @@ pub(super) struct Worker {
     pub(super) core: CoreGeneration,
     /// Commands the worker queues for itself, behind the window's.
     pub(super) requeue: UnboundedSender<Command>,
+    /// The unlock checks running, which the unlock group keeps its node for.
+    pub(super) unlock_checks: UnlockChecks,
 }
 
 /// What reaches the worker: commands from the window and the tray, and the requests to stop,
@@ -329,6 +332,7 @@ pub(super) async fn run(
         desktop,
         session: None,
         core: CoreGeneration::new(events.clone()),
+        unlock_checks: UnlockChecks::new(events.clone()),
         requeue,
         events,
         feeds: Feeds::default(),

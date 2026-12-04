@@ -164,6 +164,9 @@ pub enum Event {
     /// A realtime stream dropped and is reconnecting.
     FeedLost(Feed),
     Unlock(UnlockCheckResult),
+    /// How many unlock checks run now, sent whenever the count changes. The worker refuses
+    /// another node in the unlock group while any does.
+    UnlockChecks(usize),
     IpInfo(Result<IpInfo, String>),
     Backups(Vec<RemoteBackup>),
     /// Whether the app starts at login; `None` when the entry cannot be read.

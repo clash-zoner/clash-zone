@@ -115,6 +115,9 @@ pub struct Store {
     /// Feeds that dropped and have not delivered since.
     pub stale: HashSet<Feed>,
     pub unlock: Vec<UnlockCheckResult>,
+    /// Unlock checks the worker runs. It lives here, not on the page, so a page built again while
+    /// checks run still keeps the unlock group's node.
+    pub unlock_checks: usize,
     pub ip: Option<Result<IpInfo, String>>,
     /// How many exit-IP answers have arrived, so a page that asked can tell its lookup was
     /// answered even when the answer equals the one it already had.
@@ -196,6 +199,7 @@ impl Store {
                 self.unlock.retain(|known| known.service != result.service);
                 self.unlock.push(result);
             }
+            Event::UnlockChecks(running) => self.unlock_checks = running,
             Event::IpInfo(found) => {
                 self.ip = Some(found);
                 self.ip_answers = self.ip_answers.wrapping_add(1);

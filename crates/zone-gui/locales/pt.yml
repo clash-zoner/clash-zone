@@ -32,6 +32,7 @@ notice.bad_link: "O clash-zone não reconhece este link: %{link}"
 notice.update_failed: "Não foi possível atualizar %{name}: %{reason}"
 notice.shortcut_taken: "O atalho %{shortcut} já está em uso"
 notice.shortcut_failed: "Não foi possível registrar o atalho %{shortcut}: %{reason}"
+notice.unlock_node_busy: "As verificações ainda estão em andamento; escolha outro nó quando terminarem."
 notice.profile_imported: "Perfil importado: %{name}"
 notice.profile_updated: "Perfil atualizado: %{name}"
 notice.config_reloaded: Configuração recarregada

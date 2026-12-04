@@ -32,6 +32,7 @@ notice.bad_link: "clash-zone bu bağlantıyı tanımıyor: %{link}"
 notice.update_failed: "%{name} güncellenemedi: %{reason}"
 notice.shortcut_taken: "%{shortcut} kısayolu zaten kullanılıyor"
 notice.shortcut_failed: "%{shortcut} kısayolu kaydedilemedi: %{reason}"
+notice.unlock_node_busy: "Kontroller hâlâ sürüyor; bittiklerinde başka bir düğüm seçin."
 notice.profile_imported: "İçe aktarıldı: %{name}"
 notice.profile_updated: "Güncellendi: %{name}"
 notice.config_reloaded: Yapılandırma yeniden yüklendi

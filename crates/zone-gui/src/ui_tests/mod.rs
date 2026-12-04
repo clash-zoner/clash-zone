@@ -81,6 +81,27 @@ impl<'a> Ui<'a> {
         ui
     }
 
+    /// Close the window and open another on the same store, as the app shows the window again
+    /// after it was closed: the pages start over, and what the store holds stays.
+    pub(super) fn reopen(&mut self) {
+        self.cx
+            .update_window(self.window, |_, window, _| window.remove_window())
+            .expect("the window closed");
+        self.settle();
+        let (sender, commands) = Commands::detached();
+        let store = self.store.clone();
+        let (window, view) = self
+            .cx
+            .update(|cx| {
+                gpui_kit::open_window(crate::window_options(cx), cx, |window, cx| {
+                    cx.new(|cx| AppView::new(store, sender, window, cx))
+                })
+            })
+            .expect("open the window again");
+        (self.window, self.view, self.commands) = (window, view, commands);
+        self.settle();
+    }
+
     pub(super) fn settle(&mut self) {
         self.cx.run_until_parked();
     }

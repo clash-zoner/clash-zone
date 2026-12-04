@@ -32,6 +32,7 @@ notice.bad_link: "clash-zone 無法辨識此連結：%{link}"
 notice.update_failed: "無法更新 %{name}：%{reason}"
 notice.shortcut_taken: "快速鍵 %{shortcut} 已被占用"
 notice.shortcut_failed: "無法註冊快速鍵 %{shortcut}：%{reason}"
+notice.unlock_node_busy: "檢測仍在進行，請在結束後再選擇其他節點。"
 notice.profile_imported: "已匯入 %{name}"
 notice.profile_updated: "已更新 %{name}"
 notice.config_reloaded: 已重新載入設定

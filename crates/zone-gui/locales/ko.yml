@@ -32,6 +32,7 @@ notice.bad_link: "clash-zone이 인식할 수 없는 링크입니다: %{link}"
 notice.update_failed: "%{name} 프로필을 업데이트하지 못했습니다: %{reason}"
 notice.shortcut_taken: "단축키 %{shortcut}은(는) 이미 사용 중입니다"
 notice.shortcut_failed: "단축키 %{shortcut}을(를) 등록하지 못했습니다: %{reason}"
+notice.unlock_node_busy: "확인이 아직 진행 중입니다. 끝난 뒤에 다른 노드를 선택하세요."
 notice.profile_imported: "%{name} 프로필을 가져왔습니다"
 notice.profile_updated: "%{name} 프로필을 업데이트했습니다"
 notice.config_reloaded: 구성을 다시 불러왔습니다

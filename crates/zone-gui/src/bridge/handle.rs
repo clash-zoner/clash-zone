@@ -3,9 +3,7 @@
 use std::fmt::Display;
 
 use rust_i18n::t;
-use zone_core::{
-    DeepLink, IpInfoClient, Settings, Switch, UnlockCache, UnlockError, UnlockProbe, UnlockRunner,
-};
+use zone_core::{DeepLink, IpInfoClient, Settings, Switch, UNLOCK_GROUP};
 
 use super::{
     autostart,
@@ -152,10 +150,17 @@ impl Worker {
                     self.refresh(Data::Configs).await;
                 }
             }
+            // The checks on a chosen node go through the unlock group: another node picked while
+            // one runs would take the rest of its requests, and its result would mix two nodes.
             Command::Select { group, member } => {
-                let done = session.client().select(&group, &member).await;
-                self.report(done);
-                self.refresh(Data::Proxies).await;
+                match group == UNLOCK_GROUP && self.unlock_checks.any() {
+                    true => self.notice(Severity::Error, t!("notice.unlock_node_busy")),
+                    false => {
+                        let done = session.client().select(&group, &member).await;
+                        self.report(done);
+                        self.refresh(Data::Proxies).await;
+                    }
+                }
             }
             Command::TestDelay(target) => self.test_delay(target),
             Command::Unfix(group) => {
@@ -339,44 +344,7 @@ impl Worker {
             }
             // Both go through a port of the current core, and report only while it is still the
             // worker's: the answer of a core replaced meanwhile describes another way out.
-            Command::CheckUnlock { services, route } => {
-                let port = session.probe_port(route).await;
-                let cache = self.paths.unlock_cache();
-                let replies = self.core.replies();
-                tokio::spawn(async move {
-                    let checked = match port.map(UnlockProbe::through_port) {
-                        Ok(Ok(probe)) => Ok(UnlockRunner::new(probe).run(&services).await),
-                        Ok(Err(error)) => Err(error.to_string()),
-                        Err(error) => Err(error.to_string()),
-                    };
-                    // Saved with the earlier results as `UnlockRunner::refresh` would, but only
-                    // for the current core, so the next visit does not show a replaced one's.
-                    let _ = replies.record(|| match checked {
-                        Ok(results) => {
-                            let saved = match UnlockCache::load(&cache) {
-                                Ok(kept) => Ok(kept),
-                                Err(UnlockError::Cache(error)) => {
-                                    tracing::warn!(%error, "discarding the unreadable unlock cache");
-                                    Ok(UnlockCache::default())
-                                }
-                                Err(error) => Err(error),
-                            }
-                            .and_then(|mut kept| {
-                                results.iter().cloned().for_each(|result| kept.record(result));
-                                kept.save(&cache)
-                            });
-                            results
-                                .into_iter()
-                                .map(Event::Unlock)
-                                .chain(saved.err().map(|error| {
-                                    Event::Notice(Severity::Error, error.to_string())
-                                }))
-                                .collect()
-                        }
-                        Err(error) => vec![Event::Notice(Severity::Error, error)],
-                    });
-                });
-            }
+            Command::CheckUnlock { services, route } => self.check_unlock(services, route).await,
             Command::LookupIp => {
                 let port = session.mixed_port().await;
                 let replies = self.core.replies();

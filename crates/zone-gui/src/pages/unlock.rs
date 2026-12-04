@@ -47,7 +47,9 @@ fn effective(route: UnlockRoute, store: &Store) -> UnlockRoute {
 /// and traffic stay as they are.
 ///
 /// A selection takes effect at once, also for requests of checks still running, so the control
-/// is disabled until every check is answered: one result never mixes two nodes.
+/// is disabled while a check runs: one result never mixes two nodes. The worker counts its
+/// running checks and refuses the selection meanwhile; the page also waits for the checks it
+/// asked for, which the worker may not have started yet.
 fn through(
     state: &State,
     store: &Store,
@@ -68,7 +70,7 @@ fn through(
     Button::new("unlock-through")
         .small()
         .label(label)
-        .disabled(!state.pending.is_empty())
+        .disabled(!state.pending.is_empty() || store.unlock_checks > 0)
         .dropdown_menu(move |menu, _, _| {
             let entry = |id: String, text: String| {
                 let (id, text) = (SharedString::from(id), SharedString::from(text));
