@@ -142,6 +142,15 @@ fn gui_smoke(workspace: &Path, mihomo: &str) -> Result<(), String> {
         )
     });
     drop(reaper);
+    // A core the app failed to stop would outlive the run, holding its ports; `outcome` already
+    // reports the failure.
+    running(&[mihomo, &core_marker])
+        .into_iter()
+        .for_each(|pid| {
+            let _ = Command::new("kill")
+                .args(["-KILL", &pid.to_string()])
+                .status();
+        });
     let _ = fs::remove_dir_all(&home);
     outcome.map(|()| println!("GUI smoke: the core started, and SIGTERM stopped app and core"))
 }
