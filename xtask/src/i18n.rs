@@ -331,6 +331,56 @@ mod tests {
         );
     }
 
+    /// Every text of one or two calls of a macro ending in `t!`, with every kind of text before
+    /// each: only `t!` itself, not `format!` or another name ending in `t`, names a key. What
+    /// decides is the one character before `t`, from the call's own prefix, the separator or the
+    /// call before, so two calls cover every case.
+    #[test]
+    fn only_a_t_macro_names_a_key_whatever_comes_before_it() {
+        let dir = std::env::temp_dir().join(format!("xtask-i18n-scan-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let prefixes: &[&str] = &["", " ", "::", "rust_i18n::", "forma", "x9", "_"];
+        let separators: &[&str] = &["", " ", ";", "\n", "("];
+        let call = |prefix: &str, key: &str| format!("{prefix}t!(\"{key}\", n = 1)");
+        // Whether a `t!` after `prefix`, which follows `before`, starts a macro name.
+        let names = |prefix: &str, before: Option<char>| {
+            prefix
+                .chars()
+                .next_back()
+                .or(before)
+                .is_none_or(|before| !(before.is_alphanumeric() || before == '_'))
+        };
+        let mut expected = BTreeSet::new();
+        let texts = prefixes.iter().flat_map(|first| {
+            std::iter::once((*first, None)).chain(separators.iter().flat_map(move |separator| {
+                prefixes
+                    .iter()
+                    .map(move |second| (*first, Some((*separator, *second))))
+            }))
+        });
+        for (at, (first, then)) in texts.enumerate() {
+            let (a, b) = (format!("k{at}.a"), format!("k{at}.b"));
+            let text = match then {
+                None => call(first, &a),
+                Some((separator, second)) => {
+                    // The second call follows the separator, or the first call's `)`.
+                    let before = separator.chars().next_back().or(Some(')'));
+                    if names(second, before) {
+                        expected.insert(b.clone());
+                    }
+                    format!("{}{separator}{}", call(first, &a), call(second, &b))
+                }
+            };
+            if names(first, None) {
+                expected.insert(a);
+            }
+            fs::write(dir.join(format!("{at}.rs")), text).unwrap();
+        }
+        let used = used_keys(&dir).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(used, expected);
+    }
+
     #[test]
     fn checks_the_kit_strings_counting_the_kits_own_translations() {
         let dir = std::env::temp_dir().join(format!("xtask-i18n-kit-{}", std::process::id()));
