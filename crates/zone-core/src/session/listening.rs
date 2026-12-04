@@ -94,3 +94,62 @@ pub(super) async fn opened(
         [_, ..] => Err(SessionError::NotListening(closed.join(", "))),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use mihomo_client::{Client, Endpoint};
+
+    use super::{of, opened};
+    use crate::fake_http::{FakeResponse, FakeServer};
+
+    /// A config that opens nothing, and ones that turn TUN on with two stacks.
+    const OFF: &str = "mixed-port: 0\n";
+    const ON: &str = "tun:\n  enable: true\n  stack: system\n";
+    const ON_GVISOR: &str = "tun:\n  enable: true\n  stack: gvisor\n";
+
+    /// Check a reload from `running` to `next` on a core whose `/configs` shows TUN as `shown`;
+    /// returns what the check came to and how many requests it sent.
+    async fn check(running: &str, next: &str, shown: bool) -> (Result<(), String>, usize) {
+        let server = FakeServer::start(move |request| {
+            match (request.method.as_str(), request.target.as_str()) {
+                ("GET", "/configs") => FakeResponse::new(
+                    200,
+                    format!(r#"{{"mode":"rule","log-level":"info","tun":{{"enable":{shown}}}}}"#),
+                ),
+                (_, _) => FakeResponse::new(404, ""),
+            }
+        })
+        .await;
+        let client = Client::new(Endpoint::Http {
+            base: server.url("").parse().unwrap(),
+            secret: None,
+        })
+        .unwrap();
+        let outcome = opened(&client, &of(running), &of(next))
+            .await
+            .map_err(|error| error.to_string());
+        (outcome, server.requests().len())
+    }
+
+    #[tokio::test]
+    async fn tun_a_reload_turns_on_or_changes_has_to_show_as_on() {
+        let not_open = || Err("the core did not open the TUN device; its log says why".to_owned());
+        assert_eq!(
+            [
+                check(OFF, ON, true).await,
+                check(OFF, ON, false).await,
+                check(ON, ON_GVISOR, false).await,
+                // The running config had it already: the reload leaves it as it is.
+                check(ON, ON, false).await,
+                check(ON, OFF, false).await,
+            ],
+            [
+                (Ok(()), 1),
+                (not_open(), 1),
+                (not_open(), 1),
+                (Ok(()), 0),
+                (Ok(()), 0),
+            ]
+        );
+    }
+}
