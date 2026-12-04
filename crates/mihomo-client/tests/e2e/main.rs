@@ -226,13 +226,17 @@ async fn tracks_and_closes_connections() {
         return;
     };
     let client = core.client();
-    let _open = tunnel(&core).await;
+    let open = tunnel(&core).await;
+    // The tunnel's own connection: the readiness probe went to the same target through the same
+    // chain, and under load the core may still list it.
+    let source_port = open.local_addr().unwrap().port().to_string();
     let connection = eventually("connection tracked", || async {
-        client
-            .connections()
-            .await
-            .ok()
-            .and_then(|snapshot| snapshot.connections.into_iter().next())
+        client.connections().await.ok().and_then(|snapshot| {
+            snapshot
+                .connections
+                .into_iter()
+                .find(|connection| connection.metadata.source_port == source_port)
+        })
     })
     .await;
     assert_eq!(
@@ -249,11 +253,12 @@ async fn tracks_and_closes_connections() {
     );
     client.close_connection(&connection.id).await.unwrap();
     eventually("connection closed", || async {
-        client
-            .connections()
-            .await
-            .ok()
-            .filter(|snapshot| snapshot.connections.is_empty())
+        client.connections().await.ok().filter(|snapshot| {
+            snapshot
+                .connections
+                .iter()
+                .all(|listed| listed.id != connection.id)
+        })
     })
     .await;
     client.close_all_connections().await.unwrap();
