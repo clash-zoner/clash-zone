@@ -53,7 +53,7 @@ pub(super) async fn validate(
 /// core is reloaded from `runtime.yaml`; if the reload fails the last good config is put back and
 /// reloaded, so the core never keeps running a half-applied change. A shared directory gets its
 /// previous `config.yaml` back the same way, so the service does not restart on a config it
-/// refused.
+/// refused. A core that takes payloads gets the last one it took back.
 #[tracing::instrument(level = "debug", skip_all, err)]
 pub(super) async fn deliver(
     paths: &AppPaths,
@@ -86,9 +86,28 @@ pub(super) async fn deliver(
         CoreSource::Attach {
             delivery: ConfigDelivery::Payload,
             ..
-        } => Ok(client
+        } => match client
             .reload_config(&ReloadSource::Payload(yaml.to_owned()))
-            .await?),
+            .await
+        {
+            Ok(()) => {
+                supervisor.took_payload(yaml);
+                Ok(())
+            }
+            Err(error) => {
+                // The core refused the payload, or took it and its answer was lost. Either way the
+                // last one it took puts it back on the config the app's state describes. Before
+                // it took any, it runs a config of its own, which the app has no copy of.
+                match supervisor.last_payload() {
+                    Some(last) => {
+                        tracing::warn!(%error, "reload failed; restoring the last payload");
+                        let _ = client.reload_config(&ReloadSource::Payload(last)).await;
+                    }
+                    None => tracing::warn!(%error, "reload failed; no earlier payload to restore"),
+                }
+                Err(error.into())
+            }
+        },
         CoreSource::Attach {
             delivery: ConfigDelivery::SharedDir { path },
             ..
@@ -126,3 +145,6 @@ pub(super) async fn deliver(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

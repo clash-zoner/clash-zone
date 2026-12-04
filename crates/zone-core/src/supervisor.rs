@@ -11,6 +11,7 @@ mod preflight;
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
 };
 
 use mihomo_client::{Client, Endpoint, Secret};
@@ -63,6 +64,9 @@ pub struct Supervisor {
     state: watch::Receiver<CoreState>,
     commands: Option<mpsc::Sender<Command>>,
     output: OutputRing,
+    /// The last config payload the core took from this supervisor. It is kept no longer than the
+    /// supervisor, so it is only ever handed back to the core that took it.
+    payload: Mutex<Option<String>>,
 }
 
 impl Supervisor {
@@ -121,6 +125,7 @@ impl Supervisor {
             state,
             commands: Some(commands),
             output,
+            payload: Mutex::default(),
         };
         let reason = match first {
             CoreState::Running { .. } => return Ok(supervisor),
@@ -149,6 +154,7 @@ impl Supervisor {
             state,
             commands: None,
             output: OutputRing::default(),
+            payload: Mutex::default(),
         })
     }
 
@@ -158,6 +164,19 @@ impl Supervisor {
 
     /// The mihomo binary used to validate configs: the one a managed core runs, or a local one
     /// when attached (none if mihomo is not installed).
+    /// The payload the core took last, as [`Supervisor::took_payload`] recorded it.
+    pub(crate) fn last_payload(&self) -> Option<String> {
+        self.payload
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Record `yaml` as the payload the core runs now.
+    pub(crate) fn took_payload(&self, yaml: &str) {
+        *self.payload.lock().unwrap_or_else(PoisonError::into_inner) = Some(yaml.to_owned());
+    }
+
     pub fn binary(&self) -> Option<&Path> {
         self.binary.as_deref()
     }
