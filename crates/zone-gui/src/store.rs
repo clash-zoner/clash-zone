@@ -60,7 +60,7 @@ pub enum Effect {
     Stopped,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Store {
     pub startup: Startup,
     pub core: CoreState,
@@ -284,6 +284,22 @@ mod tests {
         }
     }
 
+    /// `GLOBAL` lists `B` before `A`; `node` was measured at 120 ms, then failed.
+    fn proxies() -> BTreeMap<String, Proxy> {
+        BTreeMap::from([
+            (
+                "GLOBAL".into(),
+                proxy("GLOBAL", ProxyKind::Selector, &["B", "A", "node"], &[]),
+            ),
+            ("A".into(), proxy("A", ProxyKind::Selector, &["node"], &[])),
+            ("B".into(), proxy("B", ProxyKind::UrlTest, &["node"], &[])),
+            (
+                "node".into(),
+                proxy("node", ProxyKind::Shadowsocks, &[], &[120, 0]),
+            ),
+        ])
+    }
+
     #[test]
     fn events_update_the_store_and_window_events_become_effects() {
         let mut store = Store::default();
@@ -291,18 +307,7 @@ mod tests {
             Event::Core(CoreState::Running {
                 version: "1.19.34".into(),
             }),
-            Event::Proxies(BTreeMap::from([
-                (
-                    "GLOBAL".into(),
-                    proxy("GLOBAL", ProxyKind::Selector, &["B", "A", "node"], &[]),
-                ),
-                ("A".into(), proxy("A", ProxyKind::Selector, &["node"], &[])),
-                ("B".into(), proxy("B", ProxyKind::UrlTest, &["node"], &[])),
-                (
-                    "node".into(),
-                    proxy("node", ProxyKind::Shadowsocks, &[], &[120, 0]),
-                ),
-            ])),
+            Event::Proxies(proxies()),
             Event::Delay {
                 name: "A".into(),
                 delay: Some(80),
@@ -316,25 +321,26 @@ mod tests {
         .collect();
         store.mark_testing(["B".to_owned()]);
         assert_eq!(
+            (store, effects),
             (
-                store.startup.clone(),
-                store
-                    .groups()
-                    .iter()
-                    .map(|group| group.name.as_str())
-                    .collect::<Vec<_>>(),
-                ["A", "B", "node", "none"].map(|name| store.delay(name, measured())),
-                effects,
-            ),
-            (
-                Startup::Ready,
-                vec!["B", "A"],
-                [
-                    Some(DelayState::Measured(80)),
-                    Some(DelayState::Testing),
-                    Some(DelayState::Failed),
-                    None,
-                ],
+                Store {
+                    startup: Startup::Ready,
+                    core: CoreState::Running {
+                        version: "1.19.34".into(),
+                    },
+                    proxies: proxies(),
+                    delays: HashMap::from([
+                        (
+                            "A".to_owned(),
+                            DelayEntry::Measured {
+                                delay: 80,
+                                at: measured(),
+                            },
+                        ),
+                        ("B".to_owned(), DelayEntry::Testing),
+                    ]),
+                    ..Store::default()
+                },
                 vec![
                     Effect::Notice(Severity::Error, "boom".into()),
                     Effect::Window(WindowRequest::Show),
@@ -344,24 +350,100 @@ mod tests {
     }
 
     #[test]
-    fn a_replaced_core_ends_the_tests_still_running_and_keeps_results() {
-        let mut store = Store::default();
-        store.apply(Event::Delay {
-            name: "measured".into(),
-            delay: Some(80),
-            at: measured(),
-        });
-        store.mark_testing(["running".to_owned()]);
-        store.apply(Event::CoreReplaced);
+    fn groups_follow_global_and_delays_fall_back_to_the_history() {
+        let store = Store {
+            proxies: proxies(),
+            delays: HashMap::from([
+                (
+                    "A".to_owned(),
+                    DelayEntry::Measured {
+                        delay: 80,
+                        at: measured(),
+                    },
+                ),
+                ("B".to_owned(), DelayEntry::Testing),
+            ]),
+            ..Store::default()
+        };
         assert_eq!(
-            store.delays,
-            HashMap::from([(
-                "measured".to_owned(),
-                DelayEntry::Measured {
-                    delay: 80,
-                    at: measured()
-                }
-            )])
+            (
+                store
+                    .groups()
+                    .iter()
+                    .map(|group| group.name.as_str())
+                    .collect::<Vec<_>>(),
+                ["A", "B", "node", "none"].map(|name| store.delay(name, measured())),
+            ),
+            (
+                vec!["B", "A"],
+                [
+                    Some(DelayState::Measured(80)),
+                    Some(DelayState::Testing),
+                    Some(DelayState::Failed),
+                    None,
+                ],
+            )
+        );
+    }
+
+    #[test]
+    fn a_replaced_core_ends_the_tests_still_running_and_keeps_results() {
+        let result = DelayEntry::Measured {
+            delay: 80,
+            at: measured(),
+        };
+        let mut store = Store {
+            delays: HashMap::from([
+                ("measured".to_owned(), result),
+                ("running".to_owned(), DelayEntry::Testing),
+            ]),
+            ..Store::default()
+        };
+        let effect = store.apply(Event::CoreReplaced);
+        assert_eq!(
+            (store, effect),
+            (
+                Store {
+                    delays: HashMap::from([("measured".to_owned(), result)]),
+                    ..Store::default()
+                },
+                None
+            )
+        );
+    }
+
+    #[test]
+    fn feeds_turn_stale_until_they_deliver_and_counters_count_answers() {
+        let mut store = Store {
+            ip: Some(Err("offline".into())),
+            ip_answers: 1,
+            ..Store::default()
+        };
+        let sample = Traffic {
+            up: 1,
+            ..Traffic::default()
+        };
+        [
+            Event::FeedLost(Feed::Traffic),
+            Event::FeedLost(Feed::Memory),
+            Event::Traffic(sample),
+            Event::Rules(Vec::new()),
+            Event::IpInfo(Err("offline".into())),
+        ]
+        .into_iter()
+        .for_each(|event| {
+            store.apply(event);
+        });
+        assert_eq!(
+            store,
+            Store {
+                stale: HashSet::from([Feed::Memory]),
+                traffic: VecDeque::from([sample]),
+                rules_received: 1,
+                ip: Some(Err("offline".into())),
+                ip_answers: 2,
+                ..Store::default()
+            }
         );
     }
 
@@ -466,21 +548,22 @@ mod tests {
             level: mihomo_client::LogLevel::Info,
             payload: payload.to_string(),
         };
+        let sample = |up: usize| Traffic {
+            up: up as u64,
+            ..Traffic::default()
+        };
         store.apply(Event::Logs((0..LOG_LINES + 5).map(line).collect()));
         (0..TRAFFIC_SAMPLES + 3).for_each(|up| {
-            store.apply(Event::Traffic(Traffic {
-                up: up as u64,
-                ..Traffic::default()
-            }));
+            store.apply(Event::Traffic(sample(up)));
         });
         assert_eq!(
-            (
-                store.logs.len(),
-                store.logs.front().map(|line| line.payload.clone()),
-                store.traffic.len(),
-                store.traffic.front().map(|sample| sample.up),
-            ),
-            (LOG_LINES, Some("5".into()), TRAFFIC_SAMPLES, Some(3))
+            store,
+            Store {
+                logs: (5..LOG_LINES + 5).map(line).collect(),
+                logs_received: (LOG_LINES + 5) as u64,
+                traffic: (3..TRAFFIC_SAMPLES + 3).map(sample).collect(),
+                ..Store::default()
+            }
         );
     }
 }
