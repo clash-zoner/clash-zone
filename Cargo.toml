@@ -78,8 +78,10 @@ unsafe_code = "forbid"
 unwrap_used = "deny"
 expect_used = "deny"
 
-# A desktop app ships one binary: smaller and faster beats build time here.
+# A desktop app ships one binary: smaller and faster beats build time here. Fat LTO against
+# thin: 50.0 MB instead of 53.9 MB on disk, 6 MB less RSS at Home idle, a 14 instead of 11 minute
+# build.
 [profile.release]
-lto = "thin"
+lto = "fat"
 codegen-units = 1
 strip = "symbols"

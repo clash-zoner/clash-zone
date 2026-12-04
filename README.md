@@ -116,6 +116,10 @@ synthetic 300-node subscription active (two select groups, nodes on closed local
 - No tray host, portal or accessibility bus ran in that session, so a desktop session may add a
   little.
 
+These tables were measured with thin LTO. The release profile now uses fat LTO: in three
+interleaved runs each at Home idle it took RSS from 75.9 to 69.6 MB and PSS from 52.9 to 46.6 MB,
+and the stripped binary from 53.9 to 50.0 MB, of which 38.2 MB is code.
+
 GPUI's wgpu loads every installed Vulkan driver while it looks for an adapter. On NixOS, where
 Mesa installs them all, limiting the loader to the GPU's own driver (`VK_DRIVER_FILES` pointing at
 `intel_icd.x86_64.json`) saved 4–8 MB RSS in two runs. The app does not set it: the right file
