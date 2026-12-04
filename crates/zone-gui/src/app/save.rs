@@ -1,11 +1,13 @@
 //! Saving the settings, at once or once a control stands still.
 //!
-//! A change goes to the worker as whole settings with the change applied, in a
-//! [`Command::SaveSettings`], and the worker answers with the settings in effect, then
-//! [`crate::bridge::Event::SaveAnswered`]. Until it has answered every save, a change builds on
-//! the last settings the window sent rather than on the ones in effect, so a second change made
-//! before the first is answered keeps the first (see [`crate::store::Store::unanswered`]). A
-//! click saves at once. A control that changes many times a second, such
+//! A change goes to the worker in a [`Command::SaveSettings`] as the settings it was built on and
+//! the settings with the change applied. The worker applies what differs between the two onto
+//! the settings in effect, which the tray may have changed meanwhile ([`SettingsChange`]), and
+//! answers with the settings in effect, then [`crate::bridge::Event::SaveAnswered`]. Until it has
+//! answered every save, a change builds on the last settings the window sent rather than on the
+//! ones in effect, so a second change made before the first is answered keeps the first (see
+//! [`crate::store::Store::unanswered`]). A click saves at once. A control that changes many
+//! times a second, such
 //! as the accent's sliders while one is dragged or the connection columns while one is resized,
 //! hands its value over as a [`Draft`] instead, and the drafts are saved together once none came
 //! for [`SAVE_DELAY`]. Each save writes and syncs the settings file, so a drag saves once.
@@ -23,7 +25,7 @@ use zone_core::{ColumnPreference, Settings};
 
 use super::AppView;
 use crate::{
-    bridge::Command,
+    bridge::{Command, SettingsChange},
     store::{Startup, Store},
 };
 
@@ -55,7 +57,7 @@ pub struct Drafts {
 }
 
 /// The drafts not saved yet, the latest of each setting. Everything a save decides is decided
-/// here, on the store alone, apart from the window, so it can be run without one.
+/// here, on the store alone, so the properties in `properties` run the code the window runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Pending(Vec<Draft>);
 
@@ -73,19 +75,23 @@ impl Pending {
     /// Nothing is saved before the worker has reported the settings, so the defaults the store
     /// starts with never overwrite the user's. Once the core failed to start the worker has
     /// reported what is on disk, and a save is how the user fixes it.
-    fn save(&mut self, store: &mut Store, edit: impl FnOnce(&mut Settings)) -> Option<Settings> {
-        let base = store.settings_to_change();
+    fn save(
+        &mut self,
+        store: &mut Store,
+        edit: impl FnOnce(&mut Settings),
+    ) -> Option<SettingsChange> {
+        let base = store.settings_to_change().clone();
         let mut next = base.clone();
         mem::take(&mut self.0)
             .into_iter()
             .for_each(|draft| draft.apply(&mut next));
         edit(&mut next);
-        let next = match (&store.startup, next == *base) {
+        let next = match (&store.startup, next == base) {
             (Startup::Starting, _) | (Startup::Ready | Startup::Failed(_), true) => None,
             (Startup::Ready | Startup::Failed(_), false) => Some(next),
         }?;
         store.sent_settings(next.clone());
-        Some(next)
+        Some(SettingsChange { base, next })
     }
 }
 
@@ -95,8 +101,8 @@ impl AppView {
     pub(crate) fn save(&mut self, cx: &mut App, edit: impl FnOnce(&mut Settings)) {
         self.drafts.wait = None;
         let pending = &mut self.drafts.pending;
-        if let Some(next) = self.store.update(cx, |store, _| pending.save(store, edit)) {
-            self.commands.send(Command::SaveSettings(Box::new(next)));
+        if let Some(change) = self.store.update(cx, |store, _| pending.save(store, edit)) {
+            self.commands.send(Command::SaveSettings(Box::new(change)));
         }
     }
 

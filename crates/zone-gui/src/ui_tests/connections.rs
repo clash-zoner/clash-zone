@@ -10,6 +10,7 @@ use super::{
         click_sort, double_click_in_row, headers, labels, press, right_click_in_row, type_into,
         wait,
     },
+    save,
 };
 use crate::bridge::{Command, Event, Feed};
 
@@ -329,7 +330,7 @@ fn hiding_a_column_is_saved_once_the_columns_stand_still(cx: &mut TestAppContext
     hidden.ui.connection_columns[1].visible = false;
     assert_eq!(
         (before, headers(&mut ui).len(), at_once, ui.sent()),
-        (10, 9, vec![], vec![Command::SaveSettings(Box::new(hidden))])
+        (10, 9, vec![], vec![save(narrow_columns(), hidden)])
     );
 }
 
@@ -365,7 +366,7 @@ fn leaving_the_page_saves_the_columns_at_once(cx: &mut TestAppContext) {
     wait(&mut ui, Duration::from_millis(900));
     assert_eq!(
         (on_leaving, saves(&mut ui)),
-        (vec![Command::SaveSettings(Box::new(hidden))], vec![])
+        (vec![save(narrow_columns(), hidden)], vec![])
     );
 }
 
@@ -376,10 +377,7 @@ fn closing_the_window_saves_the_columns_at_once(cx: &mut TestAppContext) {
         .update_window(ui.window, |_, window, _| window.remove_window())
         .expect("the window closed");
     ui.settle();
-    assert_eq!(
-        saves(&mut ui),
-        vec![Command::SaveSettings(Box::new(hidden))]
-    );
+    assert_eq!(saves(&mut ui), vec![save(narrow_columns(), hidden)]);
 }
 
 #[gpui_kit::test]

@@ -16,7 +16,7 @@ use zone_core::{
 
 use super::{Answers, FakeCore, free_port, start};
 use crate::{
-    bridge::{Command, DelayTarget, Event, stop::Lifecycle},
+    bridge::{Command, DelayTarget, Event, SettingsChange, stop::Lifecycle},
     store::Store,
 };
 
@@ -83,13 +83,16 @@ async fn late_unlock_and_exit_ip_answers_from_the_core_before_a_switch_are_dropp
         }
         window
             .commands
-            .send(Command::SaveSettings(Box::new(Settings {
-                core: CoreSettings {
-                    source: new.attached(),
-                    mixed_port: free_port(),
-                    ..settings.core.clone()
+            .send(Command::SaveSettings(Box::new(SettingsChange {
+                base: settings.clone(),
+                next: Settings {
+                    core: CoreSettings {
+                        source: new.attached(),
+                        mixed_port: free_port(),
+                        ..settings.core.clone()
+                    },
+                    ..settings.clone()
                 },
-                ..settings.clone()
             })))
             .unwrap();
         // Long enough for both to fail through the old core's port and report it.

@@ -4,8 +4,9 @@ use std::fmt::Display;
 
 use rust_i18n::t;
 use zone_core::{
-    DeepLink, IpInfoClient, Session, Switch, UnlockCache, UnlockError, UnlockProbe, UnlockRunner,
-    WebDavClient, export_backup, export_backup_bytes, import_backup, import_backup_bytes,
+    DeepLink, IpInfoClient, Session, Settings, Switch, UnlockCache, UnlockError, UnlockProbe,
+    UnlockRunner, WebDavClient, export_backup, export_backup_bytes, import_backup,
+    import_backup_bytes,
 };
 
 use super::{
@@ -53,16 +54,25 @@ impl Worker {
                 self.send(autostart::event(&self.paths));
                 return;
             }
-            Command::SaveSettings(settings) => {
+            // Only what the window changed: the tray, a hotkey or a restore may have changed
+            // other settings since it built the change.
+            Command::SaveSettings(change) => {
                 match self.session.as_mut() {
                     // With no core running the settings page is how the user fixes what stopped
-                    // it: saving writes the file and tries to start the core again.
-                    None => match settings.save(&self.paths.settings_file()) {
-                        Ok(()) => self.start_session().await,
-                        Err(error) => self.notice(Severity::Error, error.to_string()),
-                    },
+                    // it: saving writes the file and tries to start the core again. A file that
+                    // does not load is replaced.
+                    None => {
+                        let file = self.paths.settings_file();
+                        let settings = Settings::load(&file)
+                            .map_or_else(|_| change.next.clone(), |current| change.onto(&current));
+                        match settings.save(&file) {
+                            Ok(()) => self.start_session().await,
+                            Err(error) => self.notice(Severity::Error, error.to_string()),
+                        }
+                    }
                     Some(session) => {
                         let core_before = session.settings().core.clone();
+                        let settings = change.onto(session.settings());
                         // A core change may stop the core tasks talk to: they fall silent first.
                         match settings.core == core_before {
                             true => {}
@@ -71,7 +81,7 @@ impl Worker {
                         // May relaunch the core and change the desktop's proxy.
                         let saved = {
                             let _critical = self.critical.enter().await;
-                            session.save_settings(*settings).await
+                            session.save_settings(settings).await
                         };
                         // Only a core change (or a failed one, which relaunches the old core)
                         // replaces what the feeds and data come from; a column width or a theme

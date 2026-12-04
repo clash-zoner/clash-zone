@@ -398,15 +398,28 @@ pub(super) async fn run(
         }
     }
     // The window saves the drafts it still holds and then asks to stop, so that save is queued
-    // behind the stop, which wins. The last one queued is written, but with the settings the core
-    // runs on: a core change would relaunch a core that is about to stop, and on the next start
-    // it would bypass the check that puts rejected core settings back.
-    let queued = std::iter::from_fn(|| commands.try_recv().ok())
+    // behind the stop, which wins. The changes queued are written, one after the other onto the
+    // settings in effect, but with the settings the core runs on: a core change would relaunch a
+    // core that is about to stop, and on the next start it would bypass the check that puts
+    // rejected core settings back.
+    let changes: Vec<_> = std::iter::from_fn(|| commands.try_recv().ok())
         .filter_map(|command| match command {
-            Command::SaveSettings(settings) => Some(*settings),
+            Command::SaveSettings(change) => Some(*change),
             _ => None,
         })
-        .last()
+        .collect();
+    let queued = changes
+        .first()
+        .map(|first| {
+            let in_effect = match worker.session.as_ref() {
+                Some(session) => session.settings().clone(),
+                None => Settings::load(&worker.paths.settings_file())
+                    .unwrap_or_else(|_| first.base.clone()),
+            };
+            changes
+                .iter()
+                .fold(in_effect, |settings, change| change.onto(&settings))
+        })
         .map(|settings| match worker.session.as_ref() {
             Some(session) => Settings {
                 core: session.settings().core.clone(),

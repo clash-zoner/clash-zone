@@ -2,6 +2,7 @@
 //! owns the session, and the channels the two sides talk over.
 
 mod autostart;
+mod change;
 mod delay;
 mod feeds;
 mod handle;
@@ -29,6 +30,7 @@ use tokio::sync::{
 };
 use zone_core::{AppPaths, DesktopIntegration, Instance, InstanceMessage};
 
+pub use change::SettingsChange;
 pub use protocol::{Command, Data, DelayTarget, EditTarget, Event, Feed, Severity, WindowRequest};
 
 use stop::{Lifecycle, StopRequests};

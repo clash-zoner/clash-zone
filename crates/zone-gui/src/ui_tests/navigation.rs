@@ -2,7 +2,7 @@ use gpui_kit::TestAppContext;
 use mihomo_client::Traffic;
 use zone_core::{CoreState, Settings, SidebarLayout, Switch, UiSettings};
 
-use super::Ui;
+use super::{Ui, save};
 use crate::{
     app::Page,
     bridge::{Command, Data, Event, Feed},
@@ -101,11 +101,16 @@ fn the_sidebar_folds_to_its_icons_and_saves_that(cx: &mut TestAppContext) {
     assert_eq!(
         (collapse, collapsed, ui.sent()),
         (
-            vec![Command::SaveSettings(Box::new(with_sidebar(
-                SidebarLayout::Collapsed
-            )))],
+            vec![save(
+                Settings::default(),
+                with_sidebar(SidebarLayout::Collapsed)
+            )],
             (true, Some("Home".into()), false),
-            vec![Command::SaveSettings(Box::default())],
+            // The first save is not answered yet, so this one builds on it.
+            vec![save(
+                with_sidebar(SidebarLayout::Collapsed),
+                Settings::default()
+            )],
         )
     );
 }

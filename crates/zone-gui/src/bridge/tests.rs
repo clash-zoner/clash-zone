@@ -25,7 +25,7 @@ use zone_core::{
 };
 
 use super::{
-    Command, DelayTarget, Event,
+    Command, DelayTarget, Event, SettingsChange,
     stop::{Lifecycle, StopRequests},
     tray::Tray,
     worker::{self, Inbox},
@@ -35,6 +35,7 @@ use crate::store::Store;
 mod generation;
 mod probes;
 mod quit;
+mod settings;
 
 fn free_port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
@@ -363,7 +364,10 @@ async fn a_save_sent_just_before_quitting_is_written_without_its_core_change() {
         last.core.mixed_port = free_port();
         window
             .commands
-            .send(Command::SaveSettings(Box::new(last)))
+            .send(Command::SaveSettings(Box::new(SettingsChange {
+                base: before.clone(),
+                next: last,
+            })))
             .unwrap();
         window.lifecycle.send(Lifecycle::Stopping).unwrap();
         while window
@@ -502,6 +506,7 @@ async fn answer(
         }
     }
     let head = String::from_utf8_lossy(&head).into_owned();
+    let method = head.split(' ').next().unwrap_or_default().to_owned();
     let target = head.split(' ').nth(1).unwrap_or_default().to_owned();
     log.lock().unwrap().push(target.clone());
     let path = target.split('?').next().unwrap_or_default();
@@ -516,6 +521,8 @@ async fn answer(
             ("200 OK", r#"{"meta":true,"version":"v1.19.0"}"#.to_owned())
         }
         "/restart" => ("200 OK", r#"{"status":"ok"}"#.to_owned()),
+        // A mode switch, taken.
+        "/configs" if method == "PATCH" => ("204 No Content", String::new()),
         delay if delay.ends_with("/delay") => {
             {
                 let mut delays = delays.lock().unwrap();
@@ -633,12 +640,15 @@ async fn a_late_reply_from_the_core_before_a_switch_does_not_replace_the_new_cor
         }
         window
             .commands
-            .send(Command::SaveSettings(Box::new(Settings {
-                core: CoreSettings {
-                    source: new.attached(),
-                    ..settings.core.clone()
+            .send(Command::SaveSettings(Box::new(SettingsChange {
+                base: settings.clone(),
+                next: Settings {
+                    core: CoreSettings {
+                        source: new.attached(),
+                        ..settings.core.clone()
+                    },
+                    ..settings.clone()
                 },
-                ..settings.clone()
             })))
             .unwrap();
         // Long enough for the old core's delay test to answer, and whatever follows it.

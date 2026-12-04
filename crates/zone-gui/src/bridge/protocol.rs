@@ -15,6 +15,7 @@ use zone_core::{
     UnlockRoute, UnlockService, UpdatePolicy,
 };
 
+use super::change::SettingsChange;
 use crate::tray_menu::TrayState;
 
 /// Data the window can ask the worker to (re)load.
@@ -86,7 +87,9 @@ pub enum Command {
     SetTun(Switch),
     /// Start the app at login, or stop doing so.
     SetAutostart(Switch),
-    SaveSettings(Box<Settings>),
+    /// Change the settings: what changed between the two goes onto the settings in effect (see
+    /// `bridge::change`).
+    SaveSettings(Box<SettingsChange>),
     CloseConnection(String),
     CloseAllConnections,
     UpdateProxyProvider(String),

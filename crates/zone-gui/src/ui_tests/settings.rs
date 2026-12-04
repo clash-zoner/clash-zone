@@ -8,7 +8,7 @@ use zone_core::{
     Switch, SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings, WebDavSettings,
 };
 
-use super::Ui;
+use super::{Ui, save};
 use crate::bridge::{Command, Data, Event};
 
 /// Draw a frame, then deliver the next one: the page refills its controls from the settings
@@ -44,11 +44,11 @@ fn open(ui: &mut Ui, settings: &Settings) {
 /// A save the page sent, given back to it as the worker does once it has applied it.
 fn applied(ui: &mut Ui, save: Command) -> Settings {
     match save {
-        Command::SaveSettings(settings) => {
-            ui.receive(Event::Settings(settings.clone()));
+        Command::SaveSettings(change) => {
+            ui.receive(Event::Settings(Box::new(change.next.clone())));
             ui.receive(Event::SaveAnswered);
             frames(ui);
-            *settings
+            change.next
         }
         other => panic!("expected a SaveSettings, got {other:?}"),
     }
@@ -184,17 +184,21 @@ fn a_change_made_before_the_worker_answers_the_last_keeps_it(cx: &mut TestAppCon
     open(&mut ui, &Settings::default());
     ui.click("settings-core-allow-lan");
     ui.click("settings-core-ipv6");
-    let save = |allow_lan: bool, ipv6: bool| {
-        Command::SaveSettings(Box::new(Settings {
-            core: CoreSettings {
-                allow_lan,
-                ipv6,
-                ..CoreSettings::default()
-            },
-            ..Settings::default()
-        }))
+    let settings = |allow_lan: bool, ipv6: bool| Settings {
+        core: CoreSettings {
+            allow_lan,
+            ipv6,
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
     };
-    assert_eq!(ui.sent(), vec![save(true, false), save(true, true)]);
+    assert_eq!(
+        ui.sent(),
+        vec![
+            save(settings(false, false), settings(true, false)),
+            save(settings(true, false), settings(true, true)),
+        ]
+    );
 }
 
 #[gpui_kit::test]
@@ -205,18 +209,22 @@ fn a_switch_shows_what_was_sent_so_a_second_click_turns_it_back(cx: &mut TestApp
     frames(&mut ui);
     let shown = ui.find("settings-core-allow-lan").checked();
     ui.click("settings-core-allow-lan");
-    let save = |allow_lan: bool| {
-        Command::SaveSettings(Box::new(Settings {
-            core: CoreSettings {
-                allow_lan,
-                ..CoreSettings::default()
-            },
-            ..Settings::default()
-        }))
+    let settings = |allow_lan: bool| Settings {
+        core: CoreSettings {
+            allow_lan,
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
     };
     assert_eq!(
         (shown, ui.sent()),
-        (Some(true), vec![save(true), save(false)])
+        (
+            Some(true),
+            vec![
+                save(settings(false), settings(true)),
+                save(settings(true), settings(false))
+            ]
+        )
     );
 }
 
@@ -224,16 +232,14 @@ fn a_switch_shows_what_was_sent_so_a_second_click_turns_it_back(cx: &mut TestApp
 fn changes_build_on_what_the_worker_put_back_once_it_answered_them_all(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     open(&mut ui, &Settings::default());
-    let save = |allow_lan: bool, ipv6: bool, log_level: LogLevel| {
-        Command::SaveSettings(Box::new(Settings {
-            core: CoreSettings {
-                allow_lan,
-                ipv6,
-                log_level,
-                ..CoreSettings::default()
-            },
-            ..Settings::default()
-        }))
+    let settings = |allow_lan: bool, ipv6: bool, log_level: LogLevel| Settings {
+        core: CoreSettings {
+            allow_lan,
+            ipv6,
+            log_level,
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
     };
     // The worker refuses each change and puts the old settings back.
     let refused = |ui: &mut Ui| {
@@ -256,11 +262,23 @@ fn changes_build_on_what_the_worker_put_back_once_it_answered_them_all(cx: &mut 
         (two, third, ui.sent()),
         (
             vec![
-                save(true, false, LogLevel::Info),
-                save(true, true, LogLevel::Info)
+                save(
+                    settings(false, false, LogLevel::Info),
+                    settings(true, false, LogLevel::Info)
+                ),
+                save(
+                    settings(true, false, LogLevel::Info),
+                    settings(true, true, LogLevel::Info)
+                ),
             ],
-            vec![save(true, true, LogLevel::Error)],
-            vec![save(false, true, LogLevel::Info)],
+            vec![save(
+                settings(true, true, LogLevel::Info),
+                settings(true, true, LogLevel::Error)
+            )],
+            vec![save(
+                settings(false, false, LogLevel::Info),
+                settings(false, true, LogLevel::Info)
+            )],
         )
     );
 }
@@ -577,13 +595,16 @@ fn dragging_the_accent_saves_once_it_stands_still(cx: &mut TestAppContext) {
         (while_dragging, ui.sent()),
         (
             vec![],
-            vec![Command::SaveSettings(Box::new(Settings {
-                ui: UiSettings {
-                    accent: Some("#cc3333".into()),
-                    ..UiSettings::default()
-                },
-                ..Settings::default()
-            }))]
+            vec![save(
+                customized,
+                Settings {
+                    ui: UiSettings {
+                        accent: Some("#cc3333".into()),
+                        ..UiSettings::default()
+                    },
+                    ..Settings::default()
+                }
+            )]
         )
     );
 }

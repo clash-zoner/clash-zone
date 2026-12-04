@@ -26,10 +26,11 @@ use gpui_kit::{
     test::{ElementSnapshot, TestWindowExt as _},
 };
 use tokio::sync::mpsc::UnboundedReceiver;
+use zone_core::Settings;
 
 use crate::{
     app::AppView,
-    bridge::{Command, Commands, Event},
+    bridge::{Command, Commands, Event, SettingsChange},
     store::{Effect, Store},
 };
 
@@ -175,6 +176,11 @@ impl<'a> Ui<'a> {
         self.press(SELECT_ALL);
         self.input(text);
     }
+}
+
+/// The save of `next`, built on `base`, as the window sends it.
+fn save(base: Settings, next: Settings) -> Command {
+    Command::SaveSettings(Box::new(SettingsChange { base, next }))
 }
 
 #[cfg(target_os = "macos")]
