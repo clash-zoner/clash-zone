@@ -1,0 +1,399 @@
+# app.yml
+nav.home: Ana sayfa
+nav.proxies: Proxy'ler
+nav.profiles: Profiller
+nav.connections: Bağlantılar
+nav.rules: Kurallar
+nav.logs: Günlükler
+nav.unlock: Erişim testi
+nav.settings: Ayarlar
+core.running: "Çekirdek %{version}"
+core.attached: "Bağlı çekirdek %{version}"
+core.starting: Çekirdek başlatılıyor…
+core.restarting: "Çekirdek yeniden başlatılıyor (%{attempt}. deneme)"
+core.failed: Çekirdek durdu
+core.stopped: Çekirdek çalışmıyor
+mode.rule: Kural
+mode.global: Genel
+mode.direct: Doğrudan
+title.system_proxy_on: Sistem proxy'si
+start_failed.title: Çekirdek başlamadı
+start_failed.hint: Çekirdek ayarlarını kontrol edin, ardından yeniden denemek için kaydedin.
+start_failed.open_settings: Ayarları aç
+tray.show: Pencereyi göster
+tray.system_proxy: Sistem proxy'si
+tray.tun: TUN modu
+tray.profiles: Profiller
+tray.quit: Çık
+notice.core_not_running: Çekirdek çalışmıyor.
+notice.bad_link: "clash-zone bu bağlantıyı tanımıyor: %{link}"
+notice.update_failed: "%{name} güncellenemedi: %{reason}"
+notice.profile_imported: "İçe aktarıldı: %{name}"
+notice.profile_updated: "Güncellendi: %{name}"
+notice.config_reloaded: Yapılandırma yeniden yüklendi
+notice.dns_flushed: DNS önbelleği temizlendi
+notice.fakeip_flushed: Fake-IP önbelleği temizlendi
+notice.backup_exported: Yedek kaydedildi
+notice.backup_restored: Yedek geri yüklendi
+notice.backup_uploaded: Yedek sunucuya yüklendi
+notice.webdav_not_set: Ayarlanmış bir WebDAV sunucusu yok.
+hotkey.toggle_window: clash-zone penceresini göster veya gizle
+hotkey.toggle_system_proxy: Sistem proxy'sini aç veya kapat
+
+# connections.yml
+connections.filter: Host, işlem, zincir veya kurala göre filtrele
+connections.columns: Sütunlar
+connections.all: Tümü
+connections.tcp: TCP
+connections.udp: UDP
+connections.count: "%{count} bağlantı"
+connections.reconnecting: Yeniden bağlanılıyor…
+connections.empty: Bağlantı yok.
+connections.details: Bağlantı ayrıntıları
+connections.close: Bağlantıyı kapat
+connections.close_all: Tümünü kapat
+connections.close_all_title: Tüm bağlantılar kapatılsın mı?
+connections.close_all_body: Açık bağlantıların tümü kesilir; uygulamalar kendiliğinden yeniden bağlanır.
+connections.cancel: İptal
+connections.col.host: Host
+connections.col.network: Ağ
+connections.col.type: Tür
+connections.col.chains: Zincirler
+connections.col.rule: Kural
+connections.col.upload: Yükleme
+connections.col.download: İndirme
+connections.col.upload_speed: Yükleme hızı
+connections.col.download_speed: İndirme hızı
+connections.col.age: Süre
+connections.detail.host: Host
+connections.detail.destination: Hedef
+connections.detail.remote_destination: Uzak hedef
+connections.detail.source: Kaynak
+connections.detail.network: Ağ
+connections.detail.type: Tür
+connections.detail.inbound: Giriş
+connections.detail.process: İşlem
+connections.detail.process_path: İşlem yolu
+connections.detail.dns_mode: DNS modu
+connections.detail.rule: Kural
+connections.detail.payload: Kural içeriği
+connections.detail.chains: Zincirler
+connections.detail.start: Başlangıç
+connections.detail.upload: Yükleme
+connections.detail.download: İndirme
+connections.detail.id: ID
+
+# home.yml
+home.core: Çekirdek
+home.core_state: Durum
+home.core_running: Çalışıyor
+home.core_attached: Harici bir çekirdeğe bağlı
+home.core_starting: Başlatılıyor…
+home.core_restarting: "Yeniden başlatılıyor (%{attempt}. deneme)"
+home.core_failed: "Durdu: %{reason}"
+home.core_stopped: Çalışmıyor
+home.core_version: Sürüm
+home.core_memory: Bellek
+home.core_restart: Çekirdeği yeniden başlat
+home.mode: Mod
+home.mode_hint: Kural modu profilin kurallarını izler, Genel her şeyi tek bir gruptan geçirir, Doğrudan ise proxy'yi atlar.
+home.traffic: Trafik
+home.traffic_upload: Yükleme
+home.traffic_download: İndirme
+home.traffic_total: "Bu oturumda %{total}"
+home.traffic_waiting: Trafik verisi bekleniyor…
+home.traffic_ago: "%{seconds} sn önce"
+home.range_1: 1 dk
+home.range_5: 5 dk
+home.range_10: 10 dk
+home.routing: Yönlendirme
+home.system_proxy: Sistem proxy'si
+home.system_proxy_hint: Bu bilgisayardaki uygulamaları yerel proxy bağlantı noktasına yönlendirir.
+home.tun: TUN modu
+home.tun_hint: Tüm trafiği sanal bir ağ aygıtıyla yakalar. Yönetici yetkisi gerekebilir.
+home.profile: Etkin profil
+home.profile_updated: Son güncelleme
+home.profile_usage: Kullanım
+home.profile_used_of: "%{used} / %{total}"
+home.profile_used: "%{used} kullanıldı"
+home.profile_expiry: Bitiş tarihi
+home.profile_no_expiry: Süresiz
+home.profile_update: Şimdi güncelle
+home.profile_open: Tüm profiller
+home.profile_empty: Etkin profil yok
+home.profile_empty_hint: Başlamak için Profiller sayfasından bir abonelik veya yerel dosya içe aktarın.
+home.profile_empty_action: Profillere git
+home.proxy: Geçerli proxy
+home.proxy_group: Grup
+home.proxy_selected: Seçili
+home.proxy_delay: Gecikme
+home.proxy_delay_ms: "%{ms} ms"
+home.proxy_testing: Test ediliyor…
+home.proxy_timeout: Zaman aşımı
+home.proxy_test: Gecikmeyi test et
+home.proxy_none: Henüz proxy grubu yok. Yüklemek için bir profili etkinleştirin.
+home.ip: Çıkış IP'si
+home.ip_refresh: Yeniden sorgula
+home.ip_empty: Henüz sorgulanmadı.
+home.ip_failed: "Sorgu başarısız: %{reason}"
+
+# logs.yml
+logs.search: Günlüklerde ara
+logs.level.debug: Hata ayıklama
+logs.level.info: Bilgi
+logs.level.warning: Uyarı
+logs.level.error: Hata
+logs.level.silent: Sessiz
+logs.case_sensitive: Büyük/küçük harf eşleştir
+logs.whole_word: Tam sözcük
+logs.regex: Düzenli ifade
+logs.pause: Duraklat
+logs.resume: Sürdür
+logs.clear: Temizle
+logs.empty: Henüz günlük satırı yok.
+
+# profiles.yml
+profiles.url_placeholder: "Abonelik bağlantısı (https://…)"
+profiles.import: İçe aktar
+profiles.import_file: Dosya içe aktar
+profiles.import_file_prompt: Bir YAML yapılandırması seçin
+profiles.new_local: Yeni yerel profil
+profiles.update_all: Tümünü güncelle
+profiles.error.not_url: "http:// veya https:// ile başlayan bir bağlantı girin."
+profiles.error.not_yaml: "YAML dosyası değil: %{name}"
+profiles.error.unreadable: "%{name} okunamadı: %{reason}"
+profiles.error.no_name: Profile bir ad verin.
+profiles.error.no_yaml: Profilin YAML içeriğini yapıştırın.
+profiles.local_form.name: Profil adı
+profiles.local_form.yaml: YAML yapılandırmasını buraya yapıştırın
+profiles.local_form.create: Oluştur
+profiles.local_form.cancel: İptal
+profiles.remote: Uzak
+profiles.local: Yerel
+profiles.active: Etkin
+profiles.updated: "Son güncelleme: %{age}"
+profiles.age.now: az önce
+profiles.age.minutes: "%{count} dk önce"
+profiles.age.hours: "%{count} sa önce"
+profiles.age.days: "%{count} gün önce"
+profiles.update_policy: "Güncelleme: %{interval}"
+profiles.interval.manual: Elle
+profiles.interval.hours: "%{hours} sa"
+profiles.interval.minutes: "%{minutes} dk"
+profiles.usage: "%{used} / %{total} kullanıldı"
+profiles.usage_unlimited: "%{used} kullanıldı"
+profiles.expires: "Bitiş: %{date}"
+profiles.expired: "Süresi doldu: %{date}"
+profiles.empty.title: Henüz profil yok
+profiles.empty.hint: "Yukarıya bir abonelik bağlantısı yapıştırın, sağlayıcınızın verdiği clash://install-config bağlantısını açın veya bir YAML dosyası içe aktarın."
+profiles.menu.more: Profil işlemleri
+profiles.menu.update: Şimdi güncelle
+profiles.menu.edit_yaml: YAML'ı düzenle
+profiles.menu.edit_overlay: Üst katmanı düzenle
+profiles.menu.reload: Yapılandırmayı yeniden yükle
+profiles.menu.rename: Yeniden adlandır
+profiles.menu.interval: Güncelleme aralığı
+profiles.menu.move_up: Yukarı taşı
+profiles.menu.move_down: Aşağı taşı
+profiles.menu.delete: Sil
+profiles.rename.title: Profili yeniden adlandır
+profiles.rename.confirm: Yeniden adlandır
+profiles.interval.title: Güncelleme aralığı
+profiles.interval.hint: "%{name} için yeniden indirme sıklığı."
+profiles.delete.title: Profili sil
+profiles.delete.message: "%{name} silinsin mi? Yapılandırması ve üst katmanı bu bilgisayardan kaldırılır."
+profiles.dialog.cancel: İptal
+
+# proxies.yml
+proxies.core_stopped: Çekirdek çalışmıyor.
+proxies.core_stopped_hint: Çekirdek çalıştığında proxy grupları burada görünür.
+proxies.no_groups: Henüz proxy grubu yok.
+proxies.no_groups_hint: Proxy gruplarını yüklemek için bir profil seçin veya içe aktarın.
+proxies.open_profiles: Profilleri aç
+proxies.no_match: Filtreyle eşleşen proxy yok.
+proxies.no_match_hint: Başka bir ad deneyin veya filtreyi temizleyin.
+proxies.filter_placeholder: Proxy'leri ada göre filtrele
+proxies.sort: Proxy'leri sırala
+proxies.sort_config: Yapılandırma sırası
+proxies.sort_name: Ad
+proxies.sort_delay: Gecikme
+proxies.test_all: Tümünü test et
+proxies.test_group: Grubu test et
+proxies.unfix: Sabitlemeyi kaldır
+proxies.group_summary: "%{name} · %{kind} · şu an: %{now} · %{count}"
+proxies.now: "Şu an: %{name}"
+proxies.testing: Test ediliyor…
+proxies.timeout: Zaman aşımı
+proxies.untested: Test edilmedi
+proxies.delay_ms: "%{ms} ms"
+proxies.providers: "Sağlayıcılar (%{count})"
+proxies.provider_proxies: "%{count} proxy"
+proxies.provider_updated: "Son güncelleme: %{time}"
+proxies.provider_never: Hiç güncellenmedi
+proxies.provider_traffic: "%{used} / %{total} kullanıldı"
+proxies.provider_expires: "Bitiş: %{date}"
+proxies.provider_update: Güncelle
+proxies.provider_healthcheck: Sağlık kontrolü
+
+# rules.yml
+rules.search: İçerik, tür veya proxy'ye göre ara
+rules.section_rules: "Kurallar (%{count})"
+rules.section_providers: "Sağlayıcılar (%{count})"
+rules.index: "#"
+rules.kind: Tür
+rules.payload: İçerik
+rules.proxy: Proxy
+rules.hits: Eşleşme
+rules.empty: Eşleşen kural yok.
+rules.no_providers: Bu profilde kural sağlayıcısı yok.
+rules.update: Güncelle
+rules.update_all: Tümünü güncelle
+rules.rule_count: "%{count} kural"
+
+# settings.yml
+settings.core.title: Çekirdek
+settings.core.source: Çekirdek kaynağı
+settings.core.source_hint: clash-zone mihomo'yu kendisi çalıştırabilir ya da başka biri tarafından çalıştırılan bir çekirdeğe bağlanabilir.
+settings.core.source_managed: Yönetilen
+settings.core.source_attach: Bağlan
+settings.core.binary: mihomo ikili dosyası
+settings.core.binary_hint: Boş bırakılırsa önce CLASH_ZONE_MIHOMO, ardından PATH'teki mihomo kullanılır.
+settings.core.browse: Gözat…
+settings.core.endpoint: Denetleyici
+settings.core.endpoint_hint: Çekirdeğin denetleyicisine nasıl ulaşılacağı.
+settings.core.endpoint_unix: Unix soketi
+settings.core.endpoint_http: HTTP
+settings.core.socket: Soket yolu
+settings.core.socket_hint: Denetleyicinin Unix soketi, örneğin /run/mihomo/mihomo.sock.
+settings.core.url: Denetleyici URL'si
+settings.core.url_hint: "Örneğin http://127.0.0.1:9090."
+settings.core.secret: Denetleyici gizli anahtarı
+settings.core.secret_hint: Çekirdeğin istediği gizli anahtar; yoksa boş bırakın.
+settings.core.delivery: Yapılandırma iletimi
+settings.core.delivery_hint: Oluşturulan yapılandırmanın çekirdeğe nasıl ulaştığı.
+settings.core.delivery_payload: Yeniden yüklemeyle birlikte gönder
+settings.core.delivery_shared_dir: Paylaşılan bir dizine yaz
+settings.core.shared_dir: Paylaşılan dizin
+settings.core.shared_dir_hint: Çekirdeğin SAFE_PATHS ayarının izin verdiği bir dizin; yapılandırma buraya yazılır ve yeniden başlatmadan sonra da korunur.
+settings.core.port: Karma bağlantı noktası
+settings.core.port_hint: Çekirdeğin dinlediği HTTP ve SOCKS bağlantı noktası.
+settings.core.allow_lan: LAN'a izin ver
+settings.core.allow_lan_hint: Ağdaki diğer cihazların proxy'yi kullanmasına izin verir.
+settings.core.ipv6: IPv6
+settings.core.ipv6_hint: Çekirdeğin IPv6 üzerinden ad çözümlemesine ve bağlanmasına izin verir.
+settings.core.log_level: Günlük düzeyi
+settings.core.log_level_hint: Çekirdeğin günlüğüne ne kadar ayrıntı yazacağı.
+settings.core.log_debug: Hata ayıklama
+settings.core.log_info: Bilgi
+settings.core.log_warning: Uyarı
+settings.core.log_error: Hata
+settings.core.log_silent: Sessiz
+settings.core.actions: Çekirdek işlemleri
+settings.core.restart: Çekirdeği yeniden başlat
+settings.core.flush_dns: DNS önbelleğini temizle
+settings.core.flush_fakeip: Fake-IP önbelleğini temizle
+settings.tun.title: TUN ve harici denetleyici
+settings.tun.enable: TUN modu
+settings.tun.enable_hint: Tüm trafiği sanal bir ağ arabirimi üzerinden yönlendirir. Yetki gerekebilir.
+settings.tun.stack: TUN yığını
+settings.tun.stack_hint: TUN aygıtının kullandığı ağ yığını.
+settings.tun.stack_system: System
+settings.tun.stack_gvisor: gVisor
+settings.tun.stack_mixed: Mixed
+settings.tun.auto_route: Otomatik yönlendirme
+settings.tun.auto_route_hint: Trafiği TUN aygıtına gönderen yönlendirmeleri ayarlar.
+settings.tun.auto_detect: Arabirimi otomatik algıla
+settings.tun.auto_detect_hint: Giden ağ arabirimini kendisi seçer.
+settings.tun.dns_hijack: DNS ele geçirme
+settings.tun.dns_hijack_hint: "Her satıra bir adres, örneğin any:53."
+settings.tun.tcp: TCP denetleyici adresi
+settings.tun.tcp_hint: "Harici paneller için, örneğin 127.0.0.1:9090. Kapatmak için boş bırakın."
+settings.tun.secret: TCP denetleyici gizli anahtarı
+settings.tun.secret_hint: Paneller bu gizli anahtarı göndermelidir. Anahtar istemiyorsanız boş bırakın.
+settings.network.title: Ağ
+settings.network.system_proxy: Sistem proxy'si
+settings.network.system_proxy_hint: Masaüstünün proxy ayarlarını çekirdeğe yönlendirir.
+settings.network.bypass: Hariç tutma listesi
+settings.network.bypass_hint: Proxy kullanmayacak host ve ağlar, her satıra bir tane.
+settings.subscriptions.title: Abonelikler
+settings.subscriptions.user_agent: User-Agent
+settings.subscriptions.user_agent_hint: Abonelik indirilirken gönderilir; sağlayıcılar yapılandırma biçimini buna göre seçer.
+settings.subscriptions.update_minutes: Varsayılan güncelleme aralığı
+settings.subscriptions.update_minutes_hint: Dakika cinsinden; kendi aralığını bildirmeyen yeni abonelikler için.
+settings.shortcuts.title: Kısayollar
+settings.shortcuts.toggle_window: Pencereyi göster veya gizle
+settings.shortcuts.toggle_system_proxy: Sistem proxy'sini aç veya kapat
+settings.shortcuts.hint: Ctrl+Alt+P gibi tuşlar; her yerde çalışır. Kullanmamak için boş bırakın. Wayland'de masaüstü bunları onaylamanızı ister.
+settings.appearance.title: Görünüm
+settings.appearance.theme: Tema
+settings.appearance.theme_hint: Açık, koyu veya masaüstünü izle.
+settings.appearance.theme_system: Sistemi izle
+settings.appearance.theme_light: Açık
+settings.appearance.theme_dark: Koyu
+settings.appearance.accent: Vurgu rengi
+settings.appearance.accent_hint: Düğmelerin ve vurguların rengi.
+settings.appearance.accent_reset: Sıfırla
+settings.appearance.font: Yazı tipi
+settings.appearance.font_hint: Arayüzün yazı tipi ailesi.
+settings.appearance.default: Varsayılan
+settings.appearance.language: Dil
+settings.appearance.language_hint: Arayüzün dili.
+settings.appearance.language_system: Sistemi izle
+settings.appearance.close_to_tray: Kapatınca tepsiye küçült
+settings.appearance.close_to_tray_hint: Pencere kapatıldığında uygulama sistem tepsisinde çalışmaya devam eder.
+settings.login.title: Başlangıç
+settings.login.autostart: Oturum açılınca başlat
+settings.login.autostart_hint: Masaüstünde oturum açtığınızda clash-zone'u başlatır.
+settings.backup.title: Yedekleme
+settings.backup.url: WebDAV adresi
+settings.backup.url_hint: Yedeklerin tutulduğu koleksiyon. WebDAV'ı kapatmak için boş bırakın.
+settings.backup.username: Kullanıcı adı
+settings.backup.username_hint: WebDAV hesabı.
+settings.backup.secret: Parola
+settings.backup.secret_hint: WebDAV hesabının parolası.
+settings.backup.schedule: Zamanlanmış yedekleme
+settings.backup.schedule_hint: Uygulama çalışırken sunucuya kendiliğinden yedek yükler.
+settings.backup.schedule_off: Kapalı
+settings.backup.schedule_daily: Her gün
+settings.backup.schedule_weekly: Her hafta
+settings.backup.actions: Yedekleme işlemleri
+settings.backup.upload: Şimdi yükle
+settings.backup.export: Dosyaya dışa aktar…
+settings.backup.import: Dosyadan içe aktar…
+settings.backup.import_title: Bu yedek içe aktarılsın mı?
+settings.backup.import_body: İçe aktarma, mevcut ayarlarınızı ve profillerinizi dosyadakilerle değiştirir.
+settings.backup.restore: Geri yükle
+settings.backup.restore_title: Bu yedek geri yüklensin mi?
+settings.backup.restore_body: "%{name} geri yüklendiğinde mevcut ayarlarınız ve profilleriniz değiştirilir."
+settings.backup.delete: Sil
+settings.backup.delete_title: Bu yedek silinsin mi?
+settings.backup.delete_body: "%{name} sunucudan silinecek."
+settings.backup.none: Sunucuda yedek yok.
+settings.about.title: Hakkında
+settings.about.app_version: clash-zone sürümü
+settings.about.core_version: Çekirdek sürümü
+settings.about.core_unknown: Çalışmıyor
+
+# unlock.yml
+unlock.hint: Her kontrol, hizmete çekirdeğin şu anda kullandığı proxy üzerinden erişir; başka bir çıkışı test etmek için önce düğüm değiştirin.
+unlock.core_off: Kontrolleri çalıştırmak için çekirdeği başlatın.
+unlock.check_all: Tümünü kontrol et
+unlock.check: Kontrol et
+unlock.not_checked: Henüz kontrol edilmedi
+unlock.unlocked: Erişilebilir
+unlock.unlocked_in: "Erişilebilir (%{region})"
+unlock.partial: Kısmi
+unlock.partial_in: "Kısmi (%{region})"
+unlock.blocked: Engelli
+unlock.unavailable: Belirlenemedi
+unlock.checked_at: "Kontrol: %{time}"
+unlock.netflix: Netflix
+unlock.disney_plus: Disney+
+unlock.youtube_premium: YouTube Premium
+unlock.spotify: Spotify
+unlock.chatgpt: ChatGPT
+unlock.gemini: Gemini
+unlock.prime_video: Prime Video
+unlock.tiktok: TikTok
+unlock.bilibili_hk: Bilibili (Hong Kong)
+unlock.bilibili_tw: Bilibili (Tayvan)
