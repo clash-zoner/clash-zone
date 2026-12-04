@@ -19,6 +19,8 @@
       environment.systemPackages = [
         pkgs.libcap
         pkgs.iproute2
+        pkgs.curl
+        pkgs.jq
       ];
     };
 
@@ -98,5 +100,30 @@
             time.sleep(1)
         machine.log(status)
         assert "198.18.0.2" in status and "Default Route: yes" in status, status
+
+    with subtest("the app's own core opens TUN through the wrapper, started with a private umask"):
+        # The cores above run the wrapper directly; the app finds the wrapper itself and starts it
+        # through `sh -c 'umask 077; exec "$0" "$@"'`, which must keep its capabilities.
+        machine.succeed("systemctl stop alice-core2.service")
+        machine.wait_until_fails("ip link show czone0")
+        app_home = "/home/alice/app"
+        socket = f"{app_home}/core/mihomo.sock"
+        settings = "[core]\nmixed-port = 17890\nunlock-port = 17889\n\n[core.tun]\nenable = true\n"
+        machine.succeed(as_alice(f"mkdir -p {app_home} && printf %s {shlex.quote(settings)} > {app_home}/settings.toml"))
+        machine.succeed(
+            "systemd-run --unit=alice-app --uid=alice --setenv=PATH=/run/current-system/sw/bin "
+            f"-- clash-zone --headless --no-desktop --home {app_home}"
+        )
+        # mihomo reports TUN enabled only once it opened the device.
+        machine.wait_until_succeeds(
+            as_alice(f"curl -sf --unix-socket {socket} http://core/configs | jq -e '.tun.enable == true'")
+        )
+        machine.succeed("ip route show table 2022 | grep -q dev")
+        modes = machine.succeed(f"stat -c '%a %n' {app_home}/core {app_home}/core/cache.db")
+        machine.log(modes)
+        assert modes.split()[0] == "700" and modes.split()[2] == "600", modes
+        machine.succeed("systemctl stop alice-app.service")
+        machine.wait_until_fails("pgrep -u alice mihomo")
+        machine.wait_until_fails("ip route show table 2022 | grep -q dev")
   '';
 }
