@@ -15,6 +15,11 @@ const MAX_SOCKET_PATH: usize = 104;
 #[cfg(not(target_os = "macos"))]
 const MAX_SOCKET_PATH: usize = 108;
 
+/// The managed core's controller socket, in the core home.
+const CONTROLLER_SOCKET: &str = "mihomo.sock";
+/// The socket a second launch hands its arguments over, in the home.
+const INSTANCE_SOCKET: &str = "instance.sock";
+
 /// Which data directory a build uses: debug builds never share state with a release install.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuildFlavor {
@@ -106,12 +111,12 @@ impl AppPaths {
 
     /// The managed core's controller socket.
     pub fn controller_socket(&self) -> PathBuf {
-        self.socket(&self.core_home(), "mihomo.sock")
+        self.socket_among(&socket_bases(), &self.core_home(), CONTROLLER_SOCKET)
     }
 
     /// The socket a second launch uses to hand its arguments to the running instance.
     pub fn instance_socket(&self) -> PathBuf {
-        self.socket(&self.home, "instance.sock")
+        self.socket_among(&socket_bases(), &self.home, INSTANCE_SOCKET)
     }
 
     /// Create the home, the core home and the directory of sockets that moved out of the home,
@@ -122,16 +127,28 @@ impl AppPaths {
     /// tokens and credentials. Missing parents are created owner-only too, as the XDG base
     /// directory spec asks. Existing directories are fixed because earlier versions created them
     /// with the umask's mode.
+    ///
+    /// Every caller that binds or reaches a socket runs this first, so it is where a home whose
+    /// sockets fit nowhere fails, with the reason ([`AppPaths::short_socket_dir`]).
     pub fn create_private_dirs(&self) -> io::Result<()> {
+        self.create_private_dirs_among(&socket_bases())
+    }
+
+    /// [`AppPaths::create_private_dirs`], with the sockets moving to `bases` when too long.
+    fn create_private_dirs_among(&self, bases: &[PathBuf]) -> io::Result<()> {
         [self.home.clone(), self.core_home()]
             .iter()
             .try_for_each(|dir| private_dir(dir))?;
-        let short = self.short_socket_dir();
-        match [self.controller_socket(), self.instance_socket()]
-            .iter()
-            .any(|socket| socket.starts_with(&short))
+        match [
+            self.core_home().join(CONTROLLER_SOCKET),
+            self.home.join(INSTANCE_SOCKET),
+        ]
+        .iter()
+        .all(|socket| fits(socket))
         {
-            true => {
+            true => Ok(()),
+            false => {
+                let short = self.short_socket_dir(bases)?;
                 DirBuilder::new()
                     .recursive(true)
                     .mode(0o700)
@@ -154,29 +171,67 @@ impl AppPaths {
                     )),
                 }
             }
-            false => Ok(()),
         }
     }
 
-    /// `dir/name`, or the same name in [`AppPaths::short_socket_dir`] when that path is too long
-    /// for a unix socket.
-    fn socket(&self, dir: &Path, name: &str) -> PathBuf {
+    /// `dir/name`, or the same name in [`AppPaths::short_socket_dir`] among `bases` when that
+    /// path is too long for a unix socket.
+    ///
+    /// When no base gives the sockets a short enough path either, this stays `dir/name`, which
+    /// [`AppPaths::create_private_dirs`] refuses with the reason before anything binds it.
+    fn socket_among(&self, bases: &[PathBuf], dir: &Path, name: &str) -> PathBuf {
         let preferred = dir.join(name);
-        match preferred.as_os_str().len() < MAX_SOCKET_PATH {
-            true => preferred,
-            false => self.short_socket_dir().join(name),
+        match (fits(&preferred), self.short_socket_dir(bases)) {
+            (true, _) | (false, Err(_)) => preferred,
+            (false, Ok(short)) => short.join(name),
         }
     }
 
-    /// A directory for this home's sockets in the per-user runtime dir, or in the temp dir when
-    /// there is none; [`AppPaths::create_private_dirs`] creates it.
-    fn short_socket_dir(&self) -> PathBuf {
+    /// This home's directory for sockets whose path in the home is too long:
+    /// `clash-zone-<hash of the home>` in the first of `bases` where every socket's path fits.
+    /// [`AppPaths::create_private_dirs`] creates it.
+    fn short_socket_dir(&self, bases: &[PathBuf]) -> io::Result<PathBuf> {
         let mut hasher = DefaultHasher::new();
         self.home.hash(&mut hasher);
-        dirs::runtime_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join(format!("clash-zone-{:x}", hasher.finish()))
+        let own = format!("clash-zone-{:x}", hasher.finish());
+        bases
+            .iter()
+            .map(|base| base.join(&own))
+            .find(|dir| {
+                [CONTROLLER_SOCKET, INSTANCE_SOCKET]
+                    .iter()
+                    .all(|name| fits(&dir.join(name)))
+            })
+            .ok_or_else(|| {
+                let tried = bases
+                    .iter()
+                    .map(|base| base.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!(
+                        "the app's sockets need a path shorter than {MAX_SOCKET_PATH} bytes, the \
+                         most a unix socket takes, and neither {} nor any of {tried} gives one",
+                        self.home.display()
+                    ),
+                )
+            })
     }
+}
+
+/// The directories, in order, a socket moves to when its path in the home is too long: the
+/// per-user runtime dir, the temp dir, and `/tmp`, which stays short wherever `TMPDIR` points.
+fn socket_bases() -> Vec<PathBuf> {
+    dirs::runtime_dir()
+        .into_iter()
+        .chain([std::env::temp_dir(), PathBuf::from("/tmp")])
+        .collect()
+}
+
+/// Whether `socket` is short enough for a unix socket's path.
+fn fits(socket: &Path) -> bool {
+    socket.as_os_str().len() < MAX_SOCKET_PATH
 }
 
 /// Create `dir` and its missing parents with mode 0700, and set an existing `dir` to 0700.
@@ -191,7 +246,7 @@ mod tests {
 
     use nix::sys::stat::{Mode, umask};
 
-    use super::AppPaths;
+    use super::{AppPaths, CONTROLLER_SOCKET, INSTANCE_SOCKET};
 
     fn mode(path: &Path) -> u32 {
         fs::metadata(path).unwrap().permissions().mode() & 0o777
@@ -221,28 +276,59 @@ mod tests {
     }
 
     #[test]
-    fn puts_the_sockets_of_a_long_home_in_a_private_directory() {
+    fn puts_the_sockets_of_a_long_home_in_a_private_directory_of_the_first_base_they_fit_in() {
         let dir = tempfile::tempdir().unwrap();
         let paths = AppPaths::at(dir.path().join("x".repeat(120)));
-        paths.create_private_dirs().unwrap();
-        let short = paths.controller_socket().parent().unwrap().to_owned();
-        let found = (
-            paths.instance_socket().parent() == Some(short.as_path()),
-            short.starts_with(paths.home()),
-            mode(&short),
+        // A long runtime dir and a long temp dir, then a short one.
+        let bases =
+            ["r".repeat(100), "t".repeat(100), "s".to_owned()].map(|base| dir.path().join(base));
+        paths.create_private_dirs_among(&bases).unwrap();
+        let sockets = [
+            paths.socket_among(&bases, &paths.core_home(), CONTROLLER_SOCKET),
+            paths.socket_among(&bases, paths.home(), INSTANCE_SOCKET),
+        ];
+        let short = sockets[0].parent().unwrap().to_owned();
+        assert_eq!(
+            (short.parent(), sockets.clone(), mode(&short)),
+            (
+                Some(bases[2].as_path()),
+                [short.join("mihomo.sock"), short.join("instance.sock")],
+                0o700
+            )
         );
-        fs::remove_dir(&short).unwrap();
-        assert_eq!(found, (true, false, 0o700));
+    }
+
+    #[test]
+    fn a_long_home_fails_with_the_reason_when_no_base_gives_its_sockets_a_short_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let bases = ["r".repeat(100), "t".repeat(100)].map(|base| dir.path().join(base));
+        let (short_home, long_home) = (
+            AppPaths::at(dir.path().join("home")),
+            AppPaths::at(dir.path().join("x".repeat(120))),
+        );
+        let outcomes = [short_home, long_home].map(|paths| {
+            paths
+                .create_private_dirs_among(&bases)
+                .map_err(|error| error.kind())
+        });
+        assert_eq!(outcomes, [Ok(()), Err(io::ErrorKind::InvalidInput)]);
     }
 
     #[test]
     fn refuses_a_socket_directory_planted_as_a_symlink() {
         let dir = tempfile::tempdir().unwrap();
         let paths = AppPaths::at(dir.path().join("y".repeat(120)));
-        let short = paths.controller_socket().parent().unwrap().to_owned();
+        let bases = [dir.path().join("s")];
+        fs::create_dir(&bases[0]).unwrap();
+        let short = paths
+            .socket_among(&bases, &paths.core_home(), CONTROLLER_SOCKET)
+            .parent()
+            .unwrap()
+            .to_owned();
         std::os::unix::fs::symlink(dir.path(), &short).unwrap();
-        let outcome = paths.create_private_dirs().map_err(|error| error.kind());
-        fs::remove_file(&short).unwrap();
+        let outcome = paths
+            .create_private_dirs_among(&bases)
+            .map_err(|error| error.kind());
         assert_eq!(outcome, Err(io::ErrorKind::PermissionDenied));
     }
 }
