@@ -8,6 +8,7 @@
 use std::time::Duration;
 
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
+#[cfg(target_os = "linux")]
 use rust_i18n::t;
 use tokio::sync::mpsc::UnboundedSender;
 use zone_core::HotkeySettings;
@@ -27,6 +28,8 @@ pub(crate) enum Action {
 impl Action {
     const ALL: [Self; 2] = [Self::ToggleWindow, Self::ToggleSystemProxy];
 
+    /// The id the portal knows the shortcut by.
+    #[cfg(target_os = "linux")]
     const fn id(self) -> &'static str {
         match self {
             Self::ToggleWindow => "toggle-window",
@@ -34,10 +37,13 @@ impl Action {
         }
     }
 
+    #[cfg(target_os = "linux")]
     fn from_id(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|action| action.id() == id)
     }
 
+    /// What the portal's consent dialog calls the shortcut.
+    #[cfg(target_os = "linux")]
     fn description(self) -> String {
         match self {
             Self::ToggleWindow => t!("hotkey.toggle_window").into(),
@@ -78,6 +84,7 @@ pub(super) enum Report {
 
 /// `Ctrl+Alt+P` in the portal's trigger syntax: `CTRL+ALT+p` (modifiers upper-case, `LOGO` for
 /// the Super key, keys as XKB names).
+#[cfg(target_os = "linux")]
 fn portal_trigger(accelerator: &str) -> String {
     accelerator
         .split('+')
@@ -262,6 +269,7 @@ mod tests {
     use super::*;
     use crate::bridge::shortcuts::Why;
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn portal_triggers() {
         assert_eq!(
