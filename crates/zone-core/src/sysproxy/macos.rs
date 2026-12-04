@@ -255,8 +255,10 @@ mod tests {
 
     use super::*;
 
+    mod properties;
+
     /// What the fake `networksetup` does with an empty server, which its manual does not cover.
-    #[derive(Debug, Clone, Copy)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum EmptyServer {
         Stored,
         Refused,
