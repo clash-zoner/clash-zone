@@ -229,6 +229,7 @@ proxies.timeout: Zaman aşımı
 proxies.untested: Test edilmedi
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "Sağlayıcılar (%{count})"
+proxies.providers_title: Sağlayıcılar
 proxies.provider_proxies: "%{count} proxy"
 proxies.provider_updated: "Son güncelleme: %{time}"
 proxies.provider_never: Hiç güncellenmedi

@@ -6,7 +6,6 @@
 use std::collections::HashMap;
 
 use gpui_kit::{Pixels, px};
-use mihomo_client::Vehicle;
 
 use crate::store::{DelayState, Store};
 
@@ -18,12 +17,6 @@ pub const CARD_HEIGHT: f32 = 52.;
 pub const GROUP_ROW: f32 = 64.;
 /// A row of member cards with the gap below it.
 const MEMBER_ROW: f32 = CARD_HEIGHT + GAP;
-/// The providers header with the gap above it.
-pub const PROVIDERS_ROW: f32 = 48.;
-/// A provider card's height.
-pub const PROVIDER_HEIGHT: f32 = 68.;
-/// A provider card with the gap below it.
-const PROVIDER_ROW: f32 = PROVIDER_HEIGHT + GAP;
 
 /// The order members are listed in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -40,7 +33,7 @@ impl Sort {
     pub const ALL: [Self; 3] = [Self::Config, Self::Name, Self::Delay];
 }
 
-/// Whether a section shows what is under its header.
+/// Whether a group shows its members under its header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fold {
     Expanded,
@@ -66,15 +59,7 @@ pub enum Row {
         fold: Fold,
     },
     /// Up to one row of cards of an expanded group, in the order they are shown.
-    Members {
-        group: String,
-        members: Vec<String>,
-    },
-    ProvidersHeader {
-        count: usize,
-        fold: Fold,
-    },
-    Provider(String),
+    Members { group: String, members: Vec<String> },
 }
 
 impl Row {
@@ -82,48 +67,27 @@ impl Row {
         px(match self {
             Self::Group { .. } => GROUP_ROW,
             Self::Members { .. } => MEMBER_ROW,
-            Self::ProvidersHeader { .. } => PROVIDERS_ROW,
-            Self::Provider(_) => PROVIDER_ROW,
         })
     }
 }
 
-/// What the toolbar and the section headers decide about the rows.
+/// What the toolbar and the group headers decide about the rows.
 pub struct Query<'a> {
     /// The filter text; members whose name contains it, ignoring case, are kept.
     pub filter: &'a str,
     pub sort: Sort,
     /// The groups the user folded or unfolded; the first group starts open and the rest closed.
     pub folds: &'a HashMap<String, Fold>,
-    pub providers: Fold,
     /// How many member cards fit in a row.
     pub columns: usize,
 }
 
-/// The rows to draw: the providers section, then each group that has a match for the filter, with
-/// the members of the unfolded ones in rows of `columns`.
+/// The rows to draw: each group that has a match for the filter, with the members of the
+/// unfolded ones in rows of `columns`.
 pub fn rows(store: &Store, query: &Query) -> Vec<Row> {
     let needle = query.filter.trim().to_lowercase();
     let columns = query.columns.max(1);
-    let providers: Vec<&String> = store
-        .proxy_providers
-        .iter()
-        .filter(|(_, provider)| provider.vehicle != Vehicle::Compatible)
-        .map(|(name, _)| name)
-        .collect();
-    let providers_section = match providers.is_empty() {
-        true => Vec::new(),
-        false => std::iter::once(Row::ProvidersHeader {
-            count: providers.len(),
-            fold: query.providers,
-        })
-        .chain(match query.providers {
-            Fold::Expanded => providers.into_iter().cloned().map(Row::Provider).collect(),
-            Fold::Collapsed => Vec::new(),
-        })
-        .collect(),
-    };
-    let groups = store
+    store
         .groups()
         .into_iter()
         .enumerate()
@@ -179,8 +143,8 @@ pub fn rows(store: &Store, query: &Query) -> Vec<Row> {
                 std::iter::once(header).chain(body).collect::<Vec<_>>()
             })
         })
-        .flatten();
-    providers_section.into_iter().chain(groups).collect()
+        .flatten()
+        .collect()
 }
 
 #[cfg(test)]
@@ -245,8 +209,6 @@ mod tests {
             .map(|row| match row {
                 Row::Group { name, shown, fold } => format!("{name}:{shown}:{fold:?}"),
                 Row::Members { members, .. } => members.join(","),
-                Row::ProvidersHeader { count, .. } => format!("providers:{count}"),
-                Row::Provider(name) => format!("provider:{name}"),
             })
             .collect()
     }
@@ -261,7 +223,6 @@ mod tests {
             filter,
             sort,
             folds,
-            providers: Fold::Collapsed,
             columns,
         }
     }

@@ -229,6 +229,7 @@ proxies.timeout: Tempo esgotado
 proxies.untested: Não testado
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "Provedores (%{count})"
+proxies.providers_title: Provedores
 proxies.provider_proxies: "%{count} proxies"
 proxies.provider_updated: "Atualizado em %{time}"
 proxies.provider_never: Nunca atualizado

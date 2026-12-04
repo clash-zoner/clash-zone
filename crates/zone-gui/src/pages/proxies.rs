@@ -1,7 +1,7 @@
-//! Proxies: groups and their members, selection, delay tests, providers.
+//! Proxies: groups and their members, selection, delay tests, and a sheet of the providers.
 //!
-//! The page is one virtual list of [`layout::Row`]s (group headers, rows of member cards, the
-//! providers section), so a group of thousands of members costs only the rows on screen.
+//! The page is one virtual list of [`layout::Row`]s (group headers and rows of member cards), so
+//! a group of thousands of members costs only the rows on screen.
 
 mod group;
 mod layout;
@@ -52,7 +52,6 @@ pub struct State {
     sort: Sort,
     /// The groups the user folded or unfolded; the others take the default.
     folds: HashMap<String, Fold>,
-    providers: Fold,
     /// The rows of the last frame, which the list reads while it draws.
     rows: Rc<Vec<Row>>,
     scroll: VirtualListScrollHandle,
@@ -101,7 +100,6 @@ impl State {
             sort_select,
             sort: Sort::default(),
             folds: HashMap::new(),
-            providers: Fold::Collapsed,
             rows: Rc::default(),
             scroll: VirtualListScrollHandle::new(),
             _subscriptions: subscriptions,
@@ -195,11 +193,10 @@ pub fn render(
                     filter: &filter,
                     sort: state.sort,
                     folds: &state.folds,
-                    providers: state.providers,
                     columns,
                 },
             ));
-            let page = page.child(toolbar::toolbar(state, cx));
+            let page = page.child(toolbar::toolbar(state, store, cx));
             match (state.rows.is_empty(), filter.trim().is_empty()) {
                 (true, true) => page
                     .child(
@@ -254,10 +251,6 @@ pub fn render(
                                     Row::Members { group, members } => {
                                         group::members(store, group, members, columns, cx)
                                     }
-                                    Row::ProvidersHeader { count, fold } => {
-                                        providers::header(*count, *fold, cx)
-                                    }
-                                    Row::Provider(name) => providers::card(store, name, cx),
                                 })
                                 .collect::<Vec<AnyElement>>()
                         },

@@ -229,6 +229,7 @@ proxies.timeout: انتهت المهلة
 proxies.untested: لم يُختبر
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "مصادر الوكلاء (%{count})"
+proxies.providers_title: مصادر الوكلاء
 proxies.provider_proxies: "الوكلاء: %{count}"
 proxies.provider_updated: "آخر تحديث: %{time}"
 proxies.provider_never: لم يُحدَّث قط

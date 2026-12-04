@@ -229,6 +229,7 @@ proxies.timeout: 逾時
 proxies.untested: 未測速
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "代理集（%{count}）"
+proxies.providers_title: 代理集
 proxies.provider_proxies: "%{count} 個代理"
 proxies.provider_updated: "更新於 %{time}"
 proxies.provider_never: 從未更新

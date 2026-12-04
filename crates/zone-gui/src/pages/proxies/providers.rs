@@ -1,10 +1,11 @@
-//! The providers section: where each provider's proxies come from, and how to refresh them.
+//! The providers sheet: where each provider's proxies come from, and how to refresh them. A
+//! button in the page's header opens it.
 
 use gpui_kit::{
-    AnyElement, Context, IntoElement, Role, SharedString,
+    App, ClickEvent, Context, Entity, IntoElement, Render, SharedString, Subscription, Window,
     assets::IconName,
     base::TestSupportExt as _,
-    component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, button::Button},
+    component::{ActiveTheme as _, Sizable as _, StyledExt as _, WindowExt as _, button::Button},
     div,
     prelude::*,
     px,
@@ -12,51 +13,66 @@ use gpui_kit::{
 use mihomo_client::Vehicle;
 use rust_i18n::t;
 
-use super::layout::{Fold, PROVIDER_HEIGHT, PROVIDERS_ROW};
-use crate::{app::AppView, bridge::Command, format, store::Store};
+use crate::{
+    app::AppView,
+    bridge::{Command, Commands},
+    format,
+    store::Store,
+};
 
-/// The section's header, which folds and unfolds it.
-pub(super) fn header(count: usize, fold: Fold, cx: &Context<AppView>) -> AnyElement {
-    let expanded = matches!(fold, Fold::Expanded);
-    let label = t!("proxies.providers", count = count);
-    div()
-        .w_full()
-        .h(px(PROVIDERS_ROW))
-        .px_6()
-        .pt_3()
-        .child(
-            div()
-                .id("providers-toggle")
-                .test_support()
-                .accessibility_id("providers-toggle")
-                .role(Role::Button)
-                .aria_label(label.to_string())
-                .aria_expanded(expanded)
-                .h_flex()
-                .size_full()
-                .items_center()
-                .gap_2()
-                .border_b_1()
-                .border_color(cx.theme().border)
-                .cursor_pointer()
-                .child(
-                    Icon::new(match expanded {
-                        true => IconName::ChevronDown,
-                        false => IconName::ChevronRight,
-                    })
-                    .size_4()
-                    .text_color(cx.theme().muted_foreground),
-                )
-                .child(div().font_medium().child(label.to_string()))
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    view.pages
-                        .proxies
-                        .iter_mut()
-                        .for_each(|state| state.providers = fold.flipped());
-                    cx.notify();
-                })),
-        )
-        .into_any_element()
+/// The providers the sheet lists: mihomo also reports every group as a compatible provider,
+/// which is not one here.
+fn names(store: &Store) -> impl Iterator<Item = &String> {
+    store
+        .proxy_providers
+        .iter()
+        .filter(|(_, provider)| provider.vehicle != Vehicle::Compatible)
+        .map(|(name, _)| name)
+}
+
+/// The header's button that opens the sheet; none while there are no providers.
+pub(super) fn button(store: &Store, cx: &Context<AppView>) -> Option<Button> {
+    let count = names(store).count();
+    (count > 0).then(|| {
+        Button::new("proxies-providers")
+            .accessibility_id("proxies-providers")
+            .icon(IconName::Network)
+            .label(t!("proxies.providers", count = count))
+            .on_click(cx.listener(|view, _, window, cx| {
+                let (store, commands) = (view.store.clone(), view.commands.clone());
+                let list = cx.new(|cx| List {
+                    _store_changed: cx.observe(&store, |_, _, cx| cx.notify()),
+                    store,
+                    commands,
+                });
+                window.open_sheet(cx, move |sheet, _, _| {
+                    sheet
+                        .title(t!("proxies.providers_title").to_string())
+                        .size(px(520.))
+                        .child(list.clone())
+                })
+            }))
+    })
+}
+
+/// The sheet's list. It is a view of its own that follows the store, because the sheet's builder
+/// does not run again when the store changes, and an update changes what a provider shows.
+struct List {
+    store: Entity<Store>,
+    commands: Commands,
+    _store_changed: Subscription,
+}
+
+impl Render for List {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let store = self.store.read(cx);
+        div()
+            .id("providers")
+            .v_flex()
+            .gap_2()
+            .pb_4()
+            .children(names(store).map(|name| card(store, name, &self.commands, cx)))
+    }
 }
 
 /// The civil date of a Unix time in UTC, as `year-month-day`.
@@ -81,10 +97,8 @@ fn date(unix: i64) -> String {
 
 /// A provider: its name, source and size, when it was refreshed, its subscription, and the
 /// actions that update it or check the health of its proxies.
-pub(super) fn card(store: &Store, name: &str, cx: &Context<AppView>) -> AnyElement {
-    let Some(provider) = store.proxy_providers.get(name) else {
-        return div().into_any_element();
-    };
+fn card(store: &Store, name: &str, commands: &Commands, cx: &App) -> impl IntoElement {
+    let provider = &store.proxy_providers[name];
     let theme = cx.theme();
     let vehicle = match provider.vehicle {
         Vehicle::Http => "HTTP",
@@ -124,101 +138,85 @@ pub(super) fn card(store: &Store, name: &str, cx: &Context<AppView>) -> AnyEleme
         .join(" · ");
     let [update_id, check_id] = ["provider-update", "provider-healthcheck"]
         .map(|prefix| SharedString::from(format!("{prefix}-{name}")));
-    let update = {
-        let name = name.to_owned();
-        cx.listener(move |view, _, _, _| {
-            view.commands
-                .send(Command::UpdateProxyProvider(name.clone()));
-        })
-    };
-    let check = {
-        let name = name.to_owned();
-        cx.listener(move |view, _, _, _| {
-            view.commands
-                .send(Command::HealthcheckProxyProvider(name.clone()));
-        })
-    };
+    let [update, check] = [
+        Command::UpdateProxyProvider(name.to_owned()),
+        Command::HealthcheckProxyProvider(name.to_owned()),
+    ]
+    .map(|command| {
+        let commands = commands.clone();
+        move |_: &ClickEvent, _: &mut Window, _: &mut App| commands.send(command.clone())
+    });
     div()
-        .w_full()
-        .px_6()
+        .id(SharedString::from(format!("provider-{name}")))
+        .test_support()
+        .accessibility_id(format!("provider-{name}"))
+        .aria_label(format!("{name} · {vehicle} · {details}"))
+        .h_flex()
+        .items_center()
+        .gap_3()
+        .p_3()
+        .rounded_lg()
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.background)
         .child(
             div()
-                .id(SharedString::from(format!("provider-{name}")))
-                .test_support()
-                .accessibility_id(format!("provider-{name}"))
-                .aria_label(format!("{name} · {vehicle} · {details}"))
-                .h_flex()
-                .h(px(PROVIDER_HEIGHT))
-                .items_center()
-                .gap_3()
-                .px_3()
-                .rounded_lg()
-                .border_1()
-                .border_color(theme.border)
-                .bg(theme.background)
+                .v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_1()
                 .child(
                     div()
-                        .v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .gap_1()
+                        .h_flex()
+                        .items_center()
+                        .gap_2()
+                        .child(div().font_medium().truncate().child(name.to_owned()))
                         .child(
                             div()
-                                .h_flex()
-                                .items_center()
-                                .gap_2()
-                                .child(div().font_medium().truncate().child(name.to_owned()))
-                                .child(
-                                    div()
-                                        .flex_shrink_0()
-                                        .px_2()
-                                        .py(px(2.))
-                                        .rounded_md()
-                                        .text_xs()
-                                        .border_1()
-                                        .border_color(theme.border)
-                                        .child(vehicle),
-                                )
-                                .child(
-                                    div()
-                                        .flex_shrink_0()
-                                        .text_xs()
-                                        .text_color(theme.muted_foreground)
-                                        .child(
-                                            t!(
-                                                "proxies.provider_proxies",
-                                                count = provider.proxies.len()
-                                            )
-                                            .to_string(),
-                                        ),
-                                ),
+                                .flex_shrink_0()
+                                .px_2()
+                                .py(px(2.))
+                                .rounded_md()
+                                .text_xs()
+                                .border_1()
+                                .border_color(theme.border)
+                                .child(vehicle),
                         )
                         .child(
                             div()
-                                .truncate()
+                                .flex_shrink_0()
                                 .text_xs()
                                 .text_color(theme.muted_foreground)
-                                .child(details),
+                                .child(
+                                    t!("proxies.provider_proxies", count = provider.proxies.len())
+                                        .to_string(),
+                                ),
                         ),
                 )
                 .child(
-                    Button::new(update_id.clone())
-                        .accessibility_id(update_id)
-                        .small()
-                        .icon(IconName::RefreshCw)
-                        .label(t!("proxies.provider_update"))
-                        .on_click(update),
-                )
-                .child(
-                    Button::new(check_id.clone())
-                        .accessibility_id(check_id)
-                        .small()
-                        .icon(IconName::Activity)
-                        .label(t!("proxies.provider_healthcheck"))
-                        .on_click(check),
+                    div()
+                        .truncate()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(details),
                 ),
         )
-        .into_any_element()
+        .child(
+            Button::new(update_id.clone())
+                .accessibility_id(update_id)
+                .small()
+                .icon(IconName::RefreshCw)
+                .label(t!("proxies.provider_update"))
+                .on_click(update),
+        )
+        .child(
+            Button::new(check_id.clone())
+                .accessibility_id(check_id)
+                .small()
+                .icon(IconName::Activity)
+                .label(t!("proxies.provider_healthcheck"))
+                .on_click(check),
+        )
 }
 
 #[cfg(test)]

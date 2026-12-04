@@ -229,6 +229,7 @@ proxies.timeout: اتمام مهلت
 proxies.untested: تست‌نشده
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "مجموعه‌های پروکسی (%{count})"
+proxies.providers_title: مجموعه‌های پروکسی
 proxies.provider_proxies: "%{count} پروکسی"
 proxies.provider_updated: "به‌روزرسانی در %{time}"
 proxies.provider_never: هرگز به‌روزرسانی نشده

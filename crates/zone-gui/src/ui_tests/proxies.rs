@@ -335,29 +335,36 @@ fn provider(name: &str, vehicle: Vehicle, subscription: Option<SubscriptionInfo>
     }
 }
 
-#[gpui_kit::test]
-fn providers_list_with_subscription_info_and_send_their_actions(cx: &mut TestAppContext) {
-    let mut ui = open_page(cx);
-    ui.receive(Event::ProxyProviders(BTreeMap::from([
-        (
-            "sub".into(),
-            provider(
-                "sub",
-                Vehicle::Http,
-                Some(SubscriptionInfo {
-                    upload: 1024 * 1024,
-                    download: 2 * 1024 * 1024,
-                    total: 10 * 1024 * 1024 * 1024,
-                    // 2027-01-01 00:00:00 UTC.
-                    expire: 1_798_761_600,
-                }),
-            ),
-        ),
-        // mihomo lists every group as a compatible provider; those are not providers here.
+/// An HTTP provider `sub` with subscription info, and the compatible provider mihomo lists for
+/// every group, which is not a provider here.
+fn providers(updated_at: &str) -> Event {
+    let sub = ProxyProvider {
+        updated_at: updated_at.into(),
+        ..provider(
+            "sub",
+            Vehicle::Http,
+            Some(SubscriptionInfo {
+                upload: 1024 * 1024,
+                download: 2 * 1024 * 1024,
+                total: 10 * 1024 * 1024 * 1024,
+                // 2027-01-01 00:00:00 UTC.
+                expire: 1_798_761_600,
+            }),
+        )
+    };
+    Event::ProxyProviders(BTreeMap::from([
+        ("sub".into(), sub),
         ("Pick".into(), provider("Pick", Vehicle::Compatible, None)),
-    ])));
-    let hidden = ui.try_find("provider-sub").is_none();
-    ui.click("providers-toggle");
+    ]))
+}
+
+#[gpui_kit::test]
+fn providers_open_in_a_sheet_from_the_header_and_send_their_actions(cx: &mut TestAppContext) {
+    let mut ui = open_page(cx);
+    let without_providers = ui.try_find("proxies-providers").is_some();
+    ui.receive(providers("2026-12-01T10:30:15.123+08:00"));
+    let in_the_list = ui.try_find("provider-sub").is_some();
+    ui.click("proxies-providers");
     let listed = (
         label(&mut ui, "provider-sub"),
         ui.try_find("provider-Pick").is_none(),
@@ -366,10 +373,19 @@ fn providers_list_with_subscription_info_and_send_their_actions(cx: &mut TestApp
     let update = ui.sent();
     ui.click("provider-healthcheck-sub");
     let healthcheck = ui.sent();
+    ui.receive(providers("2026-12-02T08:00:00.000+08:00"));
     assert_eq!(
-        (hidden, listed, update, healthcheck),
         (
-            true,
+            without_providers,
+            in_the_list,
+            listed,
+            update,
+            healthcheck,
+            label(&mut ui, "provider-sub"),
+        ),
+        (
+            false,
+            false,
             (
                 Some(
                     "sub · HTTP · Updated 2026-12-01 10:30 · 3.0 MB of 10.0 GB used · Expires 2027-01-01"
@@ -379,6 +395,10 @@ fn providers_list_with_subscription_info_and_send_their_actions(cx: &mut TestApp
             ),
             vec![Command::UpdateProxyProvider("sub".into())],
             vec![Command::HealthcheckProxyProvider("sub".into())],
+            Some(
+                "sub · HTTP · Updated 2026-12-02 08:00 · 3.0 MB of 10.0 GB used · Expires 2027-01-01"
+                    .into()
+            ),
         )
     );
 }

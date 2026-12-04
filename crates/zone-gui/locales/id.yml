@@ -229,6 +229,7 @@ proxies.timeout: Waktu habis
 proxies.untested: Belum diuji
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "Penyedia (%{count})"
+proxies.providers_title: Penyedia
 proxies.provider_proxies: "%{count} proksi"
 proxies.provider_updated: "Diperbarui %{time}"
 proxies.provider_never: Belum pernah diperbarui

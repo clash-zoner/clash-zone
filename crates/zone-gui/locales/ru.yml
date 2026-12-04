@@ -229,6 +229,7 @@ proxies.timeout: Тайм-аут
 proxies.untested: Не проверено
 proxies.delay_ms: "%{ms} мс"
 proxies.providers: "Провайдеры (%{count})"
+proxies.providers_title: Провайдеры
 proxies.provider_proxies: "Прокси: %{count}"
 proxies.provider_updated: "Обновлён: %{time}"
 proxies.provider_never: Не обновлялся

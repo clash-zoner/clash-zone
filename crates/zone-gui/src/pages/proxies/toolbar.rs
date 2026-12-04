@@ -1,4 +1,4 @@
-//! The row above the list: filter, sort and "Test all".
+//! The row above the list: filter, sort, the providers sheet and "Test all".
 
 use gpui_kit::{
     Context, IntoElement, SharedString,
@@ -19,8 +19,9 @@ use rust_i18n::t;
 use super::{
     State, group,
     layout::{Row, Sort},
+    providers,
 };
-use crate::app::AppView;
+use crate::{app::AppView, store::Store};
 
 /// A sort order as the sort select lists it, named in the interface language when it is drawn.
 #[derive(Debug, Clone)]
@@ -43,8 +44,9 @@ impl SearchableListItem for SortChoice {
     }
 }
 
-/// The filter, the sort order, and the button that tests every group on the page.
-pub(super) fn toolbar(state: &State, cx: &Context<AppView>) -> impl IntoElement {
+/// The filter, the sort order, the button that opens the providers while there are any, and the
+/// one that tests every group on the page.
+pub(super) fn toolbar(state: &State, store: &Store, cx: &Context<AppView>) -> impl IntoElement {
     let filter_label = t!("proxies.filter_placeholder").to_string();
     let test_all = cx.listener(|view, _, _, cx| {
         let groups: Vec<String> = view
@@ -54,7 +56,7 @@ pub(super) fn toolbar(state: &State, cx: &Context<AppView>) -> impl IntoElement 
             .flat_map(|state| state.rows.iter())
             .filter_map(|row| match row {
                 Row::Group { name, .. } => Some(name.clone()),
-                Row::Members { .. } | Row::ProvidersHeader { .. } | Row::Provider(_) => None,
+                Row::Members { .. } => None,
             })
             .collect();
         groups
@@ -89,6 +91,7 @@ pub(super) fn toolbar(state: &State, cx: &Context<AppView>) -> impl IntoElement 
             ),
         )
         .child(div().flex_1())
+        .children(providers::button(store, cx))
         .child(
             Button::new("test-all")
                 .accessibility_id("test-all")

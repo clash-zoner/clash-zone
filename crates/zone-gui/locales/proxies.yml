@@ -70,6 +70,9 @@ proxies.delay_ms:
 proxies.providers:
   en: "Providers (%{count})"
   zh-CN: "代理集合（%{count}）"
+proxies.providers_title:
+  en: Providers
+  zh-CN: 代理集合
 proxies.provider_proxies:
   en: "%{count} proxies"
   zh-CN: "%{count} 个代理"

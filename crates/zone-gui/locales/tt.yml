@@ -229,6 +229,7 @@ proxies.timeout: Вакыт чыкты
 proxies.untested: Тикшерелмәгән
 proxies.delay_ms: "%{ms} мс"
 proxies.providers: "Прокси чыганаклары (%{count})"
+proxies.providers_title: Прокси чыганаклары
 proxies.provider_proxies: "%{count} прокси"
 proxies.provider_updated: "Яңартылды: %{time}"
 proxies.provider_never: Беркайчан да яңартылмаган
