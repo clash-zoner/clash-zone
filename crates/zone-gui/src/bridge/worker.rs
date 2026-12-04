@@ -258,13 +258,22 @@ impl Worker {
         }
     }
 
-    fn on_core_event(&self, event: CoreEvent) {
+    async fn on_core_event(&mut self, event: CoreEvent) {
         match event {
-            CoreEvent::ProfileUpdated { .. } => {
-                if let Some(session) = &self.session {
-                    self.send(profiles_event(session));
+            // A scheduled update of the running profile reloaded the core: its groups, nodes and
+            // rules are new, as after an update the user asked for.
+            CoreEvent::ProfileUpdated { id } => match &self.session {
+                Some(session)
+                    if session
+                        .profiles()
+                        .active()
+                        .is_some_and(|active| active.id == id) =>
+                {
+                    self.after_profile_change().await;
                 }
-            }
+                Some(session) => self.send(profiles_event(session)),
+                None => {}
+            },
             CoreEvent::ProfileUpdateFailed { id, reason } => {
                 let name = self
                     .session
@@ -371,8 +380,12 @@ pub(super) async fn run(
                 }
                 Some(received) = async { Some(core_events.as_mut()?.recv().await) } => {
                     match received {
-                        Ok(event) => worker.on_core_event(event),
-                        Err(broadcast::error::RecvError::Lagged(_)) => worker.publish_session(),
+                        Ok(event) => worker.on_core_event(event).await,
+                        // What was missed may be an update that reloaded the core.
+                        Err(broadcast::error::RecvError::Lagged(_)) => {
+                            worker.publish_session();
+                            worker.refresh_all(&RUNNING_CONFIG).await;
+                        }
                         Err(broadcast::error::RecvError::Closed) => core_events = None,
                     }
                     Turn::Continue

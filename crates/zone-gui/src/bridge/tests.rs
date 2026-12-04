@@ -37,6 +37,7 @@ mod feeds;
 mod generation;
 mod probes;
 mod quit;
+mod scheduled;
 mod settings;
 
 fn free_port() -> u16 {

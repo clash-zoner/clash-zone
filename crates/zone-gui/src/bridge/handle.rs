@@ -404,7 +404,7 @@ impl Worker {
         }
     }
 
-    async fn after_profile_change(&mut self) {
+    pub(super) async fn after_profile_change(&mut self) {
         if let Some(session) = &self.session {
             self.send(profiles_event(session));
             self.tray.update(session);
