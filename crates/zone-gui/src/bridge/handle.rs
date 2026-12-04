@@ -1,8 +1,7 @@
 //! What the worker does for each command.
 
-use std::{fmt::Display, time::Duration};
+use std::fmt::Display;
 
-use mihomo_client::DelayTest;
 use rust_i18n::t;
 use zone_core::{
     DeepLink, IpInfoClient, Session, Switch, UnlockProbe, UnlockRunner, WebDavClient,
@@ -11,15 +10,9 @@ use zone_core::{
 
 use super::{
     autostart,
-    protocol::{Command, Data, DelayTarget, EditTarget, Event, Severity, WindowRequest},
+    protocol::{Command, Data, EditTarget, Event, Severity, WindowRequest},
     worker::{RUNNING_CONFIG, Worker, profiles_event},
 };
-
-/// The page every delay test fetches through the proxy.
-const DELAY_URL: &str = "https://www.gstatic.com/generate_204";
-const DELAY_TIMEOUT: Duration = Duration::from_secs(5);
-/// How many delay tests may run at once.
-pub(super) const DELAY_TESTS_AT_ONCE: usize = 10;
 
 /// Written the first time a profile's overlay is opened, so the format explains itself.
 const OVERLAY_TEMPLATE: &str = "\
@@ -401,58 +394,6 @@ impl Worker {
                 .restart_all(session.client(), &self.core.replies());
         }
         self.refresh_all(&RUNNING_CONFIG).await;
-    }
-
-    /// Run a delay test in the background and report a result for every name it covers, a
-    /// failure included, so nothing stays shown as being tested. At most
-    /// [`DELAY_TESTS_AT_ONCE`] tests run together, however many groups "test all" starts.
-    ///
-    /// The results go out only while the core tested is still the worker's. mihomo also adds
-    /// them to each proxy's history, which the worker fetches in turn, so this snapshot cannot
-    /// overtake one the worker took after a switch.
-    fn test_delay(&self, target: DelayTarget) {
-        let client = self
-            .session
-            .as_ref()
-            .map(|session| session.client().clone());
-        let replies = self.core.replies();
-        let requeue = self.requeue.clone();
-        let permits = std::sync::Arc::clone(&self.delay_tests);
-        let test = DelayTest::new(DELAY_URL, DELAY_TIMEOUT);
-        tokio::spawn(async move {
-            let _permit = permits.acquire_owned().await;
-            let results: Vec<(String, Option<u16>)> = match (target, &client) {
-                (DelayTarget::Proxy(name), Some(client)) => {
-                    let delay = client
-                        .proxy_delay(&name, &test)
-                        .await
-                        .ok()
-                        .map(|delay| delay.delay);
-                    vec![(name, delay)]
-                }
-                (DelayTarget::Group { group, members }, Some(client)) => {
-                    let measured = client.group_delay(&group, &test).await.unwrap_or_default();
-                    members
-                        .into_iter()
-                        .map(|member| {
-                            let delay = measured.get(&member).copied();
-                            (member, delay)
-                        })
-                        .collect()
-                }
-                (DelayTarget::Proxy(name), None) => vec![(name, None)],
-                (DelayTarget::Group { members, .. }, None) => {
-                    members.into_iter().map(|member| (member, None)).collect()
-                }
-            };
-            let at = jiff::Timestamp::now();
-            results.into_iter().for_each(|(name, delay)| {
-                let _ = replies.send(Event::Delay { name, delay, at });
-            });
-            if client.is_some() {
-                let _ = requeue.send(Command::Refresh(Data::Proxies));
-            }
-        });
     }
 }
 

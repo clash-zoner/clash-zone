@@ -32,6 +32,8 @@ use super::{
 };
 use crate::store::Store;
 
+mod probes;
+
 fn free_port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
@@ -195,28 +197,75 @@ async fn a_save_sent_just_before_quitting_is_written_without_its_core_change() {
     );
 }
 
-/// A stand-in for an attached core's HTTP controller: its version, its `proxies`, and a delay
-/// test that answers after `delay_after`. The paths it was asked for are logged.
+/// How a [`FakeCore`] answers.
+#[derive(Clone, Copy)]
+struct Answers {
+    /// The body of `/proxies`; `/proxies/{name}` answers with its entry.
+    proxies: &'static str,
+    /// How long a delay test takes.
+    delay_after: Duration,
+}
+
+/// A stand-in for an attached core's HTTP controller: its version, its `proxies`, and delay
+/// tests that answer 42 ms. The request targets it was asked for are logged, and the most delay
+/// tests it was running at once are counted.
 struct FakeCore {
     url: String,
     log: Arc<Mutex<Vec<String>>>,
+    delays: Arc<Mutex<InFlight>>,
     task: JoinHandle<()>,
+}
+
+/// Delay tests running now, and the most that ran at once.
+#[derive(Debug, Default)]
+struct InFlight {
+    now: usize,
+    most: usize,
 }
 
 impl FakeCore {
     async fn start(proxies: &'static str, delay_after: Duration) -> Self {
+        Self::answering(Answers {
+            proxies,
+            delay_after,
+        })
+        .await
+    }
+
+    async fn answering(answers: Answers) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let log = Arc::<Mutex<Vec<String>>>::default();
+        let delays = Arc::<Mutex<InFlight>>::default();
         let task = tokio::spawn({
-            let log = Arc::clone(&log);
+            let (log, delays) = (Arc::clone(&log), Arc::clone(&delays));
             async move {
                 while let Ok((stream, _)) = listener.accept().await {
-                    tokio::spawn(answer(stream, proxies, delay_after, Arc::clone(&log)));
+                    tokio::spawn(answer(
+                        stream,
+                        answers,
+                        Arc::clone(&log),
+                        Arc::clone(&delays),
+                    ));
                 }
             }
         });
-        Self { url, log, task }
+        Self {
+            url,
+            log,
+            delays,
+            task,
+        }
+    }
+
+    /// The request targets logged so far, path and query.
+    fn asked(&self) -> Vec<String> {
+        self.log.lock().unwrap().clone()
+    }
+
+    /// The most delay tests that ran at once.
+    fn most_delays_at_once(&self) -> usize {
+        self.delays.lock().unwrap().most
     }
 
     fn attached(&self) -> CoreSource {
@@ -230,7 +279,11 @@ impl FakeCore {
     }
 
     fn asked_for(&self, path: &str) -> bool {
-        self.log.lock().unwrap().iter().any(|asked| asked == path)
+        self.log
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|asked| asked.split('?').next() == Some(path))
     }
 }
 
@@ -242,9 +295,9 @@ impl Drop for FakeCore {
 
 async fn answer(
     mut stream: TcpStream,
-    proxies: &'static str,
-    delay_after: Duration,
+    answers: Answers,
     log: Arc<Mutex<Vec<String>>>,
+    delays: Arc<Mutex<InFlight>>,
 ) {
     let mut head = Vec::new();
     while !head.windows(4).any(|window| window == b"\r\n\r\n") {
@@ -255,21 +308,34 @@ async fn answer(
         }
     }
     let head = String::from_utf8_lossy(&head).into_owned();
-    let path = head
-        .split(' ')
-        .nth(1)
-        .and_then(|target| target.split('?').next())
-        .unwrap_or_default()
-        .to_owned();
-    log.lock().unwrap().push(path.clone());
-    let (status, body) = match path.as_str() {
-        "/version" => ("200 OK", r#"{"meta":true,"version":"v1.19.0"}"#),
-        "/proxies" => ("200 OK", proxies),
+    let target = head.split(' ').nth(1).unwrap_or_default().to_owned();
+    log.lock().unwrap().push(target.clone());
+    let path = target.split('?').next().unwrap_or_default();
+    let one_proxy = |name: &str| {
+        serde_json::from_str::<serde_json::Value>(answers.proxies)
+            .ok()
+            .and_then(|all| all["proxies"].get(name).map(ToString::to_string))
+    };
+    let (status, body) = match path {
+        "/version" => ("200 OK", r#"{"meta":true,"version":"v1.19.0"}"#.to_owned()),
         delay if delay.ends_with("/delay") => {
-            tokio::time::sleep(delay_after).await;
-            ("200 OK", r#"{"delay":42}"#)
+            {
+                let mut delays = delays.lock().unwrap();
+                delays.now += 1;
+                delays.most = delays.most.max(delays.now);
+            }
+            tokio::time::sleep(answers.delay_after).await;
+            delays.lock().unwrap().now -= 1;
+            ("200 OK", r#"{"delay":42}"#.to_owned())
         }
-        _ => ("404 Not Found", r#"{"message":"Resource not found"}"#),
+        data => match (data, data.strip_prefix("/proxies/").and_then(one_proxy)) {
+            ("/proxies", _) => ("200 OK", answers.proxies.to_owned()),
+            (_, Some(proxy)) => ("200 OK", proxy),
+            (_, None) => (
+                "404 Not Found",
+                r#"{"message":"Resource not found"}"#.to_owned(),
+            ),
+        },
     };
     let length = body.len();
     let reply = format!(

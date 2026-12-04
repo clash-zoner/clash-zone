@@ -47,8 +47,9 @@ pub enum Feed {
 pub enum DelayTarget {
     /// One proxy or group, by name.
     Proxy(String),
-    /// Every member of a group at once. `members` are the ones the window shows as being
-    /// tested; each gets a result, a failed one included, so none stays "testing".
+    /// Every member of a group, each on its own (see `bridge::delay`). `members` are the ones the
+    /// window shows as being tested; each gets a result, a failed one included, so none stays
+    /// "testing".
     Group { group: String, members: Vec<String> },
 }
 

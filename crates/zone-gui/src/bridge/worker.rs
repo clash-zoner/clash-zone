@@ -307,7 +307,7 @@ pub(super) async fn run(
         bound_hotkeys: None,
         hotkey_presses,
         delay_tests: std::sync::Arc::new(tokio::sync::Semaphore::new(
-            super::handle::DELAY_TESTS_AT_ONCE,
+            super::delay::DELAY_TESTS_AT_ONCE,
         )),
         last_scheduled_backup: None,
         critical: critical.clone(),
