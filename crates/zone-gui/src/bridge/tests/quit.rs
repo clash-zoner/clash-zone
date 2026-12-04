@@ -1,13 +1,14 @@
-//! Quitting on a signal (`specs/Quit.tla`): the worker waits for the window to save its drafts
-//! and stop it, unless the window does not.
+//! Quitting (`specs/Quit.tla`): on a signal, the worker waits for the window to save its drafts
+//! and stop it, unless the window does not; a quit the app did not start keeps to its deadline.
 
 use std::time::{Duration, Instant};
 
+use tokio::sync::{mpsc::unbounded_channel, watch};
 use zone_core::{AppPaths, CoreSettings, CoreState, Settings, UiSettings};
 
 use super::{FakeCore, Window, free_port, start};
 use crate::bridge::{
-    Command, Event, WindowRequest,
+    BridgeThread, Command, Commands, Event, WindowRequest, run_until_abandoned,
     stop::{Lifecycle, SIGNAL_GRACE},
 };
 
@@ -151,4 +152,36 @@ async fn a_second_signal_stops_the_worker_at_once() {
 async fn a_signal_with_no_window_left_stops_the_worker_at_once() {
     let took = stopped_without_the_window(Unanswered::Gone).await;
     assert!(took < SIGNAL_GRACE / 2, "{took:?}");
+}
+
+/// The last resort of a quit the app did not start blocks the main thread no longer than its
+/// deadline, all told: for a worker that ignores the stop, and a runtime slow to end once
+/// abandoned.
+#[test]
+fn the_last_resort_of_a_quit_keeps_to_its_deadline() {
+    let (commands, _received) = unbounded_channel();
+    let (lifecycle, abandon) = watch::channel(Lifecycle::Running);
+    let (ending, ended) = std::sync::mpsc::channel();
+    let thread = std::thread::spawn(move || {
+        let _ending = ending;
+        let work = async {
+            // A blocking call the runtime waits out as it ends, up to its ABANDON_GRACE.
+            tokio::task::spawn_blocking(|| std::thread::sleep(Duration::from_secs(2)));
+            std::future::pending::<()>().await
+        };
+        run_until_abandoned(work, abandon).unwrap();
+    });
+    let mut bridge = BridgeThread {
+        commands: Commands {
+            commands,
+            lifecycle,
+        },
+        ended,
+        thread: Some(thread),
+    };
+    let deadline = Duration::from_millis(500);
+    let asked = Instant::now();
+    bridge.stop_within(deadline);
+    let waited = asked.elapsed();
+    assert!(waited < deadline + Duration::from_millis(200), "{waited:?}");
 }

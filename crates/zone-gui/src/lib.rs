@@ -41,11 +41,13 @@ use crate::{
 /// The kit's virtual default UI family.
 const SYSTEM_FONT: &str = ".SystemUIFont";
 
-/// How long a quit the app did not start itself (the Dock's Quit on macOS, a display that went
-/// away) waits for the worker before abandoning it. Such a quit ends the process once the quit
-/// handlers return, and GPUI polls the future a handler returns for only 200 ms
-/// (`gpui::SHUTDOWN_TIMEOUT`), so the handler waits blocking, on the main thread. Abandoning the
-/// worker still stops a managed core; the system proxy is then restored at the next start.
+/// How long, all told, a quit the app did not start itself (the Dock's Quit on macOS, a display
+/// that went away) blocks on the worker: it waits for the worker to stop, and abandons it in time
+/// for its runtime to end within this (see `BridgeThread::stop_within`). Such a quit ends the
+/// process once the quit handlers return, and GPUI polls the future a handler returns for only
+/// 200 ms (`gpui::SHUTDOWN_TIMEOUT`), so the handler waits blocking, on the main thread.
+/// Abandoning the worker still stops a managed core; the system proxy is then restored at the next
+/// start.
 const QUIT_LAST_RESORT: Duration = Duration::from_secs(8);
 
 /// Run the app: hand `request` to the one already running in this home, or start with it and run

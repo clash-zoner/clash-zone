@@ -20,7 +20,7 @@ mod worker;
 use std::{
     sync::mpsc::{self as std_mpsc, RecvTimeoutError},
     thread::JoinHandle,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use tokio::sync::{
@@ -218,24 +218,30 @@ impl BridgeThread {
     }
 
     /// The last resort of a quit the app did not start itself, which ends the process once the
-    /// quit handlers return: ask the worker to stop and wait for it, blocking, up to `deadline`.
-    /// A worker still busy then is abandoned ([`Lifecycle::Abandoned`]), so that no managed core
-    /// outlives the app.
+    /// quit handlers return: ask the worker to stop and wait for it, blocking, for most of
+    /// `deadline`. A worker still busy then is abandoned ([`Lifecycle::Abandoned`]), so that no
+    /// managed core outlives the app, and the rest of `deadline` (twice [`ABANDON_GRACE`], or
+    /// half of it if that is less) is for its runtime to end. The whole wait keeps to `deadline`.
     ///
     /// A quit the app started waits for [`Event::Stopped`] before it quits (see
     /// `Shell::quit`), so this finds the worker ended and returns at once.
     pub fn stop_within(&mut self, deadline: Duration) {
+        let until = Instant::now() + deadline;
+        let abandoning = (ABANDON_GRACE * 2).min(deadline / 2);
         self.commands.stop();
-        let ended = |wait| match self.ended.recv_timeout(wait) {
+        let ended = |by: Instant| match self
+            .ended
+            .recv_timeout(by.saturating_duration_since(Instant::now()))
+        {
             Ok(()) | Err(RecvTimeoutError::Disconnected) => true,
             Err(RecvTimeoutError::Timeout) => false,
         };
-        let ended = match ended(deadline) {
+        let ended = match ended(until - abandoning) {
             true => true,
             false => {
                 tracing::warn!(?deadline, "the worker did not stop in time; abandoning it");
                 self.commands.lifecycle.send_replace(Lifecycle::Abandoned);
-                ended(ABANDON_GRACE * 2)
+                ended(until)
             }
         };
         match (ended, self.thread.take()) {
