@@ -74,6 +74,8 @@ pub struct TunPatch {
     pub auto_route: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_detect_interface: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dns_hijack: Option<Vec<String>>,
 }
 
 /// What `PUT /configs?force=true` should load.

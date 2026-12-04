@@ -9,11 +9,12 @@ use std::{
     time::Duration,
 };
 
-use mihomo_client::{Client, Endpoint, Mode};
+use mihomo_client::{Client, Configs, Endpoint, LogLevel, Mode, Tun};
 use tempfile::TempDir;
 use zone_core::{
     AppPaths, AttachEndpoint, ConfigDelivery, CoreEvent, CoreSettings, CoreSource,
     DesktopIntegration, Insertions, Overlay, ProfileStore, Session, SessionError, Settings, Switch,
+    TunSettings, TunStack,
 };
 
 const PROFILE: &str = "\
@@ -248,22 +249,23 @@ async fn a_settings_change_the_core_rejects_is_not_kept() {
     session.shutdown().await;
 }
 
-/// A mihomo run the way the NixOS service runs it: its own home, `config.yaml` in a shared
-/// directory, a unix controller, and `SAFE_PATHS` set to `safe`. Returns the process, the source
-/// that attaches to it, and its config file.
-async fn service(dir: &Path, safe: &Path) -> (tokio::process::Child, CoreSource, PathBuf) {
+/// Run the devshell's mihomo on `config` with its home at `dir/service`, a unix controller and
+/// `SAFE_PATHS` set to `safe`, and wait until its `/configs` shows `loaded`. Returns the process
+/// and the controller's socket.
+async fn run_core(
+    dir: &Path,
+    config: &Path,
+    safe: &Path,
+    loaded: impl Fn(&Configs) -> bool,
+) -> (tokio::process::Child, PathBuf) {
     let binary = std::env::var_os("MIHOMO_BIN").map(PathBuf::from).unwrap();
-    let shared = dir.join("shared");
-    std::fs::create_dir_all(&shared).unwrap();
     std::fs::create_dir_all(dir.join("service")).unwrap();
-    let config = shared.join("config.yaml");
-    std::fs::write(&config, SEED).unwrap();
     let socket = dir.join("service.sock");
     let process = tokio::process::Command::new(binary)
         .arg("-d")
         .arg(dir.join("service"))
         .arg("-f")
-        .arg(&config)
+        .arg(config)
         .arg("-ext-ctl-unix")
         .arg(&socket)
         .env("SAFE_PATHS", safe)
@@ -273,17 +275,56 @@ async fn service(dir: &Path, safe: &Path) -> (tokio::process::Child, CoreSource,
         .unwrap();
     let client = Client::new(Endpoint::Unix(socket.clone())).unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while client.version().await.is_err() {
+        while !client.configs().await.is_ok_and(|configs| loaded(&configs)) {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     })
     .await
     .unwrap();
+    (process, socket)
+}
+
+/// A mihomo run the way the NixOS service runs it: its own home, `config.yaml` in a shared
+/// directory, a unix controller, and `SAFE_PATHS` set to `safe`. Returns the process, the source
+/// that attaches to it, and its config file.
+async fn service(dir: &Path, safe: &Path) -> (tokio::process::Child, CoreSource, PathBuf) {
+    let shared = dir.join("shared");
+    std::fs::create_dir_all(&shared).unwrap();
+    let config = shared.join("config.yaml");
+    std::fs::write(&config, SEED).unwrap();
+    let (process, socket) = run_core(dir, &config, safe, |_| true).await;
     let source = CoreSource::Attach {
         endpoint: AttachEndpoint::Unix { path: socket },
         delivery: ConfigDelivery::SharedDir { path: shared },
     };
     (process, source, config)
+}
+
+/// A mihomo that runs a config of its own, the way the app finds a service it attaches to while
+/// no profile is active, with TUN set up but off. Returns once that config is in place, with the
+/// process, the source that attaches to it and a client of its own.
+async fn own_config_core(dir: &Path) -> (tokio::process::Child, CoreSource, Client) {
+    let port = free_port();
+    let config = dir.join("own.yaml");
+    std::fs::write(
+        &config,
+        format!(
+            "mixed-port: {port}\nipv6: false\nlog-level: warning\ngeo-auto-update: false\n\
+             tun:\n  enable: false\n  stack: system\nrules:\n  - MATCH,DIRECT\n"
+        ),
+    )
+    .unwrap();
+    // mihomo answers before it applies its config, and sets up TUN last.
+    let (process, socket) = run_core(dir, &config, dir, |configs| {
+        configs.mixed_port == port && configs.tun.stack == "System"
+    })
+    .await;
+    let client = Client::new(Endpoint::Unix(socket.clone())).unwrap();
+    let source = CoreSource::Attach {
+        endpoint: AttachEndpoint::Unix { path: socket },
+        delivery: ConfigDelivery::Payload,
+    };
+    (process, source, client)
 }
 
 /// The session's home, set up to attach with `source`.
@@ -341,4 +382,160 @@ async fn an_attached_core_gets_its_config_file_back_when_the_reload_fails() {
     );
     session.shutdown().await;
     process.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn settings_reach_an_attached_core_that_runs_its_own_config() {
+    let Some((dir, paths)) = home() else { return };
+    let (mut process, source, core) = own_config_core(dir.path()).await;
+    attach_with(&paths, source);
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let before = core.configs().await.unwrap();
+    let current = session.settings().clone();
+    let next = Settings {
+        core: CoreSettings {
+            mode: Mode::Global,
+            mixed_port: free_port(),
+            log_level: LogLevel::Debug,
+            ipv6: true,
+            tun: TunSettings {
+                stack: TunStack::Gvisor,
+                auto_route: false,
+                auto_detect_interface: false,
+                dns_hijack: vec!["tcp://any:53".into()],
+                ..current.core.tun.clone()
+            },
+            ..current.core.clone()
+        },
+        ..current
+    };
+    let saved = session.save_settings(next.clone()).await;
+    let after = core.configs().await.unwrap();
+    eprintln!("/configs before: {before:?}\n/configs after:  {after:?}");
+    assert_eq!(
+        (
+            saved.map_err(|error| error.to_string()),
+            after,
+            Settings::load(&paths.settings_file()).unwrap(),
+        ),
+        (
+            Ok(()),
+            Configs {
+                mode: Mode::Global,
+                mixed_port: next.core.mixed_port,
+                log_level: LogLevel::Debug,
+                ipv6: true,
+                tun: Tun {
+                    stack: "gVisor".into(),
+                    auto_route: false,
+                    auto_detect_interface: false,
+                    dns_hijack: vec!["tcp://any:53".into()],
+                    ..before.tun.clone()
+                },
+                ..before.clone()
+            },
+            next,
+        )
+    );
+    session.shutdown().await;
+    process.kill().await.unwrap();
+}
+
+/// Save `change` of the current settings into a session attached to a core that runs its own
+/// config, and return what came of it: the error, the session's settings and the saved ones as
+/// they were before, and the core's `/configs` before and after.
+async fn change_own_config(
+    change: impl FnOnce(&mut CoreSettings),
+) -> Option<(String, [Settings; 3], [Configs; 2])> {
+    let (dir, paths) = home()?;
+    let (mut process, source, core) = own_config_core(dir.path()).await;
+    attach_with(&paths, source);
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let before = core.configs().await.unwrap();
+    let settings = session.settings().clone();
+    let mut next = settings.clone();
+    change(&mut next.core);
+    let error = match session.save_settings(next).await {
+        Ok(()) => "saved".to_owned(),
+        Err(error) => error.to_string(),
+    };
+    let outcome = (
+        error,
+        [
+            settings,
+            session.settings().clone(),
+            Settings::load(&paths.settings_file()).unwrap(),
+        ],
+        [before, core.configs().await.unwrap()],
+    );
+    session.shutdown().await;
+    process.kill().await.unwrap();
+    Some(outcome)
+}
+
+#[tokio::test]
+async fn a_change_the_attached_core_cannot_apply_is_undone_and_not_kept() {
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = taken.local_addr().unwrap().port();
+    let Some((error, [settings, kept, saved], [before, after])) = change_own_config(|core| {
+        core.mixed_port = port;
+        core.log_level = LogLevel::Debug;
+    })
+    .await
+    else {
+        return;
+    };
+    assert_eq!(
+        (error, [kept, saved], after),
+        (
+            "the attached core did not apply mixed-port; its log says why".to_owned(),
+            [settings.clone(), settings],
+            before,
+        )
+    );
+}
+
+#[tokio::test]
+async fn tun_the_attached_core_cannot_open_fails_instead_of_showing_as_on() {
+    // A core run as root could really open TUN and route this machine through it.
+    if nix::unistd::geteuid().is_root() {
+        eprintln!("running as root; skipping the TUN test");
+        return;
+    }
+    let Some((error, [settings, kept, saved], [before, after])) =
+        change_own_config(|core| core.tun.enable = true).await
+    else {
+        return;
+    };
+    assert_eq!(
+        (error, [kept, saved], after),
+        (
+            "the attached core did not apply tun.enable; its log says why".to_owned(),
+            [settings.clone(), settings],
+            before,
+        )
+    );
+}
+
+#[tokio::test]
+async fn settings_only_a_profile_carries_fail_on_an_attached_core_that_runs_its_own_config() {
+    let Some((error, [settings, kept, saved], [before, after])) =
+        change_own_config(|core| core.unlock_port = free_port()).await
+    else {
+        return;
+    };
+    assert_eq!(
+        (error, [kept, saved], after),
+        (
+            "the attached core runs its own config, so the unlock check port cannot change while \
+             it runs; activate a profile to change it"
+                .to_owned(),
+            [settings.clone(), settings],
+            before,
+        )
+    );
 }

@@ -4,6 +4,7 @@
 mod compose;
 mod detect;
 mod launch;
+mod own_config;
 mod updates;
 
 use std::{
@@ -61,6 +62,17 @@ pub enum SessionError {
     Supervisor(#[from] SupervisorError),
     #[error("the core did not accept the change: {0}")]
     Core(#[from] mihomo_client::Error),
+    /// An attached core runs its own config while no profile is active, and these settings only
+    /// reach it in a config the app hands it.
+    #[error(
+        "the attached core runs its own config, so {0} cannot change while it runs; activate a \
+         profile to change it"
+    )]
+    NeedsProfile(String),
+    /// An attached core took a change of these keys but did not apply it, such as TUN without
+    /// the rights to open a device; it was put back as it was.
+    #[error("the attached core did not apply {0}; its log says why")]
+    NotApplied(String),
     #[error(transparent)]
     SystemProxy(#[from] SysProxyError),
     #[error("this desktop's proxy settings are not supported; point apps at 127.0.0.1:{0}")]
@@ -178,8 +190,8 @@ impl Session {
 
     /// Rebuild the runtime config and hand it to the core.
     ///
-    /// An attached core with no active profile is left on its own config: the app only controls
-    /// it until the user picks a profile.
+    /// An attached core with no active profile is left on its own config until the user picks a
+    /// profile; [`Session::save_settings`] patches settings changes into it instead.
     pub async fn apply_config(&self) -> Result<(), SessionError> {
         match (&self.settings.core.source, self.profiles.active()) {
             (CoreSource::Attach { .. }, None) => Ok(()),
@@ -310,9 +322,11 @@ impl Session {
 
     /// Save `next` and bring the core and the system proxy in line with it.
     ///
-    /// A different core source relaunches the core; other core settings reload the config. If
-    /// the core does not take the change, the previous settings stay, on disk too, so the next
-    /// start does not build the refused config again.
+    /// A different core source relaunches the core; other core settings reload the config. An
+    /// attached core that runs its own config, with no profile active, gets the changed keys
+    /// patched in instead, which last only until that core restarts; settings a patch cannot
+    /// change fail. If the core does not take the change, the previous settings stay, on disk
+    /// too, so the next start does not build the refused config again.
     pub async fn save_settings(&mut self, next: Settings) -> Result<(), SessionError> {
         next.save(&self.paths.settings_file())?;
         let previous = std::mem::replace(&mut self.settings, next);
@@ -323,14 +337,24 @@ impl Session {
             previous.core == self.settings.core,
         ) {
             (false, _) => self.relaunch(previous).await?,
-            (true, false) => match self.apply_config().await {
-                Ok(()) => {}
-                Err(error) => {
-                    previous.save(&self.paths.settings_file())?;
-                    self.settings = previous;
-                    return Err(error);
+            (true, false) => {
+                let applied = match (&self.settings.core.source, self.profiles.active()) {
+                    (CoreSource::Attach { .. }, None) => {
+                        own_config::apply(self.client(), &previous.core, &self.settings.core).await
+                    }
+                    (CoreSource::Managed { .. }, _) | (CoreSource::Attach { .. }, Some(_)) => {
+                        self.apply_config().await
+                    }
+                };
+                match applied {
+                    Ok(()) => {}
+                    Err(error) => {
+                        previous.save(&self.paths.settings_file())?;
+                        self.settings = previous;
+                        return Err(error);
+                    }
                 }
-            },
+            }
             (true, true) => {}
         }
         let wanted = match self.settings.system_proxy.enable {
