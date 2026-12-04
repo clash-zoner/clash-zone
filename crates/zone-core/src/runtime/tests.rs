@@ -19,6 +19,16 @@ fn paths() -> AppPaths {
     AppPaths::at("/zone-home")
 }
 
+/// No failure files, since the sandbox's source tree is read-only, and few enough cases for the
+/// gate.
+fn cases() -> ProptestConfig {
+    ProptestConfig {
+        failure_persistence: None,
+        cases: 256,
+        ..ProptestConfig::default()
+    }
+}
+
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/runtime")
 }
@@ -237,6 +247,8 @@ prop_compose! {
 }
 
 proptest! {
+    #![proptest_config(cases())]
+
     #[test]
     fn enforced_keys_win_over_the_profile_and_the_overlay(
         profile in mapping(),
@@ -312,38 +324,63 @@ proptest! {
 }
 
 #[test]
-fn macos_keeps_tun_off_for_the_apps_own_core() {
+fn tun_is_on_where_the_settings_ask_unless_macos_runs_the_apps_own_core() {
     use crate::settings::{AttachEndpoint, ConfigDelivery, CoreSource};
 
-    let tun_on = |source| CoreSettings {
-        source,
-        tun: TunSettings {
-            enable: true,
-            ..TunSettings::default()
+    // The whole domain of the rule: both platforms, every kind of core source and delivery, and
+    // TUN asked for or not.
+    let sources = [
+        CoreSource::Managed { binary: None },
+        CoreSource::Managed {
+            binary: Some("/opt/mihomo".into()),
         },
-        ..CoreSettings::default()
-    };
-    let attached = CoreSource::Attach {
-        endpoint: AttachEndpoint::Unix {
-            path: "/var/run/clash-zone.sock".into(),
+        CoreSource::Attach {
+            endpoint: AttachEndpoint::Unix {
+                path: "/var/run/clash-zone.sock".into(),
+            },
+            delivery: ConfigDelivery::Payload,
         },
-        delivery: ConfigDelivery::Payload,
-    };
-    let tun_enabled = |core: &CoreSettings, platform| {
-        enforce::enforced(core, &paths(), platform)
-            .overrides
-            .get("tun")
-            .and_then(|tun| tun.get("enable"))
-            .cloned()
-    };
-    assert_eq!(
-        [
-            tun_enabled(&tun_on(CoreSource::default()), Platform::Linux),
-            tun_enabled(&tun_on(CoreSource::default()), Platform::Macos),
-            tun_enabled(&tun_on(attached), Platform::Macos),
-        ],
-        [true, false, true].map(|enabled| Some(Value::from(enabled)))
-    );
+        CoreSource::Attach {
+            endpoint: AttachEndpoint::Http {
+                url: "http://127.0.0.1:9090".into(),
+                secret: None,
+            },
+            delivery: ConfigDelivery::SharedDir {
+                path: "/var/lib/clash-zone".into(),
+            },
+        },
+    ];
+    let cases = [Platform::Linux, Platform::Macos]
+        .into_iter()
+        .flat_map(|platform| {
+            sources.iter().flat_map(move |source| {
+                [false, true].map(|enable| (platform, source.clone(), enable))
+            })
+        });
+    let (built, expected): (Vec<_>, Vec<_>) = cases
+        .map(|(platform, source, enable)| {
+            let own_core_on_macos = matches!(
+                (platform, &source),
+                (Platform::Macos, CoreSource::Managed { .. })
+            );
+            let core = CoreSettings {
+                source,
+                tun: TunSettings {
+                    enable,
+                    ..TunSettings::default()
+                },
+                ..CoreSettings::default()
+            };
+            let yaml = build_on("{}", &Overlay::default(), &core, &paths(), platform).unwrap();
+            let config: Mapping = serde_yaml_ng::from_str(&yaml).unwrap();
+            let point = (platform, core.source.clone(), enable);
+            (
+                (point.clone(), config["tun"]["enable"].clone()),
+                (point, Value::from(enable && !own_core_on_macos)),
+            )
+        })
+        .unzip();
+    assert_eq!(built, expected);
 }
 
 #[test]
@@ -391,3 +428,5 @@ fn an_attached_core_keeps_the_controller_the_app_reaches_it_on() {
         ]
     );
 }
+
+mod properties;
