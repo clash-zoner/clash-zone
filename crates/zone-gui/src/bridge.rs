@@ -14,6 +14,10 @@ pub(crate) use hotkeys::Action as Shortcut;
 mod protocol;
 mod replies;
 mod schedule;
+mod shortcuts;
+#[cfg(target_os = "macos")]
+pub(crate) use shortcuts::Registered;
+pub(crate) use shortcuts::Unbound;
 mod stop;
 #[cfg(test)]
 mod tests;

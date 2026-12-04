@@ -31,7 +31,7 @@ use gpui_kit::{
 use zone_core::{AppPaths, DesktopIntegration, InstanceMessage, Settings, ThemeMode as Appearance};
 
 use crate::{
-    bridge::{Command, Event, Started, WindowRequest},
+    bridge::{Command, Event, Severity, Started, WindowRequest},
     locale::Locale,
     menu_bar::MenuBar,
     shell::Shell,
@@ -129,7 +129,12 @@ pub fn run(
                 let flow = cx.update(|cx| {
                     if let Some(settings) = settings {
                         appearance(&settings, cx);
-                        menu_bar.bind_shortcuts(&settings.ui.hotkeys);
+                        menu_bar
+                            .bind_shortcuts(&settings.ui.hotkeys)
+                            .iter()
+                            .for_each(|unbound| {
+                                shell.notify(Severity::Error, unbound.notice(), cx)
+                            });
                     }
                     match effect {
                         Some(Effect::Notice(severity, message)) => {

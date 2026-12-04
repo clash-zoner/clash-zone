@@ -2,7 +2,6 @@
 
 use std::time::{Duration, SystemTime};
 
-use rust_i18n::t;
 use tokio::sync::{
     broadcast,
     mpsc::{UnboundedReceiver, UnboundedSender},
@@ -16,7 +15,7 @@ use zone_core::{
 use super::{
     autostart,
     feeds::Feeds,
-    hotkeys::{Action, Hotkeys, Report, Unbound, Why},
+    hotkeys::{Action, Hotkeys, Report},
     protocol::{Command, Data, Event, Severity, WindowRequest},
     replies::CoreGeneration,
     stop::{Critical, StopRequests},
@@ -251,23 +250,9 @@ impl Worker {
                 };
                 self.handle(Command::SetSystemProxy(next)).await;
             }
-            Report::Unbound(unbound) => {
-                unbound
-                    .into_iter()
-                    .for_each(|Unbound { accelerator, why }| {
-                        let message = match why {
-                            Why::Taken => t!("notice.shortcut_taken", shortcut = accelerator),
-                            Why::Failed(reason) => {
-                                t!(
-                                    "notice.shortcut_failed",
-                                    shortcut = accelerator,
-                                    reason = reason
-                                )
-                            }
-                        };
-                        self.notice(Severity::Error, message);
-                    })
-            }
+            Report::Unbound(unbound) => unbound
+                .iter()
+                .for_each(|unbound| self.notice(Severity::Error, unbound.notice())),
         }
     }
 }

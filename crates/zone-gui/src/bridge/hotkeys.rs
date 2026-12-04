@@ -7,10 +7,12 @@
 
 use std::time::Duration;
 
-use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::HotKey};
+use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use rust_i18n::t;
 use tokio::sync::mpsc::UnboundedSender;
 use zone_core::HotkeySettings;
+
+use super::shortcuts::{Registered, Unbound};
 
 /// How long the grab thread waits for a press before it looks for a change of the shortcuts.
 const POLL: Duration = Duration::from_millis(100);
@@ -72,22 +74,6 @@ pub(super) enum Report {
     /// The X11 grabs took a change of the shortcuts. These could not be grabbed and were not
     /// reported before; they stay unregistered and are tried again with the next change.
     Unbound(Vec<Unbound>),
-}
-
-/// A shortcut that could not be registered.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Unbound {
-    pub(super) accelerator: String,
-    pub(super) why: Why,
-}
-
-/// Why a shortcut could not be registered.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Why {
-    /// Another app, or the other shortcut, has these keys.
-    Taken,
-    /// The keys do not parse, or the display refused them: the error's text.
-    Failed(String),
 }
 
 /// `Ctrl+Alt+P` in the portal's trigger syntax: `CTRL+ALT+p` (modifiers upper-case, `LOGO` for
@@ -235,7 +221,7 @@ fn grabs(bound: Vec<(Action, String)>, reports: UnboundedSender<Report>) -> Regi
                 Ok(manager) => manager,
                 Err(error) => return tracing::warn!(%error, "global shortcuts are unavailable"),
             };
-            let mut grabbed = Grabbed::default();
+            let mut grabbed = Registered::default();
             loop {
                 match changed.try_recv() {
                     Ok(wanted) => {
@@ -247,12 +233,9 @@ fn grabs(bound: Vec<(Action, String)>, reports: UnboundedSender<Report>) -> Regi
                 }
                 if let Ok(event) = GlobalHotKeyEvent::receiver().recv_timeout(POLL)
                     && event.state() == HotKeyState::Pressed
-                    && let Some((action, _, _)) = grabbed
-                        .held
-                        .iter()
-                        .find(|(_, _, hotkey)| hotkey.id() == event.id())
+                    && let Some(action) = grabbed.action(event.id())
                 {
-                    let _ = reports.send(Report::Pressed(*action));
+                    let _ = reports.send(Report::Pressed(action));
                 }
             }
         });
@@ -265,93 +248,6 @@ fn grabs(bound: Vec<(Action, String)>, reports: UnboundedSender<Report>) -> Regi
     }
 }
 
-/// The keys a grab thread holds, and the shortcuts it could not grab and has reported.
-#[derive(Default)]
-struct Grabbed {
-    held: Vec<(Action, String, HotKey)>,
-    reported: Vec<(Action, String)>,
-}
-
-impl Grabbed {
-    /// Hold the keys of `wanted` in place of the ones held now; returns the shortcuts that could
-    /// not be grabbed and were not reported before.
-    ///
-    /// Keys no longer wanted are released first, so a key that moves to the other action can be
-    /// grabbed for it. Keys that stay are not touched.
-    fn change(
-        &mut self,
-        manager: &GlobalHotKeyManager,
-        wanted: Vec<(Action, String)>,
-    ) -> Vec<Unbound> {
-        let (kept, released): (Vec<_>, Vec<_>) = std::mem::take(&mut self.held)
-            .into_iter()
-            .partition(|(action, accelerator, _)| {
-                wanted
-                    .iter()
-                    .any(|(other, keys)| other == action && keys == accelerator)
-            });
-        released.iter().for_each(|(_, accelerator, hotkey)| {
-            if let Err(error) = manager.unregister(*hotkey) {
-                tracing::warn!(%accelerator, %error, "shortcut not released");
-            }
-        });
-        // The library queues an ungrab on its X connection without sending it, so a key released
-        // and not followed by a grab would stay grabbed. Releasing the last key once more looks
-        // the key up first, a round trip that sends what is queued; the ungrab it queues itself
-        // is of a key this client no longer grabs, which changes nothing at the display.
-        if let Some((_, _, hotkey)) = released.last() {
-            let _ = manager.unregister(*hotkey);
-        }
-        self.held = kept;
-        self.reported.retain(|reported| wanted.contains(reported));
-        let missing: Vec<_> = wanted
-            .into_iter()
-            .filter(|(action, accelerator)| {
-                !self
-                    .held
-                    .iter()
-                    .any(|(other, keys, _)| other == action && keys == accelerator)
-            })
-            .collect();
-        missing
-            .into_iter()
-            .filter_map(|(action, accelerator)| {
-                let grabbed = accelerator
-                    .parse::<HotKey>()
-                    .map_err(|error| Why::Failed(error.to_string()))
-                    .and_then(|hotkey| {
-                        manager
-                            .register(hotkey)
-                            .map(|()| hotkey)
-                            .map_err(|error| match error {
-                                global_hotkey::Error::AlreadyRegistered(_) => Why::Taken,
-                                other => Why::Failed(other.to_string()),
-                            })
-                    });
-                let shortcut = (action, accelerator);
-                match grabbed {
-                    Ok(hotkey) => {
-                        self.reported.retain(|reported| *reported != shortcut);
-                        self.held.push((shortcut.0, shortcut.1, hotkey));
-                        None
-                    }
-                    Err(why) => {
-                        tracing::warn!(accelerator = %shortcut.1, ?why, "shortcut not registered");
-                        match self.reported.contains(&shortcut) {
-                            true => None,
-                            false => {
-                                let accelerator = shortcut.1.clone();
-                                self.reported.push(shortcut);
-                                Some(Unbound { accelerator, why })
-                            }
-                        }
-                    }
-                }
-            })
-            .collect()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::{
@@ -360,9 +256,11 @@ mod tests {
         time::Instant,
     };
 
+    use global_hotkey::hotkey::HotKey;
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
     use super::*;
+    use crate::bridge::shortcuts::Why;
 
     #[test]
     fn portal_triggers() {

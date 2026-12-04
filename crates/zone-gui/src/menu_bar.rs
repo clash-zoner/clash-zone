@@ -16,7 +16,7 @@ mod elsewhere {
     use gpui_kit::App;
     use zone_core::HotkeySettings;
 
-    use crate::{shell::Shell, tray_menu::TrayState};
+    use crate::{bridge::Unbound, shell::Shell, tray_menu::TrayState};
 
     pub(crate) struct MenuBar;
 
@@ -27,6 +27,8 @@ mod elsewhere {
 
         pub(crate) fn show(&self, _: &TrayState) {}
 
-        pub(crate) fn bind_shortcuts(&self, _: &HotkeySettings) {}
+        pub(crate) fn bind_shortcuts(&self, _: &HotkeySettings) -> Vec<Unbound> {
+            Vec::new()
+        }
     }
 }

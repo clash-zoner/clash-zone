@@ -16,7 +16,7 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::HotKey};
+use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use gpui_kit::App;
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
@@ -33,7 +33,7 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use zone_core::{HotkeySettings, Switch};
 
 use crate::{
-    bridge::{Command, Shortcut},
+    bridge::{Command, Registered, Shortcut, Unbound},
     shell::Shell,
     tray_menu::{Check, Entry, Pick, TrayState},
 };
@@ -118,12 +118,10 @@ impl Drop for Item {
     }
 }
 
-/// The registered shortcuts, by the id `global-hotkey` reports them with.
+/// The shortcuts registered, and those that could not be and were reported.
 struct Keys {
     manager: Option<GlobalHotKeyManager>,
-    bound: Vec<(u32, Shortcut, HotKey)>,
-    /// What `bound` was registered from, so an unrelated settings save does not re-register.
-    applied: Option<HotkeySettings>,
+    registered: Registered,
 }
 
 struct Inner {
@@ -179,8 +177,7 @@ impl MenuBar {
             }),
             keys: RefCell::new(Keys {
                 manager,
-                bound: Vec::new(),
-                applied: None,
+                registered: Registered::default(),
             }),
         });
         let (on_pick, picker) = (Rc::clone(&inner), shell.clone());
@@ -202,13 +199,7 @@ impl MenuBar {
         let on_press = Rc::clone(&inner);
         cx.spawn(async move |cx| {
             while let Some(id) = presses.recv().await {
-                let shortcut = on_press
-                    .keys
-                    .borrow()
-                    .bound
-                    .iter()
-                    .find(|(bound, ..)| *bound == id)
-                    .map(|(_, shortcut, _)| *shortcut);
+                let shortcut = on_press.keys.borrow().registered.action(id);
                 if let Some(shortcut) = shortcut {
                     cx.update(|cx| match shortcut {
                         Shortcut::ToggleWindow => shell.toggle(cx),
@@ -238,45 +229,23 @@ impl MenuBar {
         }
     }
 
-    /// Register the shortcuts `settings` set, replacing the ones registered before.
-    pub(crate) fn bind_shortcuts(&self, settings: &HotkeySettings) {
+    /// Register the shortcuts `settings` set, in place of the ones registered before; returns
+    /// those that could not be registered and were not reported before.
+    ///
+    /// As on X11 ([`Registered::change`]), keys that stay are left alone, and a shortcut that did
+    /// not register is tried again on every bind, which every settings event brings.
+    pub(crate) fn bind_shortcuts(&self, settings: &HotkeySettings) -> Vec<Unbound> {
         let Some(inner) = &self.0 else {
-            return;
+            return Vec::new();
         };
         let mut keys = inner.keys.borrow_mut();
         let Keys {
             manager,
-            bound,
-            applied,
+            registered,
         } = &mut *keys;
-        match (manager.as_ref(), applied.as_ref() == Some(settings)) {
-            (Some(manager), false) => {
-                let previous: Vec<HotKey> = bound.iter().map(|(_, _, hotkey)| *hotkey).collect();
-                let _ = manager.unregister_all(&previous);
-                *bound = Shortcut::bound(settings)
-                    .into_iter()
-                    .filter_map(|(shortcut, accelerator)| {
-                        let registered = accelerator
-                            .parse::<HotKey>()
-                            .map_err(|error| error.to_string())
-                            .and_then(|hotkey| {
-                                manager
-                                    .register(hotkey)
-                                    .map(|()| hotkey)
-                                    .map_err(|error| error.to_string())
-                            });
-                        match registered {
-                            Ok(hotkey) => Some((hotkey.id(), shortcut, hotkey)),
-                            Err(error) => {
-                                tracing::warn!(%accelerator, %error, "shortcut not registered");
-                                None
-                            }
-                        }
-                    })
-                    .collect();
-                *applied = Some(settings.clone());
-            }
-            (Some(_), true) | (None, _) => {}
+        match manager.as_ref() {
+            Some(manager) => registered.change(manager, Shortcut::bound(settings)),
+            None => Vec::new(),
         }
     }
 }
