@@ -100,6 +100,7 @@ impl Supervisor {
                 socket,
                 mixed_port: core.mixed_port,
                 client: client.clone(),
+                ready_within: managed::READY_WITHIN,
             },
             receiver,
             state_sender,

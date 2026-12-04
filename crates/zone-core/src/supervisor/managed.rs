@@ -21,7 +21,11 @@ const MAX_ATTEMPTS: u32 = 5;
 /// A core that stayed up this long resets the failure count.
 const STABLE_AFTER: Duration = Duration::from_secs(30);
 /// How long a new core may take to load its config and answer on its controller.
-const READY_WITHIN: Duration = Duration::from_secs(10);
+///
+/// The plan said 3 s, but a core started while the machine is busy loads its config much more
+/// slowly: with 3 s, 39 of 40 starts failed while a build ran. The whole wait is bounded by this,
+/// including a controller request still in flight.
+pub(super) const READY_WITHIN: Duration = Duration::from_secs(10);
 /// How long a core may take to exit after SIGTERM before it is killed.
 const STOP_GRACE: Duration = Duration::from_secs(3);
 
@@ -39,6 +43,8 @@ pub(crate) struct Launch {
     pub socket: PathBuf,
     pub mixed_port: u16,
     pub client: Client,
+    /// [`READY_WITHIN`], or less in tests.
+    pub ready_within: Duration,
 }
 
 /// What ended a running core.
@@ -164,34 +170,46 @@ async fn start(launch: &Launch, output: &OutputRing) -> Result<(Child, String), 
     if let Some(pipe) = child.stderr.take() {
         output.drain(pipe);
     }
-    let deadline = Instant::now() + READY_WITHIN;
-    loop {
-        if let Ok(Some(status)) = child.try_wait() {
-            return Err(format!("mihomo exited ({status})\n{}", output.tail(5)));
-        }
-        // mihomo answers on its controller before it has applied its config, and it applies
-        // rules and proxies before opening its listeners: the configured mixed port showing up
-        // in `/configs` is the first sign the config is in place.
-        let loaded = match launch.client.version().await {
-            Ok(version) => match launch.client.configs().await {
-                Ok(configs) if configs.mixed_port == launch.mixed_port => Ok(version.version),
-                Ok(configs) => Err(format!(
-                    "the config was not applied (mixed port {} instead of {})",
-                    configs.mixed_port, launch.mixed_port
-                )),
-                Err(error) => Err(error.to_string()),
-            },
-            Err(error) => Err(error.to_string()),
-        };
-        match loaded {
-            Ok(version) => return Ok((child, version)),
-            Err(error) if Instant::now() >= deadline => {
-                terminate(&mut child).await;
-                return Err(format!(
-                    "mihomo was not ready within {READY_WITHIN:?}: {error}"
-                ));
+    // Why the core was not ready at the last look, for the message when the wait runs out.
+    let mut pending = String::from("the controller did not answer");
+    let waited = tokio::time::timeout(launch.ready_within, async {
+        loop {
+            if let Ok(Some(status)) = child.try_wait() {
+                return Err(format!("mihomo exited ({status})\n{}", output.tail(5)));
             }
-            Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+            // mihomo answers on its controller before it has applied its config, and it applies
+            // rules and proxies before opening its listeners: the configured mixed port showing
+            // up in `/configs` is the first sign the config is in place.
+            let loaded = match launch.client.version().await {
+                Ok(version) => match launch.client.configs().await {
+                    Ok(configs) if configs.mixed_port == launch.mixed_port => Ok(version.version),
+                    Ok(configs) => Err(format!(
+                        "the config was not applied (mixed port {} instead of {})",
+                        configs.mixed_port, launch.mixed_port
+                    )),
+                    Err(error) => Err(error.to_string()),
+                },
+                Err(error) => Err(error.to_string()),
+            };
+            match loaded {
+                Ok(version) => return Ok(version),
+                Err(error) => {
+                    pending = error;
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            }
+        }
+    })
+    .await;
+    match waited {
+        Ok(Ok(version)) => Ok((child, version)),
+        Ok(Err(exited)) => Err(exited),
+        Err(_) => {
+            terminate(&mut child).await;
+            Err(format!(
+                "mihomo was not ready within {:?}: {pending}",
+                launch.ready_within
+            ))
         }
     }
 }
@@ -209,4 +227,61 @@ async fn terminate(child: &mut Child) {
         }
     }
     let _ = child.kill().await;
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        os::unix::fs::PermissionsExt as _,
+        time::{Duration, Instant},
+    };
+
+    use mihomo_client::{Client, Endpoint};
+    use tokio::net::UnixListener;
+
+    use super::{Launch, start};
+    use crate::supervisor::output::OutputRing;
+
+    #[tokio::test]
+    async fn gives_up_on_time_while_the_controller_hangs() {
+        let dir = tempfile::tempdir().unwrap();
+        let binary = dir.path().join("mihomo");
+        std::fs::write(&binary, "#!/bin/sh\nexec sleep 30\n").unwrap();
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let config = dir.path().join("runtime.yaml");
+        std::fs::write(&config, "mixed-port: 0\n").unwrap();
+        let socket = dir.path().join("mihomo.sock");
+        let launch = Launch {
+            binary,
+            home: dir.path().to_owned(),
+            config,
+            socket: socket.clone(),
+            mixed_port: 0,
+            client: Client::new(Endpoint::Unix(socket.clone())).unwrap(),
+            ready_within: Duration::from_secs(1),
+        };
+        // A controller that takes connections and never answers, bound once `start` has removed
+        // the stale socket; every request then runs until the client's own timeout.
+        let controller = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let listener = UnixListener::bind(&socket).unwrap();
+            let mut held = Vec::new();
+            loop {
+                held.push(listener.accept().await.unwrap().0);
+            }
+        });
+        let begun = Instant::now();
+        let outcome = start(&launch, &OutputRing::default()).await;
+        let elapsed = begun.elapsed();
+        controller.abort();
+        assert_eq!(
+            (
+                outcome
+                    .map(|(_, version)| version)
+                    .map_err(|reason| reason.starts_with("mihomo was not ready within 1s")),
+                elapsed < Duration::from_secs(3),
+            ),
+            (Err(true), true)
+        );
+    }
 }
