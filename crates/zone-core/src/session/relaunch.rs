@@ -1,0 +1,97 @@
+//! Replacing the running core with one from another source, as a change that takes effect whole
+//! or leaves the previous core running on the previous settings.
+
+use super::{Session, SessionError, compose};
+use crate::{
+    runtime,
+    settings::{CoreSource, Settings},
+    supervisor::{self, Supervisor},
+};
+
+impl Session {
+    /// Start the core described by the current settings in place of the running one; if any step
+    /// fails, go back to `previous` settings, on disk too, and their core.
+    ///
+    /// The config the new core is to run is built and checked with `mihomo -t` first, using the
+    /// binary the new source runs, or for an attached core the local one, while the old core still
+    /// runs: a config the new source would refuse leaves the old core untouched. Then the old core
+    /// stops, since two managed cores would fight over the ports and the socket, and the new one
+    /// starts and takes the config. If it does not start or does not take the config, it is
+    /// stopped and the previous core starts again on its own config.
+    pub(super) async fn relaunch(&mut self, previous: Settings) -> Result<(), SessionError> {
+        // A managed core always runs the app's config; an attached one only once a profile is
+        // active, as `apply_config` has it.
+        let wanted = match (&self.settings.core.source, self.profiles.active()) {
+            (CoreSource::Managed { .. }, _) | (CoreSource::Attach { .. }, Some(_)) => Some(
+                compose::compose(&self.paths, &self.settings, &self.profiles),
+            ),
+            (CoreSource::Attach { .. }, None) => None,
+        };
+        let binary = supervisor::locate_binary(match &self.settings.core.source {
+            CoreSource::Managed { binary } => binary.as_deref(),
+            CoreSource::Attach { .. } => None,
+        });
+        let checked = match (wanted.transpose(), binary) {
+            (Ok(Some(yaml)), Some(binary)) => compose::validate(&self.paths, &binary, &yaml)
+                .await
+                .map(|()| Some(yaml)),
+            // Without a binary there is nothing to check with; the launch reports a missing one.
+            (Ok(yaml), None) | (Ok(yaml @ None), Some(_)) => Ok(yaml),
+            (Err(error), _) => Err(error),
+        };
+        let yaml = match checked {
+            Ok(yaml) => yaml,
+            Err(error) => {
+                // The old core never stopped; only the settings go back.
+                previous.save(&self.paths.settings_file())?;
+                self.settings = previous;
+                return Err(error);
+            }
+        };
+        self.supervisor.stop().await;
+        let (paths, settings) = (&self.paths, &self.settings);
+        let started = async {
+            match (&settings.core.source, &yaml) {
+                (CoreSource::Managed { .. }, Some(yaml)) => runtime::write(paths, yaml)?,
+                (CoreSource::Managed { .. }, None) | (CoreSource::Attach { .. }, _) => {}
+            }
+            let supervisor = Supervisor::launch(paths, &settings.core).await?;
+            let taken = match (&settings.core.source, &yaml) {
+                (CoreSource::Managed { .. }, _) => {
+                    runtime::promote_last_good(paths).map_err(SessionError::from)
+                }
+                (CoreSource::Attach { .. }, Some(yaml)) => {
+                    compose::deliver(paths, settings, &supervisor, yaml).await
+                }
+                (CoreSource::Attach { .. }, None) => Ok(()),
+            };
+            match taken {
+                Ok(()) => Ok(supervisor),
+                Err(error) => {
+                    supervisor.shutdown().await;
+                    Err(error)
+                }
+            }
+        }
+        .await;
+        match started {
+            Ok(supervisor) => {
+                self.supervisor = supervisor;
+                Ok(())
+            }
+            Err(error) => {
+                previous.save(&self.paths.settings_file())?;
+                self.settings = previous;
+                match &self.settings.core.source {
+                    CoreSource::Managed { .. } => runtime::write(
+                        &self.paths,
+                        &compose::compose(&self.paths, &self.settings, &self.profiles)?,
+                    )?,
+                    CoreSource::Attach { .. } => {}
+                }
+                self.supervisor = Supervisor::launch(&self.paths, &self.settings.core).await?;
+                Err(error)
+            }
+        }
+    }
+}

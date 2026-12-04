@@ -5,6 +5,7 @@ mod compose;
 mod detect;
 mod launch;
 mod own_config;
+mod relaunch;
 mod updates;
 
 use std::{
@@ -377,34 +378,6 @@ impl Session {
             tracing::warn!(%error, "could not restore the system proxy");
         }
         self.supervisor.shutdown().await;
-    }
-
-    /// Start the core described by the current settings in place of the running one; if that
-    /// fails, go back to `previous` settings and their core.
-    ///
-    /// The old core stops first: two managed cores would fight over the ports and the socket.
-    async fn relaunch(&mut self, previous: Settings) -> Result<(), SessionError> {
-        runtime::write(
-            &self.paths,
-            &compose::compose(&self.paths, &self.settings, &self.profiles)?,
-        )?;
-        self.supervisor.stop().await;
-        match Supervisor::launch(&self.paths, &self.settings.core).await {
-            Ok(supervisor) => {
-                self.supervisor = supervisor;
-                self.apply_config().await
-            }
-            Err(error) => {
-                previous.save(&self.paths.settings_file())?;
-                self.settings = previous;
-                runtime::write(
-                    &self.paths,
-                    &compose::compose(&self.paths, &self.settings, &self.profiles)?,
-                )?;
-                self.supervisor = Supervisor::launch(&self.paths, &self.settings.core).await?;
-                Err(error.into())
-            }
-        }
     }
 
     async fn apply_system_proxy(&mut self, switch: Switch) -> Result<(), SessionError> {

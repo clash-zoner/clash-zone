@@ -12,7 +12,7 @@ use std::{
 use mihomo_client::{Client, Configs, Endpoint, LogLevel, Mode, Tun};
 use tempfile::TempDir;
 use zone_core::{
-    AppPaths, AttachEndpoint, ConfigDelivery, CoreEvent, CoreSettings, CoreSource,
+    AppPaths, AttachEndpoint, ConfigDelivery, CoreEvent, CoreSettings, CoreSource, CoreState,
     DesktopIntegration, Insertions, Overlay, ProfileStore, Session, SessionError, Settings, Switch,
     TunSettings, TunStack,
 };
@@ -385,6 +385,94 @@ fn attach_with(paths: &AppPaths, source: CoreSource) {
     }
     .save(&paths.settings_file())
     .unwrap();
+}
+
+#[tokio::test]
+async fn a_new_core_that_refuses_the_config_leaves_the_running_one_untouched() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let Some((dir, paths)) = home() else { return };
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let profile = session.profiles().add_local("Local", PROFILE).unwrap();
+    session.activate_profile(&profile.id).await.unwrap();
+    let before = session.settings().clone();
+    // A core binary that refuses every config, `mihomo -t` included.
+    let refusing = dir.path().join("refusing-mihomo");
+    std::fs::write(&refusing, "#!/bin/sh\necho refused\nexit 1\n").unwrap();
+    std::fs::set_permissions(&refusing, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut state = session.core_state();
+    state.mark_unchanged();
+    let outcome = session
+        .save_settings(Settings {
+            core: CoreSettings {
+                source: CoreSource::Managed {
+                    binary: Some(refusing),
+                },
+                ..before.core.clone()
+            },
+            ..before.clone()
+        })
+        .await;
+    assert_eq!(
+        (
+            matches!(outcome, Err(SessionError::Validation(_))),
+            session.settings().clone(),
+            Settings::load(&paths.settings_file()).unwrap(),
+            // The running core never stopped.
+            state.has_changed().map_err(|_| "the core it ran stopped"),
+            rule_targets(&session).await,
+        ),
+        (
+            true,
+            before.clone(),
+            before,
+            Ok(false),
+            vec![
+                ("example.org".into(), "Pick".into()),
+                (String::new(), "DIRECT".into())
+            ],
+        )
+    );
+    session.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_new_source_that_cannot_take_the_config_brings_the_previous_core_back() {
+    let Some((dir, paths)) = home() else { return };
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let profile = session.profiles().add_local("Local", PROFILE).unwrap();
+    session.activate_profile(&profile.id).await.unwrap();
+    let before = session.settings().clone();
+    let running = rule_targets(&session).await;
+    // A service whose shared directory is not in its SAFE_PATHS, so it refuses to reload from it.
+    let (mut process, source, config) = service(dir.path(), &dir.path().join("elsewhere")).await;
+    let outcome = session
+        .save_settings(Settings {
+            core: CoreSettings {
+                source,
+                ..before.core.clone()
+            },
+            ..before.clone()
+        })
+        .await;
+    let state = session.core_state().borrow().clone();
+    assert_eq!(
+        (
+            matches!(outcome, Err(SessionError::Core(_))),
+            session.settings().clone(),
+            Settings::load(&paths.settings_file()).unwrap(),
+            matches!(state, CoreState::Running { .. }),
+            rule_targets(&session).await,
+            std::fs::read_to_string(&config).unwrap(),
+        ),
+        (true, before.clone(), before, true, running, SEED.to_owned())
+    );
+    session.shutdown().await;
+    process.kill().await.unwrap();
 }
 
 #[tokio::test]
