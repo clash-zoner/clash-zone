@@ -85,8 +85,8 @@ pub enum SessionError {
     /// reloaded and runs the config it ran before.
     #[error("the core keeps its config, because {0}")]
     PortTaken(String),
-    /// The core took a new config but did not open these of its listeners; it was put back on
-    /// the config it ran before, where the app has a copy of that.
+    /// The core took a new config but did not open these of its listeners, or its TUN device; it
+    /// was put back on the config it ran before, where the app has a copy of that.
     #[error("the core did not open {0}; its log says why")]
     NotListening(String),
     #[error(transparent)]

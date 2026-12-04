@@ -50,8 +50,9 @@ pub(super) async fn validate(
 /// Hand `yaml` to the running core the way its source expects.
 ///
 /// It is validated first with the local mihomo, which an attached core may also have. After the
-/// reload the core has to show the inbound ports the new config opened or moved
-/// ([`listening::opened`]); a reload that left one closed fails like a refused one.
+/// reload the core has to show the inbound ports the new config opened or moved, and TUN on where
+/// the config turned it on ([`listening::opened`]); a reload that left one closed fails like a
+/// refused one.
 ///
 /// A managed core is checked for ports another program holds first, and not reloaded on one. It is
 /// reloaded from `runtime.yaml`, which counts as the last good config only once the core serves
@@ -78,7 +79,8 @@ pub(super) async fn deliver(
             let running = std::fs::read_to_string(paths.runtime_config())
                 .map(|running| listening::of(&running))
                 .unwrap_or_default();
-            preflight::check(&next, &running).map_err(SessionError::PortTaken)?;
+            preflight::check(&next.listeners, &running.listeners)
+                .map_err(SessionError::PortTaken)?;
             runtime::write(paths, yaml)?;
             let file = ReloadSource::Path(paths.runtime_config());
             let reloaded = match client.reload_config(&file).await {
