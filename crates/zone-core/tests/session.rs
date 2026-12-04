@@ -413,6 +413,70 @@ async fn a_new_source_that_cannot_take_the_config_brings_the_previous_core_back(
 }
 
 #[tokio::test]
+async fn a_core_source_that_does_not_start_brings_back_the_config_the_previous_core_ran() {
+    let Some((dir, paths)) = home() else { return };
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let profile = session.profiles().add_local("Local", PROFILE).unwrap();
+    session.activate_profile(&profile.id).await.unwrap();
+    let before = session.settings().clone();
+    let running = rule_targets(&session).await;
+    // An edit made outside the app that nothing reloaded: the overlay opens a port another
+    // program holds.
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+    std::fs::create_dir_all(paths.overlays_dir()).unwrap();
+    std::fs::write(
+        paths
+            .overlays_dir()
+            .join(format!("{}.yaml", profile.id.as_str())),
+        format!(
+            "override:\n  socks-port: {}\n",
+            taken.local_addr().unwrap().port()
+        ),
+    )
+    .unwrap();
+    // A controller nothing answers on.
+    let unreachable = CoreSource::Attach {
+        endpoint: AttachEndpoint::Unix {
+            path: dir.path().join("nobody.sock"),
+        },
+        delivery: ConfigDelivery::Payload,
+    };
+    let outcome = session
+        .save_settings(Settings {
+            core: CoreSettings {
+                source: unreachable,
+                ..before.core.clone()
+            },
+            ..before.clone()
+        })
+        .await
+        .map_err(|error| error.to_string());
+    let state = session.core_state().borrow().clone();
+    let rules = match state {
+        CoreState::Running { .. } => Ok(rule_targets(&session).await),
+        other => Err(format!("{other:?}")),
+    };
+    let kept = [
+        session.settings().clone(),
+        Settings::load(&paths.settings_file()).unwrap(),
+    ];
+    session.shutdown().await;
+    // The error is the new core's, not one of the previous core starting again.
+    assert_eq!(
+        (outcome, kept, rules),
+        (
+            Err("controller request failed: error sending request for url \
+                 (http://localhost/version)"
+                .to_owned()),
+            [before.clone(), before],
+            Ok(running)
+        )
+    );
+}
+
+#[tokio::test]
 async fn an_attached_core_keeps_its_config_when_the_active_profile_no_longer_builds() {
     let Some((dir, paths)) = home() else { return };
     let (mut process, source, config) = service(dir.path(), &dir.path().join("shared")).await;

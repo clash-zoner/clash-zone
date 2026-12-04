@@ -17,7 +17,8 @@ impl Session {
     /// runs: a config the new source would refuse leaves the old core untouched. Then the old core
     /// stops, since two managed cores would fight over the ports and the socket, and the new one
     /// starts and takes the config. If it does not start or does not take the config, it is
-    /// stopped and the previous core starts again on its own config.
+    /// stopped and the previous core starts again on the config it ran: a managed one on the last
+    /// good config, which every config it runs is promoted to.
     pub(super) async fn relaunch(&mut self, previous: Settings) -> Result<(), SessionError> {
         // A managed core always runs the app's config; an attached one only once a profile is
         // active, as `apply_config` has it.
@@ -82,11 +83,11 @@ impl Session {
             Err(error) => {
                 previous.save(&self.paths.settings_file())?;
                 self.settings = previous;
+                // A managed core goes back to the config it ran, which is the last good one; one
+                // built again from the profile and its overlay would bring in edits made since,
+                // which nothing checked and which it may not start on.
                 match &self.settings.core.source {
-                    CoreSource::Managed { .. } => runtime::write(
-                        &self.paths,
-                        &compose::compose(&self.paths, &self.settings, &self.profiles)?,
-                    )?,
+                    CoreSource::Managed { .. } => runtime::restore_last_good(&self.paths)?,
                     CoreSource::Attach { .. } => {}
                 }
                 self.supervisor = Supervisor::launch(&self.paths, &self.settings.core).await?;
