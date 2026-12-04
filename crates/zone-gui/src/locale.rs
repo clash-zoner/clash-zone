@@ -1,6 +1,9 @@
 //! The interface language: chosen in settings or taken from the system.
 
-use gpui_kit::{App, base::LayoutDirection};
+use std::sync::Once;
+
+// Named as the crate it is, which is also the key `extend!` reads the kit's strings from.
+use gpui_kit::{App, base::LayoutDirection, component as gpui_component};
 
 /// The languages the interface ships in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -161,8 +164,9 @@ impl Locale {
             .find(|family| installed.iter().any(|name| name == family))
     }
 
-    /// The locale the kit's own widget strings use. The kit ships its own translations for fewer
-    /// languages and they cannot be added from outside, so its strings fall back to English.
+    /// The locale strings are looked up in, by the app and the kit alike: rust-i18n has one
+    /// current locale. Portuguese is the kit's own `pt-BR`; the app's strings for it still
+    /// resolve, because rust-i18n falls back from `pt-BR` to `pt`, though not the other way.
     const fn kit_code(self) -> &'static str {
         match self {
             Self::Pt => "pt-BR",
@@ -171,9 +175,14 @@ impl Locale {
     }
 
     /// Switch the app's and the kit's strings (no window needed).
+    ///
+    /// The first call also lends the kit the app's `gpui_component.*` strings
+    /// (`locales/kit/`), which supply the languages the kit ships without, or only in part.
+    /// rust-i18n accepts that once per process, and tests initialize many times.
     pub fn initialize(self) {
-        rust_i18n::set_locale(self.code());
-        gpui_kit::component::set_locale(self.kit_code());
+        static KIT_STRINGS: Once = Once::new();
+        KIT_STRINGS.call_once(|| rust_i18n::extend!(gpui_component));
+        gpui_component::set_locale(self.kit_code());
     }
 
     /// Switch strings, redrawing every window.
@@ -255,6 +264,23 @@ mod tests {
                 None,
                 None,
             ]
+        );
+    }
+
+    #[test]
+    fn the_kit_takes_the_apps_strings_where_it_has_none() {
+        Locale::En.initialize();
+        let kit = |locale: &str, key: &'static str| {
+            gpui_kit::component::_rust_i18n_translate(locale, key).into_owned()
+        };
+        // Korean is missing from the kit, zh-TW lacks the diff strings but has the dialog's.
+        assert_eq!(
+            [
+                kit("ko", "Dialog.ok"),
+                kit("zh-TW", "Diff.NoChanges"),
+                kit("zh-TW", "Dialog.ok"),
+            ],
+            ["확인", "沒有變更", "確定"]
         );
     }
 

@@ -133,8 +133,6 @@ depends on the machine.
 ## Known limits
 
 - Arabic and Persian are translated but laid out left to right; the pages are not mirrored.
-- The kit's own widget strings (date pickers, table menus) exist only in the languages the kit
-  ships; elsewhere they are English.
 - GNOME shows no tray icon without a StatusNotifier host such as the AppIndicator extension; the
   window and the shortcuts still work.
 - The KDE system-proxy backend and everything macOS-specific are tested only against recorded
