@@ -10,7 +10,7 @@ commit that added the specs; check a citation against the code before relying on
 
 | Spec | Protocol | Invariants |
 |---|---|---|
-| `Quit.tla` | quitting: the stop, critical steps, startup, signals, the last-resort wait, the save queued with the stop | `NoOrphanCore`, `ProxyRestored`, `SnapshotKept`, `SaveWritten` |
+| `Quit.tla` | quitting: the stop, critical steps, startup, signals and their fallback when the window does not act, the last-resort wait, the save queued with the stop | `NoOrphanCore`, `ProxyRestored`, `SnapshotKept`, `SaveWritten`, `EndedClean`, no deadlock |
 | `CoreGeneration.tla` | late replies from a replaced core (`bridge/replies.rs`) | `NoReplyAfterReplaced`, `CacheOnlyCurrent`, `NoReplyFromStoppedCore` |
 | `Saves.tla` | the settings save protocol (`app/save.rs`, `store.rs`, the worker's answers) | `NoLostUpdate`, `ShownIsIntent`, `NotStuck`, `CountMatches`, `NonSaveChangeKept` |
 
@@ -20,11 +20,17 @@ Every `<Spec>.cfg` and `<Spec>.<variant>.cfg` starts with what TLC must find:
 
 - `\* expect: pass`: the code as it is, or a proposed fix. No invariant may break and nothing may
   deadlock.
-- `\* expect: <Invariant>`: the code before a fix (`pre-<commit>`), a mutation, or a dropped
-  assumption. TLC must break that invariant; a model that stops showing its bug fails the check.
+- `\* expect: <Invariant>` or `\* expect: deadlock`: the code before a fix (`pre-<commit>`), a
+  mutation, or a dropped assumption. TLC must break that invariant, or deadlock; a model that
+  stops showing its bug fails the check.
 
-The constants of each configuration bound the model (edits, slow commands, tasks, core switches);
-its comment says which code it stands for.
+The constants of each configuration bound the model (edits, slow commands, signals, tasks, core
+switches); its comment says which code it stands for.
+
+Time is not modelled. A timeout is a step that may happen only when nothing quicker can: the quit
+handler's deadline while the worker waits on I/O, `SIGNAL_GRACE` while the window cannot act. How
+long the quit handler blocks in all is checked by a test instead
+(`crates/zone-gui/src/bridge/tests/quit.rs`).
 
 ## Running
 

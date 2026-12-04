@@ -1,9 +1,10 @@
 //! `cargo xtask tla`: model-check the TLA+ specs in `specs/` with TLC (`tlc` from the devshell).
 //!
 //! Every `<Spec>.cfg` and `<Spec>.<variant>.cfg` there starts with what TLC must find:
-//! `\* expect: pass`, or `\* expect: <Invariant>` for a configuration that models a fixed bug (or
-//! drops an assumption) and must break that invariant. Anything else fails the task: an invariant
-//! broken where none should be, a deadlock, or a bug model that no longer shows its bug.
+//! `\* expect: pass`, or, for a configuration that models a fixed bug (or drops an assumption),
+//! `\* expect: <Invariant>` for the invariant it must break or `\* expect: deadlock`. Anything else
+//! fails the task: an invariant broken where none should be, a deadlock, or a bug model that no
+//! longer shows its bug.
 
 use std::{
     fs,
@@ -46,6 +47,7 @@ fn expected(config: &Path) -> Result<Outcome, String> {
         .ok_or_else(|| format!("{} does not start with `\\* expect: ...`", config.display()))?;
     Ok(match wanted {
         "pass" => Outcome::Pass,
+        "deadlock" => Outcome::Deadlock,
         invariant => Outcome::Violated(invariant.to_owned()),
     })
 }

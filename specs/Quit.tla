@@ -11,8 +11,11 @@
 (* polls the worker's future.  A worker state in IoPcs is an await on I/O  *)
 (* (a core start, a desktop tool, a network call), which may take any      *)
 (* time.  Timeouts are not modelled as time: the quit handler's deadline   *)
-(* (QUIT_LAST_RESORT, lib.rs:49) may expire only while the worker waits on *)
-(* such I/O and has nothing quicker to do.                                 *)
+(* (QUIT_LAST_RESORT, lib.rs:51) may expire only while the worker waits on *)
+(* such I/O and has nothing quicker to do, and SIGNAL_GRACE only while the *)
+(* window cannot act (WindowAnswersInTime).  That the quit handler keeps   *)
+(* to its deadline is a test, not a property of this model                 *)
+(* (bridge/tests/quit.rs).                                                 *)
 (*                                                                         *)
 (* Each Fix* constant is one fix commit; FALSE models the code before it,  *)
 (* with the other fixes in place.                                          *)
@@ -20,14 +23,20 @@
 EXTENDS Naturals, Sequences
 
 CONSTANTS
-    Fix6af416d,     \* signals taken over before the core starts (worker.rs:284, stop.rs:55-65)
-    FixD2f348a,     \* the stop has a channel of its own and drops the running turn (worker.rs:384-388)
-    Fix7d6798e,     \* the worker writes the last save still queued when it stops (worker.rs:396-417)
-    Fix6ef32e8,     \* a quit waits for Stopped (shell.rs:55-61, lib.rs:140), startup is raced
-                    \* against the stop (worker.rs:307-313), a worker past the deadline is
-                    \* abandoned (bridge.rs:194-248)
-    SignalQuit,     \* "AtOnce": a signal stops the worker at once (stop.rs:76-85, the code now);
-                    \* "ThroughWindow": a signal only asks the window to quit (a proposed fix)
+    Fix6af416d,     \* signals taken over before the core starts (bridge.rs:139, stop.rs:71-87)
+    FixD2f348a,     \* the stop has a channel of its own and drops the running turn (worker.rs:388-391)
+    Fix7d6798e,     \* the worker writes the last save still queued when it stops (worker.rs:400-421)
+    Fix6ef32e8,     \* a quit waits for Stopped (shell.rs:55-61, lib.rs:142), startup is raced
+                    \* against the stop (worker.rs:313-317), a worker past the deadline is
+                    \* abandoned (bridge.rs:194-254)
+    SignalStops,    \* "ThroughWindow": a signal asks the window to quit, which stops the worker
+                    \* once it has saved its drafts (the code now); "AtOnce": a signal also
+                    \* stops the worker at once (the code before d9d7312)
+    SignalFallback, \* a second signal, or SIGNAL_GRACE without the window acting, stops the
+                    \* worker at once (the code now, stop.rs:116-131)
+    WindowAnswersInTime,
+                    \* a window that can act on a quit does so within SIGNAL_GRACE: the grace runs
+                    \* out only while the main thread is stuck or its event loop is gone
     AcquireTakesPermitFirst,
                     \* tokio 1.54.1: an uncontended Mutex lock takes its permit before the coop
                     \* budget check (tokio src/sync/batch_semaphore.rs:652-667), so a turn
@@ -36,30 +45,33 @@ CONSTANTS
                     \* an abandoned runtime ends within ABANDON_GRACE (bridge.rs:211) and drops
                     \* the task that owns the core, spawned kill_on_drop
                     \* (zone-core src/supervisor/managed.rs:210)
-    Signals,        \* the OS may deliver one SIGTERM or SIGINT
+    MaxSignals,     \* SIGTERMs and SIGINTs the OS may deliver
     MaxEdits,       \* settings changes the user makes
-    MaxSlow,        \* slow commands sent (an upload to WebDAV, handle.rs:364-370)
-    MaxRestarts     \* backups imported, which restart the session (handle.rs:358-363)
+    MaxSlow,        \* slow commands sent (an upload to WebDAV, handle.rs:379-385)
+    MaxRestarts     \* backups imported, which restart the session (handle.rs:373-378)
 
-ASSUME SignalQuit \in {"AtOnce", "ThroughWindow"}
+ASSUME SignalStops \in {"AtOnce", "ThroughWindow"}
 
 VARIABLES
     wpc,         \* where the worker is in worker::run
-    crit,        \* who holds Critical (stop.rs:32-40): "free", "turn" or "stop"
+    crit,        \* who holds Critical (stop.rs:43-50): "free", "turn" or "stop"
     arr,         \* StopRequests::arrived of this turn: "wait", "queued" (for Critical) or "held"
-    looping,     \* the worker's loop has begun (worker.rs:316)
+    looping,     \* the worker's loop has begun (worker.rs:320)
     cur,         \* the save the current turn took off the queue, 0 if none
     session,     \* Worker::session is Some (worker.rs:43)
-    held,        \* restart_session took the session out (worker.rs:125) and has not shut it down
+    held,        \* restart_session took the session out (worker.rs:130) and has not shut it down
     ended,       \* the worker's thread and runtime have ended (bridge.rs:130, 211)
-    handlers,    \* SIGTERM and SIGINT are taken over (stop.rs:61-62)
-    sig,         \* the one signal: "none", "pending" (delivered to tokio) or "taken"
+    handlers,    \* SIGTERM and SIGINT are taken over (stop.rs:77-85)
+    sig,         \* the signals: how many may still come (left), one delivered to tokio and not
+                 \* seen yet (pending), and what they asked of the worker (stop): "none", "window"
+                 \* (the window was asked; StopRequests::stop_at is the grace), or to stop at once
+                 \* because the grace ran out ("grace") or a second signal came ("second")
     core,        \* the managed core: "none" or "running"
     proxy,       \* the desktop's proxy points at the core
     snapshot,    \* the restore file is on disk (zone-core src/sysproxy/guard.rs)
     wantProxy,   \* the settings turn the system proxy on at start
     disk,        \* the settings on disk: the version of the user's changes they hold
-    lc,          \* the Lifecycle watch (stop.rs:15-24)
+    lc,          \* the Lifecycle watch (stop.rs:25-34)
     queue,       \* the commands channel, window to worker
     events,      \* the events channel, worker to window: "quit" and "stopped"
     edits,       \* the version of the user's last change
@@ -90,15 +102,17 @@ IoPcs == IoCritical \cup IoShutdown \cup IoOther
 \* Every action but Exited needs the process to be there.
 Alive == mpc # "exited"
 
-\* Where a stop drops the worker's turn at its next await (worker.rs:309-313, 384-388).
+\* Where a stop drops the worker's turn at its next await (worker.rs:313-317, 388-391).
 \* Before 6ef32e8 the first start was not raced; before d2f348a nothing was.
 Raceable ==
     /\ FixD2f348a
     /\ \/ wpc \in TurnPcs
        \/ wpc \in StartPcs /\ (Fix6ef32e8 \/ looping)
 
-StopAsked == lc # "Running"
-SignalWaiting == handlers /\ sig = "pending"
+\* A stop the window asked for, or one a signal decided on: both outlive the `arrived` future
+\* of a turn (the Lifecycle watch, StopRequests::stop_at).
+StopAsked == lc # "Running" \/ sig.stop \in {"grace", "second"}
+SignalWaiting == handlers /\ sig.pending
 
 \* The worker's future polls `arrived` first (`biased`), so a turn moves on only when
 \* `arrived` has nothing left to do.
@@ -127,7 +141,7 @@ LastSave(q, otherwise) ==
 -----------------------------------------------------------------------------
 (* The worker *)
 
-\* StopRequests::new before anything starts (worker.rs:284, stop.rs:55-65). Before 6af416d
+\* StopRequests::new before anything starts (bridge.rs:139, stop.rs:71-87). Before 6af416d
 \* the handlers were taken only after start_session (see Refreshed).
 RegisterSignals ==
     /\ Alive
@@ -137,7 +151,7 @@ RegisterSignals ==
     /\ UNCHANGED <<crit, arr, looping, cur, session, held, ended>>
     /\ UNCHANGED <<sig, core, proxy, snapshot, wantProxy, disk, lc, queue, events, windowVars>>
 
-\* start_session: Critical::enter, then Session::start spawns the core (worker.rs:96-98,
+\* start_session: Critical::enter, then Session::start spawns the core (worker.rs:99-101,
 \* zone-core src/supervisor/managed.rs:197-211) and waits for it to be ready.
 StartEnter ==
     /\ Alive
@@ -147,7 +161,7 @@ StartEnter ==
     /\ UNCHANGED <<handlers, sig, proxy, snapshot, wantProxy, disk, lc, queue, events, windowVars>>
 
 \* The session keeps what it started, with no await between dropping the guard and keeping
-\* it (worker.rs:96-102); the window then has the settings.
+\* it (worker.rs:99-105); the window then has the settings.
 Keep ==
     /\ session' = TRUE /\ ready' = TRUE /\ wpc' = "refresh"
     /\ Release
@@ -170,7 +184,7 @@ ProxyApplied ==
     /\ UNCHANGED <<looping, cur, held, ended, handlers, sig, core, wantProxy, disk, lc, queue, events>>
     /\ UNCHANGED <<edits, drafts, mpc, abandonedIn, extQuit, slowLeft, restartsLeft>>
 
-\* refresh_all after the start (worker.rs:105); the start turn ends (worker.rs:312).
+\* refresh_all after the start (worker.rs:108); the start turn ends (worker.rs:316).
 Refreshed ==
     /\ Alive
     /\ wpc = "refresh" /\ TurnMayRun
@@ -180,9 +194,9 @@ Refreshed ==
     /\ UNCHANGED <<cur, session, held, ended, sig, core, proxy, snapshot, wantProxy, disk>>
     /\ UNCHANGED <<lc, queue, events, windowVars>>
 
-\* commands.recv() hands the turn a save (worker.rs:329-331), handled at handle.rs:56-90. Once
-\* it holds Critical (handle.rs:68), Session::save_settings writes the file before its first
-\* await (handle.rs:69, zone-core src/session.rs:331).
+\* commands.recv() hands the turn a save (worker.rs:333-335), handled at handle.rs:56-95. Once
+\* it holds Critical (handle.rs:73), Session::save_settings writes the file before its first
+\* await (handle.rs:74, zone-core src/session.rs:331).
 TakeSave ==
     /\ Alive
     /\ wpc = "idle" /\ TurnMayRun
@@ -194,7 +208,7 @@ TakeSave ==
     /\ UNCHANGED <<arr, looping, session, held, ended, handlers, sig, core, proxy, snapshot>>
     /\ UNCHANGED <<wantProxy, lc, events, windowVars>>
 
-\* Critical::enter in the save (handle.rs:68), with a yield before it.
+\* Critical::enter in the save (handle.rs:73), with a yield before it.
 SaveAcquire ==
     /\ Alive
     /\ wpc = "saveAcquire" /\ crit = "free" /\ TurnMayRun
@@ -203,8 +217,8 @@ SaveAcquire ==
     /\ UNCHANGED <<wantProxy, lc, queue, events, windowVars>>
 
 \* The core and the desktop catch up with the saved settings (zone-core src/session.rs:333-369).
-\* Then publish_session and return (handle.rs:81), or after_settings_change, which awaits
-\* (handle.rs:82, 413-421).
+\* Then publish_session and return (handle.rs:86), or after_settings_change, which awaits
+\* (handle.rs:87, 429-437).
 Saved ==
     /\ Alive
     /\ wpc = "saving" /\ TurnMayRun
@@ -218,7 +232,7 @@ SaveAfterDone ==
     /\ wpc' = "idle" /\ EndTurn
     /\ UNCHANGED <<looping, cur, session, held, ended, osVars, lc, queue, events, windowVars>>
 
-\* A command with no critical step that may take minutes (handle.rs:364-370).
+\* A command with no critical step that may take minutes (handle.rs:379-385).
 TakeSlow ==
     /\ Alive
     /\ wpc = "idle" /\ TurnMayRun
@@ -232,7 +246,7 @@ SlowDone ==
     /\ wpc' = "idle" /\ EndTurn
     /\ UNCHANGED <<looping, cur, session, held, ended, osVars, lc, queue, events, windowVars>>
 
-\* restart_session takes the session (worker.rs:125), then Critical::enter (worker.rs:126).
+\* restart_session takes the session (worker.rs:130), then Critical::enter (worker.rs:131).
 TakeRestart ==
     /\ Alive
     /\ wpc = "idle" /\ TurnMayRun
@@ -250,8 +264,8 @@ RestartAcquire ==
     /\ wpc' = "restartShutdown" /\ crit' = "turn"
     /\ UNCHANGED <<arr, looping, cur, session, held, ended, osVars, lc, queue, events, windowVars>>
 
-\* Session::shutdown restores the proxy and stops the core (worker.rs:127,
-\* zone-core src/session.rs:373-380); then start_session again (worker.rs:129).
+\* Session::shutdown restores the proxy and stops the core (worker.rs:132,
+\* zone-core src/session.rs:373-380); then start_session again (worker.rs:134).
 RestartShutdownDone ==
     /\ Alive
     /\ wpc = "restartShutdown" /\ TurnMayRun
@@ -275,12 +289,14 @@ SignalBetweenTurns ==
     /\ Alive
     /\ ~FixD2f348a
     /\ wpc = "idle" /\ SignalWaiting
-    /\ sig' = "taken" /\ events' = Append(events, "quit")
+    /\ sig' = [sig EXCEPT !.pending = FALSE] /\ events' = Append(events, "quit")
     /\ UNCHANGED <<workerVars, handlers, core, proxy, snapshot, wantProxy, disk, lc, queue>>
     /\ UNCHANGED windowVars
 
-\* StopRequests::arrived (stop.rs:69-86): a stop from the window, or a signal, which also asks
-\* the window to quit (stop.rs:78-83); then Critical::enter (stop.rs:85).
+\* StopRequests::arrived (stop.rs:105-136). A stop the window or a signal asked for: wait for
+\* Critical (stop.rs:135). A signal: ask the window to quit (stop.rs:126-127) and give it
+\* SIGNAL_GRACE; a second one stops at once (stop.rs:125). Before d9d7312 a signal asked the
+\* window and stopped at once.
 ArriveRequest ==
     /\ Alive
     /\ Raceable /\ arr = "wait"
@@ -288,12 +304,31 @@ ArriveRequest ==
           /\ Lock
           /\ UNCHANGED <<sig, events>>
        \/ /\ SignalWaiting
-          /\ sig' = "taken" /\ events' = Append(events, "quit")
-          /\ IF SignalQuit = "AtOnce" THEN Lock ELSE UNCHANGED <<crit, arr>>
+          /\ CASE SignalStops = "AtOnce" ->
+                    /\ sig' = [sig EXCEPT !.pending = FALSE]
+                    /\ events' = Append(events, "quit")
+                    /\ Lock
+               [] sig.stop = "none" \/ ~SignalFallback ->
+                    /\ sig' = [sig EXCEPT !.pending = FALSE, !.stop = "window"]
+                    /\ events' = Append(events, "quit")
+                    /\ UNCHANGED <<crit, arr>>
+               [] OTHER ->
+                    /\ sig' = [sig EXCEPT !.pending = FALSE, !.stop = "second"]
+                    /\ UNCHANGED <<events, crit, arr>>
     /\ UNCHANGED <<wpc, looping, cur, session, held, ended>>
     /\ UNCHANGED <<handlers, core, proxy, snapshot, wantProxy, disk, lc, queue, windowVars>>
 
-\* The stop wins the select! (worker.rs:311, 386): the turn is dropped where it waits. A
+\* SIGNAL_GRACE runs out before the window stopped the worker: it stops at once
+\* (stop.rs:116-121). Under WindowAnswersInTime only a window that cannot act lets it run out.
+GraceRunsOut ==
+    /\ Alive
+    /\ SignalFallback /\ sig.stop = "window" /\ lc = "Running"
+    /\ (mpc = "stuck" \/ ~WindowAnswersInTime)
+    /\ sig' = [sig EXCEPT !.stop = "grace"]
+    /\ UNCHANGED <<workerVars, handlers, core, proxy, snapshot, wantProxy, disk, lc, queue>>
+    /\ UNCHANGED <<events, windowVars>>
+
+\* The stop wins the select! (worker.rs:315, 390): the turn is dropped where it waits. A
 \* session restart_session took out is dropped without its shutdown.
 WorkerStop ==
     /\ Alive
@@ -301,8 +336,8 @@ WorkerStop ==
     /\ wpc' = "drain" /\ crit' = "free" /\ arr' = "wait" /\ cur' = 0 /\ held' = FALSE
     /\ UNCHANGED <<looping, session, ended, osVars, lc, queue, events, windowVars>>
 
-\* The last save still queued is written (worker.rs:400-417); then Session::shutdown
-\* (worker.rs:419-421).
+\* The last save still queued is written (worker.rs:404-421); then Session::shutdown
+\* (worker.rs:423-425).
 Drain ==
     /\ Alive
     /\ wpc = "drain"
@@ -333,7 +368,7 @@ DownCore ==
     /\ UNCHANGED <<crit, arr, looping, cur, session, held, ended>>
     /\ UNCHANGED <<handlers, sig, proxy, snapshot, wantProxy, disk, lc, queue, events, windowVars>>
 
-\* Event::Stopped (worker.rs:422).
+\* Event::Stopped (worker.rs:426).
 SendStopped ==
     /\ Alive
     /\ wpc = "stopped"
@@ -363,8 +398,8 @@ Worker ==
     \/ RegisterSignals \/ StartEnter \/ Launched \/ ProxyApplied \/ Refreshed
     \/ TakeSave \/ SaveAcquire \/ Saved \/ SaveAfterDone \/ TakeSlow \/ SlowDone
     \/ TakeRestart \/ RestartAcquire \/ RestartShutdownDone \/ TakeQuit \/ SignalBetweenTurns
-    \/ ArriveRequest \/ WorkerStop \/ Drain \/ DownProxy \/ DownCore \/ SendStopped
-    \/ RuntimeEnds \/ RuntimeAbandoned
+    \/ ArriveRequest \/ GraceRunsOut \/ WorkerStop \/ Drain \/ DownProxy \/ DownCore
+    \/ SendStopped \/ RuntimeEnds \/ RuntimeAbandoned
 
 -----------------------------------------------------------------------------
 (* The main thread *)
@@ -414,7 +449,7 @@ DraftsDue ==
     /\ UNCHANGED <<workerVars, osVars, lc, events>>
     /\ UNCHANGED <<edits, ready, mpc, abandonedIn, extQuit, slowLeft, restartsLeft>>
 
-\* The tray's Quit (bridge/tray.rs:76-77, lib.rs:138) or the last window closed (lib.rs:108-112):
+\* The tray's Quit (bridge/tray.rs:76-77, lib.rs:140) or the last window closed (lib.rs:110-114):
 \* Shell::quit flushes (shell.rs:56), then stops the worker (shell.rs:60). Before 6ef32e8 it
 \* was cx.quit(), straight to the quit handler.
 QuitRequested ==
@@ -436,8 +471,8 @@ QuitStop ==
     /\ UNCHANGED <<workerVars, osVars, events, edits, drafts, ready, abandonedIn, extQuit>>
     /\ UNCHANGED <<slowLeft, restartsLeft>>
 
-\* The window's event loop (lib.rs:114-151): a quit asked for by the worker (lib.rs:138), and
-\* Stopped, which ends the loop and quits the app (lib.rs:140, 150).
+\* The window's event loop (lib.rs:116-153): a quit asked for by the worker (lib.rs:140), and
+\* Stopped, which ends the loop and quits the app (lib.rs:142, 152).
 Receive ==
     /\ Alive
     /\ mpc \in {"running", "waitStopped"} /\ events # <<>>
@@ -455,7 +490,7 @@ ExternalQuit ==
     /\ UNCHANGED <<workerVars, osVars, lc, queue, events, edits, drafts, ready, abandonedIn>>
     /\ UNCHANGED <<slowLeft, restartsLeft>>
 
-\* The quit handler (lib.rs:101-106): flush (lib.rs:102), then stop_within (lib.rs:103).
+\* The quit handler (lib.rs:103-108): flush (lib.rs:104), then stop_within (lib.rs:105).
 Handler ==
     /\ Alive
     /\ mpc = "handler"
@@ -463,7 +498,7 @@ Handler ==
     /\ UNCHANGED <<workerVars, osVars, lc, events, edits, ready, abandonedIn, extQuit>>
     /\ UNCHANGED <<slowLeft, restartsLeft>>
 
-\* stop_within asks the worker to stop (bridge.rs:228).
+\* stop_within asks the worker to stop (bridge.rs:231).
 HandlerStop ==
     /\ Alive
     /\ mpc = "handlerStop"
@@ -472,7 +507,7 @@ HandlerStop ==
     /\ UNCHANGED <<slowLeft, restartsLeft>>
 
 \* The worker's thread ended: join it, return from the handler, and the process exits
-\* (bridge.rs:229-243).
+\* (bridge.rs:232-250).
 Joined ==
     /\ Alive
     /\ mpc \in {"stopWithin", "abandonWait"} /\ ended
@@ -480,7 +515,8 @@ Joined ==
     /\ UNCHANGED <<workerVars, osVars, lc, queue, events, edits, drafts, ready, abandonedIn>>
     /\ UNCHANGED <<extQuit, slowLeft, restartsLeft>>
 
-\* QUIT_LAST_RESORT runs out: abandon the worker (bridge.rs:233-238). Before 6ef32e8 the
+\* QUIT_LAST_RESORT, less the time left for an abandoned runtime to end, runs out: abandon the
+\* worker (bridge.rs:239-245). Before 6ef32e8 the
 \* handler returned and the process exited.
 Deadline ==
     /\ Alive
@@ -492,8 +528,8 @@ Deadline ==
     /\ UNCHANGED <<workerVars, osVars, queue, events, edits, drafts, ready, extQuit>>
     /\ UNCHANGED <<slowLeft, restartsLeft>>
 
-\* The abandoned runtime did not end within 2 * ABANDON_GRACE; the process exits anyway
-\* (bridge.rs:238, 245).
+\* The abandoned runtime did not end by the deadline; the process exits anyway
+\* (bridge.rs:244, 251).
 GraceExpires ==
     /\ Alive
     /\ ~AbandonKillsCore
@@ -502,21 +538,30 @@ GraceExpires ==
     /\ UNCHANGED <<workerVars, osVars, lc, queue, events, edits, drafts, ready, abandonedIn>>
     /\ UNCHANGED <<extQuit, slowLeft, restartsLeft>>
 
+\* The main thread blocks for good, or its event loop (lib.rs:116-153) is gone: the window acts on
+\* nothing more, a quit included.
+WindowHangs ==
+    /\ Alive
+    /\ mpc = "running"
+    /\ mpc' = "stuck"
+    /\ UNCHANGED <<workerVars, osVars, lc, queue, events, edits, drafts, ready, abandonedIn>>
+    /\ UNCHANGED <<extQuit, slowLeft, restartsLeft>>
+
 Window ==
     \/ Click \/ Drag \/ DraftsDue \/ AppQuit \/ QuitStop \/ Receive \/ ExternalQuit
-    \/ Handler \/ HandlerStop \/ Joined \/ Deadline \/ GraceExpires
+    \/ Handler \/ HandlerStop \/ Joined \/ Deadline \/ GraceExpires \/ WindowHangs
 
 -----------------------------------------------------------------------------
 (* The OS and the commands the user sends besides settings *)
 
-\* With the handlers taken, tokio records the signal; without, its default action ends the
-\* process at once.
+\* With the handlers taken, tokio records the signal, two before the worker looks as one; without,
+\* its default action ends the process at once.
 SignalArrives ==
     /\ Alive
-    /\ Signals /\ sig = "none"
+    /\ sig.left > 0
     /\ IF handlers
-       THEN sig' = "pending" /\ UNCHANGED mpc
-       ELSE sig' = "taken" /\ mpc' = "exited"
+       THEN sig' = [sig EXCEPT !.left = @ - 1, !.pending = TRUE] /\ UNCHANGED mpc
+       ELSE sig' = [sig EXCEPT !.left = @ - 1] /\ mpc' = "exited"
     /\ UNCHANGED <<workerVars, handlers, core, proxy, snapshot, wantProxy, disk, lc, queue, events>>
     /\ UNCHANGED <<edits, drafts, ready, abandonedIn, extQuit, slowLeft, restartsLeft>>
 
@@ -541,7 +586,8 @@ Env == SignalArrives \/ SendSlow \/ SendRestart
 Init ==
     /\ wpc = "init" /\ crit = "free" /\ arr = "wait" /\ looping = FALSE /\ cur = 0
     /\ session = FALSE /\ held = FALSE /\ ended = FALSE
-    /\ handlers = FALSE /\ sig = "none" /\ core = "none" /\ proxy = FALSE /\ snapshot = FALSE
+    /\ handlers = FALSE /\ sig = [left |-> MaxSignals, pending |-> FALSE, stop |-> "none"]
+    /\ core = "none" /\ proxy = FALSE /\ snapshot = FALSE
     /\ wantProxy \in BOOLEAN /\ disk = 0
     /\ lc = "Running" /\ queue = <<>> /\ events = <<>>
     /\ edits = 0 /\ drafts = FALSE /\ ready = FALSE /\ mpc = "running"
@@ -551,7 +597,15 @@ Init ==
 \* Once the process has exited nothing moves; any other state without a step is a deadlock.
 Exited == mpc = "exited" /\ UNCHANGED vars
 
-Next == Exited \/ Worker \/ Window \/ Env
+\* A hung window keeps the process; that is not this protocol's to fix. But once a signal asked
+\* for a quit, the worker must still stop and end: until it has, nothing moving is a deadlock.
+Hung ==
+    /\ mpc = "stuck"
+    /\ \/ sig.stop = "none" /\ ~sig.pending
+       \/ wpc \in {"ended", "gone"}
+    /\ UNCHANGED vars
+
+Next == Exited \/ Hung \/ Worker \/ Window \/ Env
 
 Spec == Init /\ [][Next]_vars
 
@@ -565,10 +619,15 @@ TypeOK ==
     /\ arr = "held" <=> crit = "stop"
     /\ wpc = "idle" => crit # "turn"
     /\ lc \in {"Running", "Stopping", "Abandoned"}
+    /\ sig.left \in 0..MaxSignals /\ sig.stop \in {"none", "window", "grace", "second"}
     /\ disk \in 0..MaxEdits /\ edits \in 0..MaxEdits
 
 \* When the process exits, no managed core is left running.
 NoOrphanCore == mpc = "exited" => core = "none"
+
+\* A worker that ended on its own stopped the core and restored the system proxy, whether the
+\* process then exits or a hung window keeps it.
+EndedClean == wpc = "ended" => (core = "none" /\ ~proxy)
 
 \* The desktop never points at the core without the snapshot that puts it back.
 SnapshotKept == proxy => snapshot
@@ -579,8 +638,8 @@ SnapshotKept == proxy => snapshot
 ProxyRestored == mpc = "exited" => (~proxy \/ abandonedIn \in {"critical", "shutdown"})
 
 \* The user's last settings change is on disk when the process exits, unless the worker was
-\* abandoned.
-SaveWritten == (mpc = "exited" /\ abandonedIn = "none") => disk = edits
+\* abandoned, or a second signal told it to stop at once.
+SaveWritten == (mpc = "exited" /\ abandonedIn = "none" /\ sig.stop # "second") => disk = edits
 
 \* The same, abandoned or not: fails by design (the abandoned worker writes nothing).
 SaveWrittenEvenIfAbandoned == mpc = "exited" => disk = edits
