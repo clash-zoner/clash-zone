@@ -26,10 +26,9 @@ async fn a_save_built_before_a_tray_change_keeps_that_change() {
     let mut accented = settings.clone();
     accented.ui.accent = Some("#123456".into());
     let script = async {
-        while !matches!(
-            window.events.recv().await,
-            Some(Event::Core(CoreState::Attached { .. }))
-        ) {}
+        window
+            .until(|event| matches!(event, Event::Core(CoreState::Attached { .. })))
+            .await;
         // The tray switches the mode; the window, which has not heard of it yet, saves an
         // accent on the settings it knows.
         [

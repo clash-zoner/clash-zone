@@ -54,6 +54,20 @@ struct Window {
     signals: UnboundedSender<()>,
 }
 
+impl Window {
+    /// Read events until one is `wanted`. Fails if the worker ends first: a closed channel
+    /// answers at once, so a plain loop would spin for ever and hang the run instead.
+    async fn until(&mut self, wanted: impl Fn(&Event) -> bool) {
+        loop {
+            match self.events.recv().await {
+                Some(event) if wanted(&event) => return,
+                Some(_) => {}
+                None => panic!("the worker stopped before the event the test waits for"),
+            }
+        }
+    }
+}
+
 /// Stop requests whose signals are what `signals` receives.
 fn stop_requests(
     lifecycle: watch::Receiver<Lifecycle>,
@@ -300,10 +314,9 @@ async fn quitting_during_a_slow_command_still_shuts_the_core_down_promptly() {
     .unwrap();
     let (worker, mut window) = start(&paths).await;
     let script = async {
-        while !matches!(
-            window.events.recv().await,
-            Some(Event::Core(CoreState::Running { .. }))
-        ) {}
+        window
+            .until(|event| matches!(event, Event::Core(CoreState::Running { .. })))
+            .await;
         window.commands.send(Command::UploadBackup).unwrap();
         let (_upload, _) = silent.accept().await.unwrap();
         let asked = Instant::now();
@@ -355,10 +368,9 @@ async fn a_save_sent_just_before_quitting_is_written_without_its_core_change() {
     let (worker, mut window) = start(&paths).await;
     // The window flushes the drafts it holds and then asks the worker to stop, in one go.
     let script = async {
-        while !matches!(
-            window.events.recv().await,
-            Some(Event::Core(CoreState::Running { .. }))
-        ) {}
+        window
+            .until(|event| matches!(event, Event::Core(CoreState::Running { .. })))
+            .await;
         let mut last = before.clone();
         last.ui.accent = Some("#123456".into());
         last.core.mixed_port = free_port();

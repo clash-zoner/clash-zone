@@ -157,10 +157,9 @@ async fn group_members_are_tested_one_by_one_and_never_more_than_ten_at_once() {
     .unwrap();
     let (worker, mut window) = start(&paths).await;
     let script = async {
-        while !matches!(
-            window.events.recv().await,
-            Some(Event::Core(CoreState::Attached { .. }))
-        ) {}
+        window
+            .until(|event| matches!(event, Event::Core(CoreState::Attached { .. })))
+            .await;
         [("auto", &auto), ("pick", &pick)]
             .into_iter()
             .for_each(|(group, members)| {
@@ -261,7 +260,9 @@ async fn without_a_core_every_member_is_answered_once_as_failed() {
     let (worker, mut window) = start(&paths).await;
     let names = members("m", 3);
     let script = async {
-        while !matches!(window.events.recv().await, Some(Event::StartFailed(_))) {}
+        window
+            .until(|event| matches!(event, Event::StartFailed(_)))
+            .await;
         window
             .commands
             .send(Command::TestDelay(DelayTarget::Group {
