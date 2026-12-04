@@ -89,6 +89,7 @@ async fn an_answer_from_the_old_core_during_a_switch_is_dropped() {
         delay_after: Duration::ZERO,
         version_after: Duration::from_millis(1200),
         data_after: Duration::ZERO,
+        mixed_port: None,
     })
     .await;
     let home = tempfile::tempdir().unwrap();

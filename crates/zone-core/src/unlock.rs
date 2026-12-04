@@ -29,7 +29,7 @@ use std::io;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{error_chain::error_chain, settings::CoreSettings};
+use crate::error_chain::error_chain;
 
 pub use cache::UnlockCache;
 pub use probe::Probe;
@@ -71,7 +71,8 @@ impl Service {
     ];
 }
 
-/// Which way a check's requests leave the core.
+/// Which way a check's requests leave the core; [`crate::Session::probe_port`] gives the port of
+/// its listener.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Route {
     /// Through the mixed port, routed by the core's mode and rules like the user's traffic.
@@ -80,16 +81,6 @@ pub enum Route {
     /// Through the unlock listener, to the node selected in the hidden unlock group whatever the
     /// rules say.
     ChosenNode,
-}
-
-impl Route {
-    /// The port of the listener this route uses, from the core's settings.
-    pub fn port(self, core: &CoreSettings) -> u16 {
-        match self {
-            Self::CoreRouting => core.mixed_port,
-            Self::ChosenNode => core.unlock_port,
-        }
-    }
 }
 
 /// The verdict of one check.

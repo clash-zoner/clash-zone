@@ -14,7 +14,7 @@ use mihomo_client::{Configs, LogLevel, Mode, Tun};
 use zone_core::{
     AttachEndpoint, ConfigDelivery, CoreEvent, CoreSettings, CoreSource, CoreState,
     DesktopIntegration, Insertions, Overlay, ProfileStore, Session, SessionError, Settings, Switch,
-    TunSettings, TunStack,
+    TunSettings, TunStack, UnlockRoute,
 };
 
 use support::{attach_with, free_port, home, own_config_core, run_core};
@@ -626,6 +626,50 @@ async fn settings_only_a_profile_carries_fail_on_an_attached_core_that_runs_its_
                 .to_owned(),
             [settings.clone(), settings],
             before,
+        )
+    );
+}
+
+/// The ports `session`'s checks go through: its mixed port, then the unlock checks' on each route.
+async fn check_ports(session: &Session) -> [u16; 3] {
+    [
+        session.mixed_port().await.unwrap(),
+        session.probe_port(UnlockRoute::CoreRouting).await.unwrap(),
+        session.probe_port(UnlockRoute::ChosenNode).await.unwrap(),
+    ]
+}
+
+#[tokio::test]
+async fn checks_go_through_the_port_the_core_serves() {
+    let Some((dir, paths)) = home() else { return };
+    let (mut process, source, core) = own_config_core(dir.path()).await;
+    attach_with(&paths, source);
+    let session = Session::start(paths, DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let own_config = core.configs().await.unwrap().mixed_port;
+    let on_its_own_config = check_ports(&session).await;
+    // A profile's config opens the settings' ports.
+    let profile = session.profiles().add_local("Local", PROFILE).unwrap();
+    session.activate_profile(&profile.id).await.unwrap();
+    let on_a_profile = check_ports(&session).await;
+    let settings = session.settings().core.clone();
+    session.shutdown().await;
+    process.kill().await.unwrap();
+    assert_eq!(
+        (
+            own_config == settings.mixed_port,
+            on_its_own_config,
+            on_a_profile
+        ),
+        (
+            false,
+            [own_config, own_config, settings.unlock_port],
+            [
+                settings.mixed_port,
+                settings.mixed_port,
+                settings.unlock_port
+            ],
         )
     );
 }

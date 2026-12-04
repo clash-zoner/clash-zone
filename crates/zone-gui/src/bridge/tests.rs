@@ -414,6 +414,9 @@ struct Answers {
     version_after: Duration,
     /// How long every other request takes.
     data_after: Duration,
+    /// The mixed port `GET /configs` reports, as a core that runs its own config does; without
+    /// one, `/configs` is not found.
+    mixed_port: Option<u16>,
 }
 
 /// A stand-in for an attached core's HTTP controller: its version, its `proxies`, and delay
@@ -440,6 +443,7 @@ impl FakeCore {
             delay_after,
             version_after: Duration::ZERO,
             data_after: Duration::ZERO,
+            mixed_port: None,
         })
         .await
     }
@@ -537,6 +541,16 @@ async fn answer(
         "/restart" => ("200 OK", r#"{"status":"ok"}"#.to_owned()),
         // A mode switch, taken.
         "/configs" if method == "PATCH" => ("204 No Content", String::new()),
+        "/configs" if method == "GET" => match answers.mixed_port {
+            Some(port) => (
+                "200 OK",
+                format!(r#"{{"mixed-port":{port},"mode":"rule","log-level":"info"}}"#),
+            ),
+            None => (
+                "404 Not Found",
+                r#"{"message":"Resource not found"}"#.to_owned(),
+            ),
+        },
         delay if delay.ends_with("/delay") => {
             {
                 let mut delays = delays.lock().unwrap();
@@ -575,6 +589,7 @@ async fn a_stop_while_the_session_starts_does_not_wait_for_the_cores_data() {
         delay_after: Duration::ZERO,
         version_after: Duration::ZERO,
         data_after: Duration::from_secs(30),
+        mixed_port: None,
     })
     .await;
     let home = tempfile::tempdir().unwrap();

@@ -340,13 +340,14 @@ impl Worker {
             // Both go through a port of the current core, and report only while it is still the
             // worker's: the answer of a core replaced meanwhile describes another way out.
             Command::CheckUnlock { services, route } => {
-                let port = route.port(&session.settings().core);
+                let port = session.probe_port(route).await;
                 let cache = self.paths.unlock_cache();
                 let replies = self.core.replies();
                 tokio::spawn(async move {
-                    let checked = match UnlockProbe::through_port(port) {
-                        Ok(probe) => Ok(UnlockRunner::new(probe).run(&services).await),
-                        Err(error) => Err(error),
+                    let checked = match port.map(UnlockProbe::through_port) {
+                        Ok(Ok(probe)) => Ok(UnlockRunner::new(probe).run(&services).await),
+                        Ok(Err(error)) => Err(error.to_string()),
+                        Err(error) => Err(error.to_string()),
                     };
                     // Saved with the earlier results as `UnlockRunner::refresh` would, but only
                     // for the current core, so the next visit does not show a replaced one's.
@@ -372,16 +373,17 @@ impl Worker {
                                 }))
                                 .collect()
                         }
-                        Err(error) => vec![Event::Notice(Severity::Error, error.to_string())],
+                        Err(error) => vec![Event::Notice(Severity::Error, error)],
                     });
                 });
             }
             Command::LookupIp => {
-                let port = session.settings().core.mixed_port;
+                let port = session.mixed_port().await;
                 let replies = self.core.replies();
                 tokio::spawn(async move {
-                    let found = match IpInfoClient::through_mixed_port(port) {
-                        Ok(client) => client.lookup().await.map_err(|error| error.to_string()),
+                    let found = match port.map(IpInfoClient::through_mixed_port) {
+                        Ok(Ok(client)) => client.lookup().await.map_err(|error| error.to_string()),
+                        Ok(Err(error)) => Err(error.to_string()),
                         Err(error) => Err(error.to_string()),
                     };
                     let _ = replies.send(Event::IpInfo(found));

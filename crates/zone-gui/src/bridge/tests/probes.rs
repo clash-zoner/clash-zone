@@ -45,15 +45,24 @@ async fn dead_end(hold: Duration) -> (u16, Arc<AtomicUsize>, JoinHandle<()>) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn late_unlock_and_exit_ip_answers_from_the_core_before_a_switch_are_dropped() {
     const NO_PROXIES: &str = r#"{"proxies":{}}"#;
-    let old = FakeCore::start(NO_PROXIES, Duration::ZERO).await;
-    let new = FakeCore::start(NO_PROXIES, Duration::ZERO).await;
     let (port, connections, proxy) = dead_end(Duration::from_millis(300)).await;
+    // The old core runs its own config, whose mixed port is not the settings' one: the checks
+    // must go through the port it serves.
+    let old = FakeCore::answering(Answers {
+        proxies: NO_PROXIES,
+        delay_after: Duration::ZERO,
+        version_after: Duration::ZERO,
+        data_after: Duration::ZERO,
+        mixed_port: Some(port),
+    })
+    .await;
+    let new = FakeCore::start(NO_PROXIES, Duration::ZERO).await;
     let home = tempfile::tempdir().unwrap();
     let paths = AppPaths::at(home.path());
     let settings = Settings {
         core: CoreSettings {
             source: old.attached(),
-            mixed_port: port,
+            mixed_port: free_port(),
             ..CoreSettings::default()
         },
         ..Settings::default()
@@ -78,9 +87,13 @@ async fn late_unlock_and_exit_ip_answers_from_the_core_before_a_switch_are_dropp
         ]
         .into_iter()
         .for_each(|command| window.commands.send(command).unwrap());
-        while connections.load(Ordering::SeqCst) < 2 {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while connections.load(Ordering::SeqCst) < 2 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("both checks go through the port the old core serves");
         window
             .commands
             .send(Command::SaveSettings(Box::new(SettingsChange {
@@ -141,6 +154,7 @@ async fn group_members_are_tested_one_by_one_and_never_more_than_ten_at_once() {
         delay_after: Duration::from_millis(300),
         version_after: Duration::ZERO,
         data_after: Duration::ZERO,
+        mixed_port: None,
     })
     .await;
     let home = tempfile::tempdir().unwrap();

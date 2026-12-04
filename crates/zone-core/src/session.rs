@@ -5,6 +5,7 @@ mod compose;
 mod detect;
 mod launch;
 mod own_config;
+mod ports;
 mod relaunch;
 mod updates;
 
@@ -20,7 +21,7 @@ use crate::{
     AppPaths,
     events::{CoreEvent, CoreState},
     overlay::OverlayError,
-    profiles::{FetchRoute, Profile, ProfileError, ProfileId, ProfileStore},
+    profiles::{Profile, ProfileError, ProfileId, ProfileStore},
     runtime::{self, RuntimeError, ValidationError},
     settings::{CoreSource, Settings, SettingsError},
     supervisor::{Supervisor, SupervisorError},
@@ -79,8 +80,8 @@ pub enum SessionError {
     #[error("this desktop's proxy settings are not supported; point apps at 127.0.0.1:{0}")]
     NoDesktopProxy(u16),
     /// An attached core runs its own config, which opens no mixed port to point the system
-    /// proxy at.
-    #[error("the attached core's own config opens no mixed port for the system proxy")]
+    /// proxy, the checks or a profile fetch at.
+    #[error("the attached core's own config opens no mixed port")]
     NoMixedPort,
     #[error(transparent)]
     Io(#[from] std::io::Error),
@@ -245,7 +246,7 @@ impl Session {
     pub async fn import_profile(&self, url: &str) -> Result<Profile, SessionError> {
         Ok(self
             .profiles
-            .import_remote(url, &self.settings.profiles, self.fetch_route())
+            .import_remote(url, &self.settings.profiles, self.fetch_route().await)
             .await?)
     }
 
@@ -253,7 +254,7 @@ impl Session {
     pub async fn update_profile(&self, id: &ProfileId) -> Result<Profile, SessionError> {
         let profile = self
             .profiles
-            .update(id, &self.settings.profiles, self.fetch_route())
+            .update(id, &self.settings.profiles, self.fetch_route().await)
             .await?;
         match self.profiles.active() {
             Some(active) if active.id == *id => self.apply_config().await?,
@@ -402,40 +403,26 @@ impl Session {
         self.supervisor.shutdown().await;
     }
 
-    /// Turn the desktop's proxy on or off. It points at the core's mixed port: the one in the
-    /// settings, or for an attached core that runs its own config, the one that config opens,
-    /// which the settings need not match.
+    /// Turn the desktop's proxy on or off. It points at the mixed port the core serves
+    /// ([`Session::mixed_port`]).
     async fn apply_system_proxy(&mut self, switch: Switch) -> Result<(), SessionError> {
-        let port = match (switch, &self.settings.core.source, self.profiles.active()) {
-            (Switch::On, CoreSource::Attach { .. }, None) => {
-                match self.client().configs().await?.mixed_port {
-                    0 => return Err(SessionError::NoMixedPort),
-                    port => port,
-                }
-            }
-            (Switch::On, CoreSource::Managed { .. }, _)
-            | (Switch::On, CoreSource::Attach { .. }, Some(_))
-            | (Switch::Off, _, _) => self.settings.core.mixed_port,
-        };
-        let proxy = ManualProxy {
-            port,
-            bypass: self.settings.system_proxy.bypass.clone(),
-        };
         match (switch, &self.desktop) {
             (Switch::On, Some(backend)) => {
+                let proxy = ManualProxy {
+                    port: self.mixed_port().await?,
+                    bypass: self.settings.system_proxy.bypass.clone(),
+                };
                 enable_system_proxy(&self.paths, backend, &proxy).await?
             }
             (Switch::Off, Some(backend)) => {
                 disable_system_proxy(&self.paths, backend).await?;
             }
-            (Switch::On, None) => return Err(SessionError::NoDesktopProxy(proxy.port)),
+            (Switch::On, None) => {
+                return Err(SessionError::NoDesktopProxy(self.mixed_port().await?));
+            }
             (Switch::Off, None) => {}
         }
         self.system_proxy = switch;
         Ok(())
-    }
-
-    fn fetch_route(&self) -> FetchRoute {
-        FetchRoute::ThenViaMixedPort(self.settings.core.mixed_port)
     }
 }
