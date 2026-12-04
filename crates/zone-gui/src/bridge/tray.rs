@@ -1,45 +1,14 @@
-//! The tray icon and its menu (StatusNotifierItem on Linux).
+//! The worker's side of the tray.
 //!
-//! The tray lives on the worker's runtime and turns menu clicks into the same commands the
-//! window sends. Elsewhere this is a no-op for now: a macOS status item must live on the main
-//! thread and belongs to the window side.
+//! On Linux the tray is a StatusNotifierItem on the worker's runtime; its picks become the same
+//! commands and window requests the window sends. Elsewhere the status item must live on the main
+//! thread, so the worker only sends the menu's state there ([`Event::Tray`]).
 
-use mihomo_client::Mode;
 use tokio::sync::mpsc::UnboundedSender;
-use zone_core::{ProfileId, Session, Switch};
+use zone_core::Session;
 
 use super::protocol::{Command, Event};
-
-/// What the tray menu shows.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-struct TrayState {
-    mode: Mode,
-    system_proxy: Option<Switch>,
-    tun: Option<Switch>,
-    profiles: Vec<(ProfileId, String)>,
-    active: Option<ProfileId>,
-}
-
-impl TrayState {
-    fn of(session: &Session) -> Self {
-        let switch = |on: bool| match on {
-            true => Switch::On,
-            false => Switch::Off,
-        };
-        Self {
-            mode: session.settings().core.mode,
-            system_proxy: Some(session.system_proxy()),
-            tun: Some(switch(session.settings().core.tun.enable)),
-            profiles: session
-                .profiles()
-                .list()
-                .into_iter()
-                .map(|profile| (profile.id, profile.name))
-                .collect(),
-            active: session.profiles().active().map(|profile| profile.id),
-        }
-    }
-}
+use crate::tray_menu::TrayState;
 
 #[cfg(target_os = "linux")]
 mod linux {
@@ -47,10 +16,12 @@ mod linux {
         MenuItem, TrayMethods as _,
         menu::{CheckmarkItem, StandardItem, SubMenu},
     };
-    use rust_i18n::t;
 
     use super::*;
-    use crate::bridge::protocol::WindowRequest;
+    use crate::{
+        bridge::protocol::WindowRequest,
+        tray_menu::{Check, Entry, Pick},
+    };
 
     pub(in crate::bridge) struct Tray(Option<ksni::Handle<ZoneTray>>);
 
@@ -91,8 +62,51 @@ mod linux {
     }
 
     impl ZoneTray {
-        fn command(&self, command: Command) {
-            let _ = self.commands.send(command);
+        fn pick(&self, pick: Pick) {
+            match pick {
+                Pick::Show => {
+                    let _ = self.events.send(Event::Window(WindowRequest::Show));
+                }
+                Pick::Quit => {
+                    let _ = self.events.send(Event::Window(WindowRequest::Quit));
+                }
+                Pick::Run(command) => {
+                    let _ = self.commands.send(command);
+                }
+            }
+        }
+    }
+
+    fn menu_item(entry: Entry) -> MenuItem<ZoneTray> {
+        match entry {
+            Entry::Item {
+                label,
+                check: Check::Plain,
+                pick,
+            } => StandardItem {
+                label,
+                activate: Box::new(move |tray: &mut ZoneTray| tray.pick(pick.clone())),
+                ..Default::default()
+            }
+            .into(),
+            Entry::Item {
+                label,
+                check: check @ (Check::On | Check::Off),
+                pick,
+            } => CheckmarkItem {
+                label,
+                checked: check == Check::On,
+                activate: Box::new(move |tray: &mut ZoneTray| tray.pick(pick.clone())),
+                ..Default::default()
+            }
+            .into(),
+            Entry::Submenu { label, entries } => SubMenu {
+                label,
+                submenu: entries.into_iter().map(menu_item).collect(),
+                ..Default::default()
+            }
+            .into(),
+            Entry::Separator => MenuItem::Separator,
         }
     }
 
@@ -114,90 +128,7 @@ mod linux {
         }
 
         fn menu(&self) -> Vec<MenuItem<Self>> {
-            let modes = [
-                (Mode::Rule, t!("mode.rule")),
-                (Mode::Global, t!("mode.global")),
-                (Mode::Direct, t!("mode.direct")),
-            ]
-            .into_iter()
-            .map(|(mode, label)| {
-                CheckmarkItem {
-                    label: label.into(),
-                    checked: self.state.mode == mode,
-                    activate: Box::new(move |tray: &mut Self| tray.command(Command::SetMode(mode))),
-                    ..Default::default()
-                }
-                .into()
-            });
-            let toggle =
-                |label: String, current: Option<Switch>, command: fn(Switch) -> Command| {
-                    let next = match current {
-                        Some(Switch::On) => Switch::Off,
-                        Some(Switch::Off) | None => Switch::On,
-                    };
-                    CheckmarkItem {
-                        label,
-                        checked: current == Some(Switch::On),
-                        activate: Box::new(move |tray: &mut Self| tray.command(command(next))),
-                        ..Default::default()
-                    }
-                    .into()
-                };
-            let profiles = self
-                .state
-                .profiles
-                .iter()
-                .map(|(id, name)| {
-                    let id = id.clone();
-                    CheckmarkItem {
-                        label: name.clone(),
-                        checked: self.state.active.as_ref() == Some(&id),
-                        activate: Box::new(move |tray: &mut Self| {
-                            tray.command(Command::ActivateProfile(id.clone()));
-                        }),
-                        ..Default::default()
-                    }
-                    .into()
-                })
-                .collect();
-            [
-                StandardItem {
-                    label: t!("tray.show").into(),
-                    activate: Box::new(|tray: &mut Self| {
-                        let _ = tray.events.send(Event::Window(WindowRequest::Show));
-                    }),
-                    ..Default::default()
-                }
-                .into(),
-                MenuItem::Separator,
-            ]
-            .into_iter()
-            .chain(modes)
-            .chain([
-                MenuItem::Separator,
-                toggle(
-                    t!("tray.system_proxy").into(),
-                    self.state.system_proxy,
-                    Command::SetSystemProxy,
-                ),
-                toggle(t!("tray.tun").into(), self.state.tun, Command::SetTun),
-                SubMenu {
-                    label: t!("tray.profiles").into(),
-                    submenu: profiles,
-                    ..Default::default()
-                }
-                .into(),
-                MenuItem::Separator,
-                StandardItem {
-                    label: t!("tray.quit").into(),
-                    activate: Box::new(|tray: &mut Self| {
-                        let _ = tray.events.send(Event::Window(WindowRequest::Quit));
-                    }),
-                    ..Default::default()
-                }
-                .into(),
-            ])
-            .collect()
+            self.state.entries().into_iter().map(menu_item).collect()
         }
     }
 }
@@ -205,17 +136,17 @@ mod linux {
 #[cfg(target_os = "linux")]
 pub(super) use linux::Tray;
 
-/// No tray on this platform yet.
+/// Sends the menu's state to the main thread, which owns the status item.
 #[cfg(not(target_os = "linux"))]
-pub(super) struct Tray;
+pub(super) struct Tray(UnboundedSender<Event>);
 
 #[cfg(not(target_os = "linux"))]
 impl Tray {
-    pub(super) async fn start(_: UnboundedSender<Command>, _: UnboundedSender<Event>) -> Self {
-        Self
+    pub(super) async fn start(_: UnboundedSender<Command>, events: UnboundedSender<Event>) -> Self {
+        Self(events)
     }
 
     pub(super) fn update(&self, session: &Session) {
-        let _ = TrayState::of(session);
+        let _ = self.0.send(Event::Tray(TrayState::of(session)));
     }
 }

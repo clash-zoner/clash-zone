@@ -5,6 +5,8 @@ mod autostart;
 mod feeds;
 mod handle;
 mod hotkeys;
+#[cfg(target_os = "macos")]
+pub(crate) use hotkeys::Action as Shortcut;
 mod protocol;
 mod schedule;
 mod tray;

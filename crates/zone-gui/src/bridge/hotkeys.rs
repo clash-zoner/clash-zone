@@ -2,7 +2,7 @@
 //!
 //! Only shortcuts the user set are registered. On Wayland the desktop shows its own consent
 //! dialog for them; elsewhere a shortcut another app already grabbed is reported and skipped.
-//! On macOS shortcuts belong to the main thread and are not handled here yet.
+//! On macOS shortcuts belong to the main thread; `crate::menu_bar` binds them there.
 
 use rust_i18n::t;
 use tokio::sync::mpsc::UnboundedSender;
@@ -10,7 +10,7 @@ use zone_core::HotkeySettings;
 
 /// What a shortcut does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Action {
+pub(crate) enum Action {
     ToggleWindow,
     ToggleSystemProxy,
 }
@@ -34,6 +34,18 @@ impl Action {
             Self::ToggleWindow => t!("hotkey.toggle_window").into(),
             Self::ToggleSystemProxy => t!("hotkey.toggle_system_proxy").into(),
         }
+    }
+
+    /// The shortcuts `settings` set, with their accelerators.
+    pub(crate) fn bound(settings: &HotkeySettings) -> Vec<(Self, String)> {
+        Self::ALL
+            .into_iter()
+            .filter_map(|action| {
+                action
+                    .accelerator(settings)
+                    .map(|accelerator| (action, accelerator.to_owned()))
+            })
+            .collect()
     }
 
     fn accelerator(self, settings: &HotkeySettings) -> Option<&str> {
@@ -92,14 +104,7 @@ impl Hotkeys {
 
     /// Register the shortcuts set in `settings`; their presses arrive on `actions`.
     pub(super) fn start(settings: &HotkeySettings, actions: UnboundedSender<Action>) -> Self {
-        let bound: Vec<(Action, String)> = Action::ALL
-            .into_iter()
-            .filter_map(|action| {
-                action
-                    .accelerator(settings)
-                    .map(|accelerator| (action, accelerator.to_owned()))
-            })
-            .collect();
+        let bound = Action::bound(settings);
         let wayland =
             std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty());
         match (bound.is_empty(), wayland, cfg!(target_os = "linux")) {

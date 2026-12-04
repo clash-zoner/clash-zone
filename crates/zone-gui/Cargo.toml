@@ -23,6 +23,12 @@ ashpd = { workspace = true, default-features = false, features = ["async-io", "g
 global-hotkey.workspace = true
 ksni.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+global-hotkey.workspace = true
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
 

@@ -14,6 +14,8 @@ use zone_core::{
     UnlockService, UpdatePolicy,
 };
 
+use crate::tray_menu::TrayState;
+
 /// Data the window can ask the worker to (re)load.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Data {
@@ -98,6 +100,8 @@ pub enum Command {
     UploadBackup,
     RestoreBackup(String),
     DeleteBackup(String),
+    /// A `clash://` link the desktop handed the app (macOS delivers them to the running app).
+    OpenLink(String),
     /// Stop the core (restoring the system proxy) and end the worker.
     Quit,
 }
@@ -153,6 +157,12 @@ pub enum Event {
     Notice(Severity, String),
     /// Another launch asked for the window.
     Window(WindowRequest),
+    /// What the tray menu shows, for a status item the main thread owns.
+    #[cfg_attr(
+        target_os = "linux",
+        expect(dead_code, reason = "the Linux tray lives on the worker")
+    )]
+    Tray(TrayState),
     /// The worker has stopped; the app may exit.
     Stopped,
 }

@@ -5,13 +5,13 @@ use std::{fmt::Display, time::Duration};
 use mihomo_client::DelayTest;
 use rust_i18n::t;
 use zone_core::{
-    IpInfoClient, Session, Switch, UnlockProbe, UnlockRunner, WebDavClient, export_backup,
-    export_backup_bytes, import_backup, import_backup_bytes,
+    DeepLink, IpInfoClient, Session, Switch, UnlockProbe, UnlockRunner, WebDavClient,
+    export_backup, export_backup_bytes, import_backup, import_backup_bytes,
 };
 
 use super::{
     autostart,
-    protocol::{Command, Data, DelayTarget, EditTarget, Event, Severity},
+    protocol::{Command, Data, DelayTarget, EditTarget, Event, Severity, WindowRequest},
     worker::{RUNNING_CONFIG, Worker, profiles_event},
 };
 
@@ -59,6 +59,17 @@ impl Worker {
             Command::Refresh(Data::Autostart) => {
                 self.send(autostart::event());
                 return;
+            }
+            // A link brings the window forward, then imports what it names like any import.
+            Command::OpenLink(link) => {
+                self.send(Event::Window(WindowRequest::Show));
+                match DeepLink::parse(&link) {
+                    Some(DeepLink::InstallConfig { url, .. }) => Command::ImportProfile(url),
+                    None => {
+                        self.notice(Severity::Error, t!("notice.bad_link", link = link));
+                        return;
+                    }
+                }
             }
             command => command,
         };
@@ -357,8 +368,8 @@ impl Worker {
                 self.report(deleted);
                 self.refresh(Data::Backups).await;
             }
-            // Answered before the session is looked at.
-            Command::SetAutostart(_) | Command::Quit => {}
+            // Handled before the core is needed: autostart directly, a link as an import.
+            Command::SetAutostart(_) | Command::OpenLink(_) | Command::Quit => {}
         }
     }
 

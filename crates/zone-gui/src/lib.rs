@@ -9,10 +9,13 @@ mod bridge;
 mod chrome;
 mod format;
 mod locale;
+mod menu_bar;
 mod pages;
 mod palette;
+mod shell;
 mod sidebar;
 mod store;
+mod tray_menu;
 #[cfg(test)]
 mod ui_tests;
 
@@ -21,16 +24,17 @@ rust_i18n::i18n!("locales", fallback = "en");
 use std::{cell::RefCell, rc::Rc};
 
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Bounds, Entity, QuitMode, WindowBounds, WindowOptions,
-    component::{Theme, ThemeMode, TitleBar, WindowExt as _, notification::Notification},
+    App, AppContext as _, Bounds, QuitMode, WindowBounds, WindowOptions,
+    component::{Theme, ThemeMode, TitleBar},
     px, size,
 };
 use zone_core::{AppPaths, DesktopIntegration, Settings, ThemeMode as Appearance};
 
 use crate::{
-    app::AppView,
-    bridge::{Commands, Event, Severity, Started, WindowRequest},
+    bridge::{Command, Event, Started, WindowRequest},
     locale::Locale,
+    menu_bar::MenuBar,
+    shell::Shell,
     store::{Effect, Store},
 };
 
@@ -44,63 +48,83 @@ pub fn run(paths: AppPaths, desktop: DesktopIntegration) -> Result<(), String> {
     };
     let commands = bridge.commands();
     let bridge = Rc::new(RefCell::new(bridge));
-    gpui_kit::application()
-        .with_assets(assets::Assets)
-        .run(move |cx| {
-            gpui_kit::init(cx);
-            appearance(&settings, cx);
-            cx.set_quit_mode(QuitMode::Explicit);
-            let store = cx.new(|_| Store::default());
-            let window: Rc<RefCell<Option<AnyWindowHandle>>> = Rc::default();
-            show(&window, &store, &commands, cx);
-            let stopping = Rc::clone(&bridge);
-            cx.on_app_quit(move |_| {
-                stopping.borrow_mut().stop();
-                async {}
-            })
-            .detach();
-            let closing = store.clone();
-            cx.on_window_closed(move |cx, _| {
-                if !closing.read(cx).settings.ui.close_to_tray && cx.windows().is_empty() {
-                    cx.quit();
-                }
-            })
-            .detach();
-            cx.spawn(async move |cx| {
-                while let Some(event) = events.recv().await {
-                    let settings = match &event {
-                        Event::Settings(settings) => Some(settings.as_ref().clone()),
-                        _ => None,
-                    };
-                    let effect = cx.update(|cx| {
-                        store.update(cx, |store, cx| {
-                            let effect = store.apply(event);
-                            cx.notify();
-                            effect
-                        })
-                    });
-                    cx.update(|cx| {
-                        if let Some(settings) = settings {
-                            appearance(&settings, cx);
-                        }
-                        match effect {
-                            Some(Effect::Notice(severity, message)) => {
-                                notify(&window, severity, message, cx)
-                            }
-                            Some(Effect::Window(WindowRequest::Show)) => {
-                                show(&window, &store, &commands, cx)
-                            }
-                            Some(Effect::Window(WindowRequest::Toggle)) => {
-                                toggle(&window, &store, &commands, cx)
-                            }
-                            Some(Effect::Window(WindowRequest::Quit)) => cx.quit(),
-                            Some(Effect::Stopped) | None => {}
-                        }
-                    });
-                }
-            })
-            .detach();
+    let ready: Rc<RefCell<Option<Shell>>> = Rc::default();
+    let application = gpui_kit::application().with_assets(assets::Assets);
+    {
+        // The Dock icon (macOS) brings the window back after it was closed.
+        let ready = Rc::clone(&ready);
+        application.on_reopen(move |cx| {
+            let shell = ready.borrow().clone();
+            if let Some(shell) = shell {
+                shell.show(cx);
+            }
         });
+    }
+    {
+        // Links the desktop hands the running app (macOS); Linux passes them as arguments to a
+        // second launch, which forwards them over the instance socket.
+        let commands = commands.clone();
+        application.on_open_urls(move |links| {
+            links
+                .into_iter()
+                .for_each(|link| commands.send(Command::OpenLink(link)))
+        });
+    }
+    application.run(move |cx| {
+        gpui_kit::init(cx);
+        appearance(&settings, cx);
+        cx.set_quit_mode(QuitMode::Explicit);
+        let store = cx.new(|_| Store::default());
+        let shell = Shell::new(store.clone(), commands.clone());
+        *ready.borrow_mut() = Some(shell.clone());
+        shell.show(cx);
+        let menu_bar = MenuBar::install(shell.clone(), cx);
+        let stopping = Rc::clone(&bridge);
+        cx.on_app_quit(move |_| {
+            stopping.borrow_mut().stop();
+            async {}
+        })
+        .detach();
+        let closing = store.clone();
+        cx.on_window_closed(move |cx, _| {
+            if !closing.read(cx).settings.ui.close_to_tray && cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        cx.spawn(async move |cx| {
+            while let Some(event) = events.recv().await {
+                let settings = match &event {
+                    Event::Settings(settings) => Some(settings.as_ref().clone()),
+                    _ => None,
+                };
+                let effect = cx.update(|cx| {
+                    store.update(cx, |store, cx| {
+                        let effect = store.apply(event);
+                        cx.notify();
+                        effect
+                    })
+                });
+                cx.update(|cx| {
+                    if let Some(settings) = settings {
+                        appearance(&settings, cx);
+                        menu_bar.bind_shortcuts(&settings.ui.hotkeys);
+                    }
+                    match effect {
+                        Some(Effect::Notice(severity, message)) => {
+                            shell.notify(severity, message, cx)
+                        }
+                        Some(Effect::Window(WindowRequest::Show)) => shell.show(cx),
+                        Some(Effect::Window(WindowRequest::Toggle)) => shell.toggle(cx),
+                        Some(Effect::Window(WindowRequest::Quit)) => cx.quit(),
+                        Some(Effect::Tray(state)) => menu_bar.show(&state),
+                        Some(Effect::Stopped) | None => {}
+                    }
+                });
+            }
+        })
+        .detach();
+    });
     Ok(())
 }
 
@@ -128,67 +152,5 @@ pub(crate) fn window_options(cx: &App) -> WindowOptions {
         window_min_size: Some(size(px(720.), px(480.))),
         app_id: Some(zone_core::APP_ID.to_owned()),
         ..TitleBar::window_options()
-    }
-}
-
-fn is_open(window: &RefCell<Option<AnyWindowHandle>>, cx: &App) -> Option<AnyWindowHandle> {
-    let handle = (*window.borrow())?;
-    cx.windows().contains(&handle).then_some(handle)
-}
-
-/// Bring the window forward, opening it again if it was closed.
-fn show(
-    window: &Rc<RefCell<Option<AnyWindowHandle>>>,
-    store: &Entity<Store>,
-    commands: &Commands,
-    cx: &mut App,
-) {
-    match is_open(window, cx) {
-        Some(handle) => {
-            let _ = handle.update(cx, |_, window, _| window.activate_window());
-        }
-        None => {
-            let opened = gpui_kit::open_window(window_options(cx), cx, |window, cx| {
-                cx.new(|cx| AppView::new(store.clone(), commands.clone(), window, cx))
-            });
-            match opened {
-                Ok((handle, _)) => *window.borrow_mut() = Some(handle),
-                Err(error) => tracing::error!(%error, "could not open the window"),
-            }
-        }
-    }
-}
-
-fn toggle(
-    window: &Rc<RefCell<Option<AnyWindowHandle>>>,
-    store: &Entity<Store>,
-    commands: &Commands,
-    cx: &mut App,
-) {
-    match is_open(window, cx) {
-        Some(handle) => {
-            let _ = handle.update(cx, |_, window, _| window.remove_window());
-        }
-        None => show(window, store, commands, cx),
-    }
-}
-
-/// A toast in the window; logged instead while the window is closed.
-fn notify(
-    window: &RefCell<Option<AnyWindowHandle>>,
-    severity: Severity,
-    message: String,
-    cx: &mut App,
-) {
-    let note = match severity {
-        Severity::Info => Notification::info(message.clone()),
-        Severity::Success => Notification::success(message.clone()),
-        Severity::Error => Notification::error(message.clone()),
-    };
-    match is_open(window, cx) {
-        Some(handle) => {
-            let _ = handle.update(cx, |_, window, cx| window.push_notification(note, cx));
-        }
-        None => tracing::info!(?severity, %message, "notice while the window is closed"),
     }
 }

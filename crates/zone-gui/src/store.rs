@@ -10,7 +10,10 @@ use zone_core::{
     CoreState, IpInfo, Profile, ProfileId, RemoteBackup, Settings, Switch, UnlockCheckResult,
 };
 
-use crate::bridge::{Event, Feed, Severity, WindowRequest};
+use crate::{
+    bridge::{Event, Feed, Severity, WindowRequest},
+    tray_menu::TrayState,
+};
 
 /// Log lines kept for the logs page.
 pub const LOG_LINES: usize = 1000;
@@ -39,6 +42,8 @@ pub enum DelayState {
 pub enum Effect {
     Notice(Severity, String),
     Window(WindowRequest),
+    /// Redraw the status item the main thread owns.
+    Tray(TrayState),
     /// The worker stopped; the app may exit now.
     Stopped,
 }
@@ -147,6 +152,7 @@ impl Store {
             Event::Autostart(autostart) => self.autostart = autostart,
             Event::Notice(severity, message) => return Some(Effect::Notice(severity, message)),
             Event::Window(request) => return Some(Effect::Window(request)),
+            Event::Tray(state) => return Some(Effect::Tray(state)),
             Event::Stopped => return Some(Effect::Stopped),
         }
         None
