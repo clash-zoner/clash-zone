@@ -13,12 +13,13 @@ use crate::{
 
 /// Start or attach to the core `settings` name, running the active profile.
 ///
-/// A managed core's config is checked with `mihomo -t` first, like every later change. If mihomo
-/// rejects it, or the core does not start on it, the core starts on the last config that worked
-/// instead and `events` get a notice that says why: a profile that a newer mihomo or an outside
-/// edit made invalid must not keep the app from starting. On the very first start there is no
-/// such config, and the error is returned. An attached core gets the config through
-/// [`compose::deliver`], which checks and rolls back on its own.
+/// A managed core's config is checked with `mihomo -t` first, like every later change. If the
+/// active profile or its overlay no longer builds, mihomo rejects the result, or the core does not
+/// start on it, the core starts on the last config that worked instead and `events` get a notice
+/// that says why: a profile that a newer mihomo or an outside edit made invalid must not keep the
+/// app from starting. On the very first start there is no such config, and the error is returned.
+/// An attached core gets the config through [`compose::deliver`], which checks and rolls back on
+/// its own; if it cannot have it, the core keeps the config it runs, with a notice.
 #[tracing::instrument(level = "debug", skip_all, err)]
 pub(super) async fn start(
     paths: &AppPaths,
@@ -26,20 +27,25 @@ pub(super) async fn start(
     profiles: &ProfileStore,
     events: &broadcast::Sender<CoreEvent>,
 ) -> Result<Supervisor, SessionError> {
-    let yaml = compose::compose(paths, settings, profiles)?;
+    let composed = compose::compose(paths, settings, profiles);
     match &settings.core.source {
         CoreSource::Managed { binary } => {
-            // Without a binary there is nothing to check with; the launch reports it.
-            let checked = match supervisor::locate_binary(binary.as_deref()) {
-                Some(binary) => compose::validate(paths, &binary, &yaml).await,
-                None => Ok(()),
-            };
-            let launched = match checked {
-                Ok(()) => {
-                    runtime::write(paths, &yaml)?;
-                    Supervisor::launch(paths, &settings.core)
-                        .await
-                        .map_err(SessionError::from)
+            let launched = match composed {
+                Ok(yaml) => {
+                    // Without a binary there is nothing to check with; the launch reports it.
+                    let checked = match supervisor::locate_binary(binary.as_deref()) {
+                        Some(binary) => compose::validate(paths, &binary, &yaml).await,
+                        None => Ok(()),
+                    };
+                    match checked {
+                        Ok(()) => {
+                            runtime::write(paths, &yaml)?;
+                            Supervisor::launch(paths, &settings.core)
+                                .await
+                                .map_err(SessionError::from)
+                        }
+                        Err(error) => Err(error),
+                    }
                 }
                 Err(error) => Err(error),
             };
@@ -75,8 +81,22 @@ pub(super) async fn start(
         }
         CoreSource::Attach { .. } => {
             let supervisor = Supervisor::launch(paths, &settings.core).await?;
-            if profiles.active().is_some() {
-                compose::deliver(paths, settings, &supervisor, &yaml).await?;
+            let delivered = match (profiles.active(), composed) {
+                (Some(_), Ok(yaml)) => compose::deliver(paths, settings, &supervisor, &yaml).await,
+                (Some(_), Err(error)) => Err(error),
+                (None, _) => Ok(()),
+            };
+            match delivered {
+                Ok(()) => {}
+                Err(error) => {
+                    tracing::warn!(%error, "the attached core keeps the config it runs");
+                    let _ = events.send(CoreEvent::Notice {
+                        message: format!(
+                            "The core keeps the config it runs, because the active profile's \
+                             did not start: {error}"
+                        ),
+                    });
+                }
             }
             Ok(supervisor)
         }

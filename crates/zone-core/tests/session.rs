@@ -216,6 +216,52 @@ async fn a_saved_profile_mihomo_now_rejects_starts_the_last_good_config() {
 }
 
 #[tokio::test]
+async fn an_active_profile_that_no_longer_builds_starts_the_last_good_config() {
+    let Some((_dir, paths)) = home() else { return };
+    let session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let profile = session.profiles().add_local("Local", PROFILE).unwrap();
+    session.activate_profile(&profile.id).await.unwrap();
+    let running = rule_targets(&session).await;
+    let content = session.profiles().content_path(&profile.id).unwrap();
+    session.shutdown().await;
+    let overlay = paths
+        .overlays_dir()
+        .join(format!("{}.yaml", profile.id.as_str()));
+    std::fs::create_dir_all(paths.overlays_dir()).unwrap();
+    // Edits made outside the app: an overlay saved half-way, one with an unknown operation, and
+    // a profile file that went missing.
+    let breakages: [&dyn Fn(); 3] = [
+        &|| std::fs::write(&overlay, "prepend: [\n").unwrap(),
+        &|| std::fs::write(&overlay, "prepand: {}\n").unwrap(),
+        &|| {
+            std::fs::remove_file(&overlay).unwrap();
+            std::fs::remove_file(&content).unwrap();
+        },
+    ];
+    let mut outcomes = Vec::new();
+    for breakage in breakages {
+        breakage();
+        let outcome = match Session::start(paths.clone(), DesktopIntegration::Disabled).await {
+            Ok(session) => {
+                let notice = session.subscribe().try_recv();
+                let rules = rule_targets(&session).await;
+                session.shutdown().await;
+                Ok((
+                    rules,
+                    matches!(notice, Ok(CoreEvent::Notice { message })
+                        if message.starts_with("The core runs the last config that worked")),
+                ))
+            }
+            Err(error) => Err(error.to_string()),
+        };
+        outcomes.push(outcome);
+    }
+    assert_eq!(outcomes, vec![Ok((running, true)); 3]);
+}
+
+#[tokio::test]
 async fn a_settings_change_the_core_rejects_is_not_kept() {
     let Some((_dir, paths)) = home() else { return };
     let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)
@@ -339,6 +385,42 @@ fn attach_with(paths: &AppPaths, source: CoreSource) {
     }
     .save(&paths.settings_file())
     .unwrap();
+}
+
+#[tokio::test]
+async fn an_attached_core_keeps_its_config_when_the_active_profile_no_longer_builds() {
+    let Some((dir, paths)) = home() else { return };
+    let (mut process, source, config) = service(dir.path(), &dir.path().join("shared")).await;
+    attach_with(&paths, source);
+    let session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let profile = session.profiles().add_local("Local", PROFILE).unwrap();
+    session.activate_profile(&profile.id).await.unwrap();
+    let delivered = std::fs::read_to_string(&config).unwrap();
+    session.shutdown().await;
+    std::fs::create_dir_all(paths.overlays_dir()).unwrap();
+    std::fs::write(
+        paths
+            .overlays_dir()
+            .join(format!("{}.yaml", profile.id.as_str())),
+        "prepend: [\n",
+    )
+    .unwrap();
+    let outcome = match Session::start(paths, DesktopIntegration::Disabled).await {
+        Ok(session) => {
+            let notice = session.subscribe().try_recv();
+            session.shutdown().await;
+            Ok(matches!(notice, Ok(CoreEvent::Notice { message })
+                if message.starts_with("The core keeps the config it runs")))
+        }
+        Err(error) => Err(error.to_string()),
+    };
+    assert_eq!(
+        (outcome, std::fs::read_to_string(&config).unwrap()),
+        (Ok(true), delivered)
+    );
+    process.kill().await.unwrap();
 }
 
 #[tokio::test]
