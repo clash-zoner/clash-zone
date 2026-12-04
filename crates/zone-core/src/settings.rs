@@ -51,8 +51,8 @@ impl Default for CoreSettings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum CoreSource {
-    /// The app starts mihomo itself. `binary` overrides the lookup of `CLASH_ZONE_MIHOMO`, then
-    /// `mihomo` on `PATH`.
+    /// The app starts mihomo itself. `binary` overrides the lookup of the TUN wrapper,
+    /// `CLASH_ZONE_MIHOMO`, a `mihomo` beside the app's executable, then `mihomo` on `PATH`.
     Managed {
         #[serde(default)]
         binary: Option<PathBuf>,

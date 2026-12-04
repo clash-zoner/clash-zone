@@ -7,7 +7,10 @@
 mod managed;
 mod output;
 
-use std::path::{Path, PathBuf};
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
 
 use mihomo_client::{Client, Endpoint, Secret};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -203,18 +206,117 @@ impl Supervisor {
     }
 }
 
-/// The mihomo to run: the configured path, the TUN-capable wrapper, `CLASH_ZONE_MIHOMO`, then
-/// `mihomo` on `PATH`.
-fn locate_binary(configured: Option<&Path>) -> Option<PathBuf> {
-    configured
-        .map(Path::to_path_buf)
-        .or_else(|| Some(PathBuf::from(TUN_WRAPPER)).filter(|wrapper| wrapper.is_file()))
-        .or_else(|| std::env::var_os(BINARY_ENV).map(PathBuf::from))
-        .or_else(|| {
-            std::env::var_os("PATH").and_then(|path| {
-                std::env::split_paths(&path)
-                    .map(|dir| dir.join("mihomo"))
-                    .find(|candidate| candidate.is_file())
-            })
-        })
+/// The mihomo to run; see [`Lookup`] for the order.
+pub(crate) fn locate_binary(configured: Option<&Path>) -> Option<PathBuf> {
+    Lookup {
+        configured,
+        wrapper: Path::new(TUN_WRAPPER),
+        env: std::env::var_os(BINARY_ENV),
+        exe: std::env::current_exe().ok(),
+        path: std::env::var_os("PATH"),
+    }
+    .find()
+}
+
+/// Where to look for mihomo, in order:
+///
+/// 1. the path set in settings;
+/// 2. the TUN-capable wrapper the NixOS module installs, which only it can provide;
+/// 3. `CLASH_ZONE_MIHOMO`, which the Nix package's wrapper sets;
+/// 4. a `mihomo` beside the app's own executable, as the macOS `.app` ships one in
+///    `Contents/MacOS`;
+/// 5. `mihomo` on `PATH`.
+///
+/// A choice someone made on purpose, in settings or in the environment, wins over the bundled
+/// core. The bundled core wins over `PATH`, because it is the version the app was built and
+/// tested with, while `PATH` has whatever else is installed.
+struct Lookup<'a> {
+    configured: Option<&'a Path>,
+    wrapper: &'a Path,
+    env: Option<OsString>,
+    /// The app's own executable.
+    exe: Option<PathBuf>,
+    path: Option<OsString>,
+}
+
+impl Lookup<'_> {
+    fn find(self) -> Option<PathBuf> {
+        let file = |candidate: PathBuf| Some(candidate).filter(|candidate| candidate.is_file());
+        self.configured
+            .map(Path::to_path_buf)
+            .or_else(|| file(self.wrapper.to_path_buf()))
+            .or_else(|| self.env.map(PathBuf::from))
+            .or_else(|| file(self.exe.as_deref()?.parent()?.join("mihomo")))
+            .or_else(|| std::env::split_paths(&self.path?).find_map(|dir| file(dir.join("mihomo"))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::Lookup;
+
+    #[test]
+    fn prefers_explicit_choices_then_the_bundled_core_then_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str| {
+            let path = dir.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "").unwrap();
+            path
+        };
+        let configured = dir.path().join("configured/mihomo");
+        let wrapper = file("wrappers/clash-zone-mihomo");
+        let env = dir.path().join("env/mihomo");
+        let bundled = file("app/mihomo");
+        let on_path = file("bin/mihomo");
+        let missing = dir.path().join("missing");
+        let full = || Lookup {
+            configured: Some(&configured),
+            wrapper: &wrapper,
+            env: Some(env.clone().into()),
+            exe: Some(dir.path().join("app/clash-zone")),
+            path: std::env::join_paths([dir.path().join("empty"), dir.path().join("bin")]).ok(),
+        };
+        let without_explicit = || Lookup {
+            configured: None,
+            wrapper: &missing,
+            env: None,
+            ..full()
+        };
+        assert_eq!(
+            [
+                full(),
+                Lookup {
+                    configured: None,
+                    ..full()
+                },
+                Lookup {
+                    configured: None,
+                    wrapper: &missing,
+                    ..full()
+                },
+                without_explicit(),
+                Lookup {
+                    exe: Some(dir.path().join("bin-less/clash-zone")),
+                    ..without_explicit()
+                },
+                Lookup {
+                    exe: None,
+                    path: None,
+                    ..without_explicit()
+                },
+            ]
+            .map(Lookup::find),
+            [
+                Some(configured.clone()),
+                Some(wrapper.clone()),
+                Some(env.clone()),
+                Some(bundled),
+                Some(on_path),
+                None::<PathBuf>,
+            ]
+        );
+    }
 }
