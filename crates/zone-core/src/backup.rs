@@ -10,6 +10,8 @@
 //! async and only moves archive bytes; [`export_bytes`] and [`import_bytes`] connect the two.
 
 mod archive;
+#[cfg(test)]
+mod properties;
 mod restore;
 mod schedule;
 mod verify;
