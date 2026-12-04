@@ -422,6 +422,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_core_is_ready_once_its_controller_shows_the_config_applied() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let dir = tempfile::tempdir().unwrap();
+        let launch = stand_in(
+            dir.path(),
+            "exec sleep 30",
+            &format!("mixed-port: {port}\n"),
+        );
+        let socket = launch.socket.clone();
+        let begun = Instant::now();
+        let applied = Duration::from_millis(800);
+        // A controller that answers at once, as mihomo does, and shows the config's mixed port
+        // only from `applied` on. It binds once `start` has removed the stale socket.
+        let controller = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let listener = UnixListener::bind(&socket).unwrap();
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut request = [0_u8; 1024];
+                let read = stream.read(&mut request).await.unwrap_or_default();
+                let configs = String::from_utf8_lossy(&request[..read]).contains("/configs");
+                let body = match (configs, begun.elapsed() >= applied) {
+                    (true, true) => {
+                        format!(r#"{{"mixed-port":{port},"mode":"rule","log-level":"info"}}"#)
+                    }
+                    (true, false) => r#"{"mixed-port":0,"mode":"rule","log-level":"info"}"#.into(),
+                    (false, _) => r#"{"version":"stand-in"}"#.into(),
+                };
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
+                     Connection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(reply.as_bytes()).await;
+            }
+        });
+        let outcome = start(&launch, &OutputRing::default()).await;
+        let ready_after = begun.elapsed();
+        controller.abort();
+        assert_eq!(
+            (outcome.map(|(_, version)| version), ready_after >= applied),
+            (Ok("stand-in".to_owned()), true)
+        );
+    }
+
+    #[tokio::test]
     async fn gives_up_on_time_while_the_controller_hangs() {
         let dir = tempfile::tempdir().unwrap();
         let launch = stand_in(dir.path(), "exec sleep 30", "mixed-port: 0\n");
