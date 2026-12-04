@@ -5,11 +5,74 @@
 
 mod support;
 
-use zone_core::{DesktopIntegration, ProfileStore, Session};
+use std::net::TcpListener;
+
+use zone_core::{CoreSettings, DesktopIntegration, ProfileStore, Session, Settings};
 
 use support::{attach_with, home, own_config_core};
 
 const PROFILE: &str = "proxies:\n  - { name: local, type: direct }\nrules:\n  - MATCH,DIRECT\n";
+
+#[tokio::test]
+async fn a_mixed_port_the_core_cannot_open_leaves_the_config_it_runs() {
+    // Root may bind port 1, which stands here for a port only the core finds it cannot open.
+    if nix::unistd::geteuid().is_root() {
+        eprintln!("running as root; skipping the reload port test");
+        return;
+    }
+    let Some((_dir, paths)) = home() else { return };
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let before = session.settings().clone();
+    let last_good = paths.core_home().join("runtime.last-good.yaml");
+    let recovery = std::fs::read_to_string(&last_good).unwrap();
+    // A port another program holds, which the check before the reload names, and a privileged
+    // one, which that check leaves to the core and the core then does not open.
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+    let held = taken.local_addr().unwrap().port();
+    let mut outcomes = Vec::new();
+    for port in [held, 1] {
+        let outcome = session
+            .save_settings(Settings {
+                core: CoreSettings {
+                    mixed_port: port,
+                    ..before.core.clone()
+                },
+                ..before.clone()
+            })
+            .await;
+        outcomes.push((
+            // Up to the system's own wording of the error.
+            outcome.map_err(|error| error.to_string().split("): ").next().map(str::to_owned)),
+            [
+                session.settings().clone(),
+                Settings::load(&paths.settings_file()).unwrap(),
+            ],
+            session.client().configs().await.unwrap().mixed_port,
+            std::fs::read_to_string(&last_good).unwrap() == recovery,
+        ));
+    }
+    session.shutdown().await;
+    let kept = |error: String| {
+        (
+            Err(Some(error)),
+            [before.clone(), before.clone()],
+            before.core.mixed_port,
+            true,
+        )
+    };
+    assert_eq!(
+        outcomes,
+        [
+            kept(format!(
+                "the core keeps its config, because port {held} is not available (mixed-port on \
+                 127.0.0.1"
+            )),
+            kept("the core did not open mixed-port 1; its log says why".to_owned()),
+        ]
+    );
+}
 
 #[tokio::test]
 async fn the_mixed_port_is_the_one_the_core_reports_or_the_settings_one_when_it_does_not_answer() {

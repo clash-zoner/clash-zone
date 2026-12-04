@@ -4,14 +4,14 @@ use std::{io, path::Path};
 
 use mihomo_client::ReloadSource;
 
-use super::SessionError;
+use super::{SessionError, listening};
 use crate::{
     AppPaths, ProfileStore,
     atomic::write_atomic,
     overlay::Overlay,
     runtime,
     settings::{ConfigDelivery, CoreSource, Settings},
-    supervisor::Supervisor,
+    supervisor::{Supervisor, preflight},
 };
 
 /// What runs when no profile is active: every connection goes direct.
@@ -49,11 +49,16 @@ pub(super) async fn validate(
 
 /// Hand `yaml` to the running core the way its source expects.
 ///
-/// It is validated first with the local mihomo, which an attached core may also have. A managed
-/// core is reloaded from `runtime.yaml`; if the reload fails the last good config is put back and
-/// reloaded, so the core never keeps running a half-applied change. A shared directory gets its
-/// previous `config.yaml` back the same way, so the service does not restart on a config it
-/// refused. A core that takes payloads gets the last one it took back.
+/// It is validated first with the local mihomo, which an attached core may also have. After the
+/// reload the core has to show the inbound ports the new config opened or moved
+/// ([`listening::opened`]); a reload that left one closed fails like a refused one.
+///
+/// A managed core is checked for ports another program holds first, and not reloaded on one. It is
+/// reloaded from `runtime.yaml`, which counts as the last good config only once the core serves
+/// it; if the reload fails, the last good config is put back and reloaded, so the core never keeps
+/// running a half-applied change. A shared directory gets its previous `config.yaml` back the same
+/// way, so the service does not restart on a config that did not work. A core that takes payloads
+/// gets the last one it took back.
 #[tracing::instrument(level = "debug", skip_all, err)]
 pub(super) async fn deliver(
     paths: &AppPaths,
@@ -65,11 +70,21 @@ pub(super) async fn deliver(
     if let Some(binary) = supervisor.binary() {
         validate(paths, binary, yaml).await?;
     }
+    let next = listening::of(yaml);
     match &settings.core.source {
         CoreSource::Managed { .. } => {
+            // What the core runs now: the config it took last, or the last good one put back.
+            let running = std::fs::read_to_string(paths.runtime_config())
+                .map(|running| listening::of(&running))
+                .unwrap_or_default();
+            preflight::check(&next, &running).map_err(SessionError::PortTaken)?;
             runtime::write(paths, yaml)?;
             let file = ReloadSource::Path(paths.runtime_config());
-            match client.reload_config(&file).await {
+            let reloaded = match client.reload_config(&file).await {
+                Ok(()) => listening::opened(client, &running, &next).await,
+                Err(error) => Err(error.into()),
+            };
+            match reloaded {
                 Ok(()) => Ok(runtime::promote_last_good(paths)?),
                 Err(error) => {
                     tracing::warn!(%error, "reload failed; restoring the last good config");
@@ -79,35 +94,46 @@ pub(super) async fn deliver(
                         }
                         Err(restore) => tracing::warn!(%restore, "no last good config to restore"),
                     }
-                    Err(error.into())
+                    Err(error)
                 }
             }
         }
         CoreSource::Attach {
             delivery: ConfigDelivery::Payload,
             ..
-        } => match client
-            .reload_config(&ReloadSource::Payload(yaml.to_owned()))
-            .await
-        {
-            Ok(()) => {
-                supervisor.took_payload(yaml);
-                Ok(())
-            }
-            Err(error) => {
-                // The core refused the payload, or took it and its answer was lost. Either way the
-                // last one it took puts it back on the config the app's state describes. Before
-                // it took any, it runs a config of its own, which the app has no copy of.
-                match supervisor.last_payload() {
-                    Some(last) => {
-                        tracing::warn!(%error, "reload failed; restoring the last payload");
-                        let _ = client.reload_config(&ReloadSource::Payload(last)).await;
-                    }
-                    None => tracing::warn!(%error, "reload failed; no earlier payload to restore"),
+        } => {
+            let last = supervisor.last_payload();
+            let running = last.as_deref().map(listening::of).unwrap_or_default();
+            let reloaded = match client
+                .reload_config(&ReloadSource::Payload(yaml.to_owned()))
+                .await
+            {
+                Ok(()) => listening::opened(client, &running, &next).await,
+                Err(error) => Err(error.into()),
+            };
+            match reloaded {
+                Ok(()) => {
+                    supervisor.took_payload(yaml);
+                    Ok(())
                 }
-                Err(error.into())
+                Err(error) => {
+                    // The core refused the payload, did not open its ports, or took it and its
+                    // answer was lost. Either way the last one it took puts it back on the config
+                    // the app's state describes. Before it took any, it runs a config of its own,
+                    // which the app has no copy of.
+                    match last {
+                        Some(last) => {
+                            tracing::warn!(%error, "reload failed; restoring the last payload");
+                            let _ = client.reload_config(&ReloadSource::Payload(last)).await;
+                        }
+                        None => {
+                            tracing::warn!(%error, "reload failed; no earlier payload to restore")
+                        }
+                    }
+                    Err(error)
+                }
             }
-        },
+        }
         CoreSource::Attach {
             delivery: ConfigDelivery::SharedDir { path },
             ..
@@ -118,9 +144,17 @@ pub(super) async fn deliver(
                 Err(error) if error.kind() == io::ErrorKind::NotFound => None,
                 Err(error) => return Err(error.into()),
             };
+            let running = previous
+                .as_deref()
+                .map(|bytes| listening::of(&String::from_utf8_lossy(bytes)))
+                .unwrap_or_default();
             write_atomic(&file, yaml.as_bytes())?;
             let reload = ReloadSource::Path(file.clone());
-            match client.reload_config(&reload).await {
+            let reloaded = match client.reload_config(&reload).await {
+                Ok(()) => listening::opened(client, &running, &next).await,
+                Err(error) => Err(error.into()),
+            };
+            match reloaded {
                 Ok(()) => Ok(()),
                 Err(error) => {
                     tracing::warn!(%error, "reload failed; restoring the shared config");
@@ -139,7 +173,7 @@ pub(super) async fn deliver(
                             }
                         }
                     }
-                    Err(error.into())
+                    Err(error)
                 }
             }
         }

@@ -4,6 +4,7 @@
 mod compose;
 mod detect;
 mod launch;
+mod listening;
 mod own_config;
 mod ports;
 mod relaunch;
@@ -76,6 +77,14 @@ pub enum SessionError {
     /// the rights to open a device; it was put back as it was.
     #[error("the attached core did not apply {0}; its log says why")]
     NotApplied(String),
+    /// A port the new config listens on is taken by another program, so the core was not
+    /// reloaded and runs the config it ran before.
+    #[error("the core keeps its config, because {0}")]
+    PortTaken(String),
+    /// The core took a new config but did not open these of its listeners; it was put back on
+    /// the config it ran before, where the app has a copy of that.
+    #[error("the core did not open {0}; its log says why")]
+    NotListening(String),
     #[error(transparent)]
     SystemProxy(#[from] SysProxyError),
     #[error("this desktop's proxy settings are not supported; point apps at 127.0.0.1:{0}")]

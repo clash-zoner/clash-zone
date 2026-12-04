@@ -6,7 +6,7 @@
 
 mod managed;
 mod output;
-mod preflight;
+pub(crate) mod preflight;
 
 use std::{
     ffi::OsString,

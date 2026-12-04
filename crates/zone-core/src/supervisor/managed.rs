@@ -158,7 +158,8 @@ async fn start(launch: &Launch, output: &OutputRing) -> Result<(Child, String), 
         .map_err(|error| error.to_string())
         .and_then(|yaml| runtime::listeners(&yaml).map_err(|error| error.to_string()))
         .map_err(|error| format!("could not read {}: {error}", launch.config.display()))?;
-    preflight::check(&listeners)?;
+    // Nothing is running yet that could hold one of them.
+    preflight::check(&listeners, &[])?;
     let mixed_port = listeners
         .iter()
         .find(|listener| listener.key == ListenerKey::MixedPort)
