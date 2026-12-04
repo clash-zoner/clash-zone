@@ -6,7 +6,7 @@ use rust_i18n::t;
 use zone_core::{BackupSchedule, backup_due};
 
 use super::{
-    handle::{upload, webdav},
+    backup::{upload, webdav},
     protocol::{Data, Severity},
     worker::Worker,
 };
@@ -22,8 +22,9 @@ impl Worker {
         let Some(session) = self.session.as_ref() else {
             return;
         };
-        let schedule = session.settings().backup.schedule;
-        let client = match (schedule, webdav(session)) {
+        let settings = &session.settings().backup;
+        let schedule = settings.schedule;
+        let client = match (schedule, webdav(settings)) {
             (BackupSchedule::Off, _) | (_, Err(_)) => return,
             (BackupSchedule::Daily | BackupSchedule::Weekly, Ok(client)) => client,
         };
@@ -39,7 +40,7 @@ impl Worker {
             false => {}
             true => {
                 self.last_scheduled_backup = Some(now);
-                match upload(session, &self.paths).await {
+                match upload(settings, &self.paths).await {
                     Ok(()) => {
                         self.notice(Severity::Success, t!("notice.backup_uploaded"));
                         self.refresh(Data::Backups).await;

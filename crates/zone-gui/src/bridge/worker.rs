@@ -170,40 +170,56 @@ impl Worker {
         }
     }
 
+    /// Send the window `data` as it is now; data that comes from a session has none to send while
+    /// no session runs.
     pub(super) async fn refresh(&self, data: Data) {
-        let Some(session) = &self.session else {
-            return;
-        };
-        let client = session.client();
-        let event = match data {
-            Data::Configs => client
+        let event = match (data, &self.session) {
+            (Data::Configs, Some(session)) => session
+                .client()
                 .configs()
                 .await
                 .map(|configs| Event::Configs(Box::new(configs)))
                 .map_err(|error| error.to_string()),
-            Data::Proxies => client
+            (Data::Proxies, Some(session)) => session
+                .client()
                 .proxies()
                 .await
                 .map(Event::Proxies)
                 .map_err(|error| error.to_string()),
-            Data::ProxyProviders => client
+            (Data::ProxyProviders, Some(session)) => session
+                .client()
                 .proxy_providers()
                 .await
                 .map(Event::ProxyProviders)
                 .map_err(|error| error.to_string()),
-            Data::Rules => client
+            (Data::Rules, Some(session)) => session
+                .client()
                 .rules()
                 .await
                 .map(Event::Rules)
                 .map_err(|error| error.to_string()),
-            Data::RuleProviders => client
+            (Data::RuleProviders, Some(session)) => session
+                .client()
                 .rule_providers()
                 .await
                 .map(Event::RuleProviders)
                 .map_err(|error| error.to_string()),
-            Data::Profiles => Ok(profiles_event(session)),
-            Data::Backups => super::handle::list_backups(session).await,
-            Data::Unlock => {
+            (Data::Profiles, Some(session)) => Ok(profiles_event(session)),
+            (
+                Data::Configs
+                | Data::Proxies
+                | Data::ProxyProviders
+                | Data::Rules
+                | Data::RuleProviders
+                | Data::Profiles,
+                None,
+            ) => return,
+            // The rest is in files of the home or the servers they name, with or without a core.
+            (Data::Backups, _) => match self.backup_settings() {
+                Ok(settings) => super::backup::list_backups(&settings).await,
+                Err(error) => Err(error),
+            },
+            (Data::Unlock, _) => {
                 match UnlockCache::load(&self.paths.unlock_cache()) {
                     Ok(cache) => cache
                         .results
@@ -213,7 +229,7 @@ impl Worker {
                 }
                 return;
             }
-            Data::Autostart => Ok(autostart::event(&self.paths)),
+            (Data::Autostart, _) => Ok(autostart::event(&self.paths)),
         };
         match event {
             Ok(event) => self.send(event),

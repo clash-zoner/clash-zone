@@ -2,6 +2,7 @@
 //! owns the session, and the channels the two sides talk over.
 
 mod autostart;
+mod backup;
 mod change;
 mod delay;
 mod feeds;

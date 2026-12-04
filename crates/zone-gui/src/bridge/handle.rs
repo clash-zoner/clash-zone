@@ -4,9 +4,7 @@ use std::fmt::Display;
 
 use rust_i18n::t;
 use zone_core::{
-    DeepLink, IpInfoClient, Session, Settings, Switch, UnlockCache, UnlockError, UnlockProbe,
-    UnlockRunner, WebDavClient, export_backup, export_backup_bytes, import_backup,
-    import_backup_bytes,
+    DeepLink, IpInfoClient, Settings, Switch, UnlockCache, UnlockError, UnlockProbe, UnlockRunner,
 };
 
 use super::{
@@ -31,7 +29,7 @@ const OVERLAY_TEMPLATE: &str = "\
 
 impl Worker {
     /// Show an error as a notice; `None` when there was one.
-    fn report<T, E: Display>(&self, result: Result<T, E>) -> Option<T> {
+    pub(super) fn report<T, E: Display>(&self, result: Result<T, E>) -> Option<T> {
         match result {
             Ok(value) => Some(value),
             Err(error) => {
@@ -50,8 +48,10 @@ impl Worker {
                 self.send(autostart::event(&self.paths));
                 return;
             }
-            Command::Refresh(Data::Autostart) => {
-                self.send(autostart::event(&self.paths));
+            // Each kind of data says whether it needs a core; opening a page asks for its data
+            // before anything has started, so a missing core is nothing to report.
+            Command::Refresh(data) => {
+                self.refresh(data).await;
                 return;
             }
             // The window asks for a feed once. With no core running it is kept, and starts with
@@ -132,10 +132,12 @@ impl Worker {
             }
             command => command,
         };
+        // Backups need no core: see `bridge::backup`.
+        let Some(command) = self.handle_backup(command).await else {
+            return;
+        };
         let Some(session) = self.session.as_mut() else {
             match command {
-                // Opening a page asks for its data before anything has started; nothing to say.
-                Command::Refresh(_) => {}
                 // Answered even without a core, so the window stops showing it as running.
                 Command::TestDelay(target) => self.test_delay(target),
                 _ => self.notice(Severity::Error, t!("notice.core_not_running")),
@@ -143,7 +145,6 @@ impl Worker {
             return;
         };
         match command {
-            Command::Refresh(data) => self.refresh(data).await,
             Command::SetMode(mode) => {
                 let done = session.set_mode(mode).await;
                 if self.report(done).is_some() {
@@ -386,57 +387,18 @@ impl Worker {
                     let _ = replies.send(Event::IpInfo(found));
                 });
             }
-            Command::ExportBackup(path) => {
-                if self.report(export_backup(&self.paths, &path)).is_some() {
-                    self.notice(Severity::Success, t!("notice.backup_exported"));
-                }
-            }
-            Command::ImportBackup(path) => {
-                if self.report(import_backup(&self.paths, &path)).is_some() {
-                    self.restart_session().await;
-                    self.notice(Severity::Success, t!("notice.backup_restored"));
-                }
-            }
-            Command::UploadBackup => {
-                let uploaded = upload(session, &self.paths).await;
-                if self.report(uploaded).is_some() {
-                    self.notice(Severity::Success, t!("notice.backup_uploaded"));
-                }
-                self.refresh(Data::Backups).await;
-            }
-            Command::RestoreBackup(name) => {
-                let downloaded = match webdav(session) {
-                    Ok(client) => client
-                        .download(&name)
-                        .await
-                        .map_err(|error| error.to_string()),
-                    Err(error) => Err(error),
-                };
-                let restored = downloaded.and_then(|bytes| {
-                    import_backup_bytes(&self.paths, &bytes).map_err(|error| error.to_string())
-                });
-                if self.report(restored).is_some() {
-                    self.restart_session().await;
-                    self.notice(Severity::Success, t!("notice.backup_restored"));
-                }
-            }
-            Command::DeleteBackup(name) => {
-                let deleted = match webdav(session) {
-                    Ok(client) => client
-                        .delete(&name)
-                        .await
-                        .map_err(|error| error.to_string()),
-                    Err(error) => Err(error),
-                };
-                self.report(deleted);
-                self.refresh(Data::Backups).await;
-            }
             // Handled before the core is needed: autostart directly, a link as an import, and
-            // settings and feeds with or without a core.
+            // data, settings, feeds and backups with or without a core.
             Command::SetAutostart(_)
             | Command::OpenLink(_)
+            | Command::Refresh(_)
             | Command::SaveSettings(_)
-            | Command::Watch(..) => {}
+            | Command::Watch(..)
+            | Command::ExportBackup(_)
+            | Command::ImportBackup(_)
+            | Command::UploadBackup
+            | Command::RestoreBackup(_)
+            | Command::DeleteBackup(_) => {}
         }
     }
 
@@ -458,39 +420,5 @@ impl Worker {
                 .restart_all(session.client(), &self.core.replies());
         }
         self.refresh_all(&RUNNING_CONFIG).await;
-    }
-}
-
-pub(super) fn webdav(session: &Session) -> Result<WebDavClient, String> {
-    session
-        .settings()
-        .backup
-        .webdav
-        .as_ref()
-        .ok_or_else(|| t!("notice.webdav_not_set").to_string())
-        .and_then(|settings| WebDavClient::new(settings).map_err(|error| error.to_string()))
-}
-
-pub(super) async fn upload(session: &Session, paths: &zone_core::AppPaths) -> Result<(), String> {
-    let bytes = export_backup_bytes(paths).map_err(|error| error.to_string())?;
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-    webdav(session)?
-        .upload(&format!("clash-zone-{stamp}.zip"), &bytes)
-        .await
-        .map_err(|error| error.to_string())
-}
-
-/// The backups on the WebDAV server; none when no server is set.
-pub(super) async fn list_backups(session: &Session) -> Result<Event, String> {
-    match session.settings().backup.webdav {
-        Some(_) => webdav(session)?
-            .list()
-            .await
-            .map(Event::Backups)
-            .map_err(|error| error.to_string()),
-        None => Ok(Event::Backups(Vec::new())),
     }
 }

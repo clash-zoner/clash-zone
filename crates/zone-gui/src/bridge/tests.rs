@@ -32,6 +32,7 @@ use super::{
 };
 use crate::store::Store;
 
+mod backup;
 mod feeds;
 mod generation;
 mod probes;
