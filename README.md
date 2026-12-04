@@ -42,6 +42,11 @@ programs.clash-zone = {
 };
 ```
 
+The KDE system-proxy backend runs `kreadconfig6`, `kwriteconfig6` and `dbus-send` from the
+session's PATH; NixOS's Plasma 6 module installs them. Elsewhere, `package =
+clash-zone.packages.${system}.clash-zone.override { withKdeTools = true; }` puts KDE's copies
+behind the session's own. It is off by default because it adds about 670 MiB of Qt.
+
 ## Checks
 
 ```sh

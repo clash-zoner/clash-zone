@@ -20,6 +20,11 @@
   librsvg,
   libicns,
   libplist,
+  kdePackages,
+  dbus,
+  # Put KDE's config tools on the wrapper's PATH, for a Plasma session that
+  # lacks them. Off by default: see postFixup.
+  withKdeTools ? false,
 }:
 
 let
@@ -66,6 +71,12 @@ rustPlatform.buildRustPackage {
     "clash-zone"
   ];
   cargoTestFlags = [ "--workspace" ];
+  # The tests build as they do in development. In the release profile every
+  # test binary would be linked with fat LTO, one at a time.
+  checkType = "debug";
+  # nixpkgs overrides the profile's `strip = "symbols"` and leaves stripping to
+  # stdenv, which only strips debug info: the symbol table stayed, 9.5 MB.
+  stripAllList = lib.optionals isLinux [ "bin" ];
 
   nativeBuildInputs = [
     makeWrapper
@@ -163,15 +174,22 @@ rustPlatform.buildRustPackage {
 
   # `gsettings` (glib.bin) and the GNOME schemas make the GNOME system-proxy
   # backend work on Nix. KDE's `kreadconfig6`/`kwriteconfig6` and `dbus-send`
-  # are deliberately not wrapped in: a KDE session ships them, matched to its
+  # are not wrapped in by default: a KDE session ships them, matched to its
   # own Plasma version (NixOS's Plasma 6 module installs `kconfig`), and
   # wrapping `kdePackages.kconfig` would add its 671 MiB Qt closure to every
-  # install, GNOME ones included.
+  # install, GNOME ones included. `withKdeTools` appends them to PATH, so a
+  # session's own copies still win.
   postFixup =
     lib.optionalString isLinux ''
       wrapProgram $out/bin/clash-zone \
         ${coreWrapperArgs} \
         --prefix PATH : ${lib.makeBinPath [ glib.bin ]} \
+        ${lib.optionalString withKdeTools "--suffix PATH : ${
+          lib.makeBinPath [
+            kdePackages.kconfig
+            dbus
+          ]
+        }"} \
         --prefix XDG_DATA_DIRS : ${gsettingsSchemas} \
         --prefix LD_LIBRARY_PATH : ${
           lib.makeLibraryPath [
