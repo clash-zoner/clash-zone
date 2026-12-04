@@ -11,8 +11,9 @@
       systems = [
         "x86_64-linux"
         "aarch64-linux"
+        # Intel Macs are not listed: nixpkgs 26.11 dropped x86_64-darwin and
+        # refuses to evaluate it.
         "aarch64-darwin"
-        "x86_64-darwin"
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
