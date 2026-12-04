@@ -269,21 +269,30 @@ mod tests {
                 paths.home().display()
             ))
         };
-        assert_eq!(
-            [
-                entry(&own(BuildFlavor::Debug), BuildFlavor::Debug),
-                entry(&own(BuildFlavor::Release), BuildFlavor::Debug),
-                entry(&custom, BuildFlavor::Release),
-            ],
-            [
-                Ok(Autostart::native(root(), BuildFlavor::Debug)
-                    .unwrap()
-                    .entry_path()
-                    .to_owned()),
-                refused(&own(BuildFlavor::Release)),
-                refused(&custom),
-            ]
-        );
+        // Every flavor on every kind of home: its own data directory, the other flavor's, and one
+        // `--home` names.
+        let flavors = [BuildFlavor::Release, BuildFlavor::Debug];
+        let homes = [own(BuildFlavor::Release), own(BuildFlavor::Debug), custom];
+        let (found, expected): (Vec<_>, Vec<_>) = flavors
+            .into_iter()
+            .flat_map(|flavor| homes.iter().map(move |home| (flavor, home)))
+            .map(|(flavor, home)| {
+                (
+                    (flavor, entry(home, flavor)),
+                    (
+                        flavor,
+                        match Some(home) == AppPaths::for_user(flavor).as_ref() {
+                            true => Ok(Autostart::native(root(), flavor)
+                                .unwrap()
+                                .entry_path()
+                                .to_owned()),
+                            false => refused(home),
+                        },
+                    ),
+                )
+            })
+            .unzip();
+        assert_eq!(found, expected);
     }
 
     #[test]
