@@ -59,8 +59,9 @@
     def write_config(user, text):
         # What earlier versions of the app did: a 0600 staging file renamed over the target.
         # The service still has to read such a file; the app now writes it group-readable.
+        # `-f`: the target may be another member's, which `mv` would otherwise ask about.
         staging = f"{CONFIG_DIR}/.config.yaml.tmp"
-        machine.succeed(as_user(user, f"umask 077 && printf %s {shlex.quote(text)} > {staging} && mv {staging} {CONFIG}"))
+        machine.succeed(as_user(user, f"umask 077 && printf %s {shlex.quote(text)} > {staging} && mv -f {staging} {CONFIG}"))
 
     machine.wait_for_unit("clash-zone-mihomo.service")
     machine.wait_for_file(SOCKET)
