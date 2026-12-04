@@ -8,7 +8,7 @@ use zone_core::{AppPaths, CoreSettings, CoreState, Settings, UiSettings};
 
 use super::{FakeCore, Window, free_port, start};
 use crate::bridge::{
-    BridgeThread, Command, Commands, Event, WindowRequest, run_until_abandoned,
+    BridgeThread, Command, Commands, Event, SettingsChange, WindowRequest, run_until_abandoned,
     stop::{Lifecycle, SIGNAL_GRACE},
 };
 
@@ -70,7 +70,10 @@ async fn a_signal_keeps_the_draft_the_window_saves_as_it_quits() {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let _ = window
             .commands
-            .send(Command::SaveSettings(Box::new(drafted.clone())));
+            .send(Command::SaveSettings(Box::new(SettingsChange {
+                base: settings.clone(),
+                next: drafted.clone(),
+            })));
         let _ = window.lifecycle.send(Lifecycle::Stopping);
         heard(&mut window, |event| *event == Event::Stopped).await
     };

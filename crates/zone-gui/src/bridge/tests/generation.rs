@@ -7,7 +7,7 @@ use zone_core::{AppPaths, CoreSettings, CoreState, Settings};
 
 use super::{Answers, FakeCore, Window, free_port, start};
 use crate::{
-    bridge::{Command, DelayTarget, Event, stop::Lifecycle},
+    bridge::{Command, DelayTarget, Event, SettingsChange, stop::Lifecycle},
     store::Store,
 };
 
@@ -100,12 +100,15 @@ async fn an_answer_from_the_old_core_during_a_switch_is_dropped() {
         let store = testing_node(&mut window, &old).await;
         window
             .commands
-            .send(Command::SaveSettings(Box::new(Settings {
-                core: CoreSettings {
-                    source: new.attached(),
-                    ..settings.core.clone()
+            .send(Command::SaveSettings(Box::new(SettingsChange {
+                base: settings.clone(),
+                next: Settings {
+                    core: CoreSettings {
+                        source: new.attached(),
+                        ..settings.core.clone()
+                    },
+                    ..settings.clone()
                 },
-                ..settings.clone()
             })))
             .unwrap();
         // The old core answers at 300 ms; the new one tells its version at 1200 ms.
