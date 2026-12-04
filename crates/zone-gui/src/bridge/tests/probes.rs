@@ -1,7 +1,6 @@
 //! What the worker measures through the core: delay tests, unlock checks and exit-IP lookups.
 
 use std::{
-    collections::BTreeMap,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -11,7 +10,8 @@ use std::{
 
 use tokio::{io::AsyncReadExt as _, net::TcpListener, task::JoinHandle};
 use zone_core::{
-    AppPaths, CoreSettings, CoreState, Settings, UnlockCache, UnlockRoute, UnlockService,
+    AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, CoreState, Settings,
+    UnlockCache, UnlockRoute, UnlockService,
 };
 
 use super::{Answers, FakeCore, free_port, start};
@@ -172,23 +172,11 @@ async fn group_members_are_tested_one_by_one_and_never_more_than_ten_at_once() {
                     }))
                     .unwrap();
             });
-        let mut results = BTreeMap::new();
-        while results.len() < auto.len() + pick.len() {
-            match window.events.recv().await {
-                Some(Event::Delay { name, delay, .. }) => {
-                    results.insert(name, delay);
-                }
-                Some(_) => {}
-                None => break,
-            }
-        }
-        window.lifecycle.send(Lifecycle::Stopping).unwrap();
-        while window.events.recv().await.is_some() {}
-        results
+        delay_answers(&mut window, &[auto.as_slice(), &pick].concat()).await
     };
     let (finished, results) = tokio::join!(worker, script);
-    // Each member tested on its own, with the URL it was tested against.
-    let tested: BTreeMap<String, String> = core
+    // Each member tested once, on its own, with the URL it was tested against.
+    let mut tested: Vec<(String, String)> = core
         .asked()
         .into_iter()
         .filter_map(|target| {
@@ -201,6 +189,7 @@ async fn group_members_are_tested_one_by_one_and_never_more_than_ten_at_once() {
             Some((name.to_owned(), url))
         })
         .collect();
+    tested.sort();
     assert_eq!(
         (
             finished.is_ok(),
@@ -218,11 +207,79 @@ async fn group_members_are_tested_one_by_one_and_never_more_than_ten_at_once() {
                     name.clone(),
                     "https://www.gstatic.com/generate_204".to_owned()
                 )))
-                .collect(),
+                .collect::<Vec<_>>(),
             auto.iter()
                 .chain(&pick)
                 .map(|name| (name.clone(), Some(42)))
-                .collect(),
+                .collect::<Vec<_>>(),
+        )
+    );
+}
+
+/// Every answer a group test gives until the worker stops: it is asked to once each member has
+/// one.
+async fn delay_answers(
+    window: &mut super::Window,
+    members: &[String],
+) -> Vec<(String, Option<u16>)> {
+    let mut results = Vec::new();
+    let mut stopping = false;
+    while let Some(event) = window.events.recv().await {
+        if let Event::Delay { name, delay, .. } = event {
+            results.push((name, delay));
+        }
+        if !stopping && results.len() == members.len() {
+            window.lifecycle.send(Lifecycle::Stopping).unwrap();
+            stopping = true;
+        }
+    }
+    results.sort();
+    results
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_a_core_every_member_is_answered_once_as_failed() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    // A controller nothing listens on, so the session does not start.
+    Settings {
+        core: CoreSettings {
+            source: CoreSource::Attach {
+                endpoint: AttachEndpoint::Http {
+                    url: format!("http://127.0.0.1:{}", free_port()),
+                    secret: None,
+                },
+                delivery: ConfigDelivery::Payload,
+            },
+            mixed_port: free_port(),
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+    let (worker, mut window) = start(&paths).await;
+    let names = members("m", 3);
+    let script = async {
+        while !matches!(window.events.recv().await, Some(Event::StartFailed(_))) {}
+        window
+            .commands
+            .send(Command::TestDelay(DelayTarget::Group {
+                group: "pick".into(),
+                members: names.clone(),
+            }))
+            .unwrap();
+        delay_answers(&mut window, &names).await
+    };
+    let (finished, results) = tokio::join!(worker, script);
+    assert_eq!(
+        (finished.is_ok(), results),
+        (
+            true,
+            names
+                .iter()
+                .map(|name| (name.clone(), None))
+                .collect::<Vec<_>>()
         )
     );
 }
