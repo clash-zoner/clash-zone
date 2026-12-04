@@ -263,24 +263,38 @@ impl Session {
             .await?)
     }
 
-    /// Fetch a subscription again, and reload the core if it is the active profile.
-    pub async fn update_profile(&self, id: &ProfileId) -> Result<Profile, SessionError> {
+    /// Fetch a subscription again, and reload the core if it is the active profile
+    /// ([`Session::reload_if_active`]).
+    pub async fn update_profile(&mut self, id: &ProfileId) -> Result<Profile, SessionError> {
         let profile = self
             .profiles
             .update(id, &self.settings.profiles, self.fetch_route().await)
             .await?;
-        match self.profiles.active() {
-            Some(active) if active.id == *id => self.apply_config().await?,
-            Some(_) | None => {}
-        }
+        self.reload_if_active(id).await?;
         Ok(profile)
     }
 
-    /// Replace a profile's YAML, and reload the core if it is the active profile.
-    pub async fn edit_profile(&self, id: &ProfileId, yaml: &str) -> Result<(), SessionError> {
+    /// Replace a profile's YAML, and reload the core if it is the active profile
+    /// ([`Session::reload_if_active`]).
+    pub async fn edit_profile(&mut self, id: &ProfileId, yaml: &str) -> Result<(), SessionError> {
         self.profiles.replace_content(id, yaml)?;
+        self.reload_if_active(id).await
+    }
+
+    /// Reload the core after profile `id`'s content changed, if it is the active profile, and
+    /// point a system proxy that is on at the mixed port the core serves then.
+    ///
+    /// The reload can move that port: an attached core that kept its own config because the
+    /// profile's did not reach it takes the settings' port once the new content does. The proxy
+    /// follows whether the reload worked or not, since it is pointed at the port the core
+    /// reports, and is left alone when that did not move.
+    async fn reload_if_active(&mut self, id: &ProfileId) -> Result<(), SessionError> {
         match self.profiles.active() {
-            Some(active) if active.id == *id => self.apply_config().await,
+            Some(active) if active.id == *id => {
+                let reloaded = self.apply_config().await;
+                self.follow_core_port().await;
+                reloaded
+            }
             Some(_) | None => Ok(()),
         }
     }

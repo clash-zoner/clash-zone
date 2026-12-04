@@ -7,12 +7,15 @@
 
 mod support;
 
-use std::path::Path;
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 use zone_core::{
-    AppPaths, CoreSettings, DesktopProxy, DesktopSnapshot, GnomeProxy, GnomeSetting, GnomeSnapshot,
-    ManualProxy, ProcessRunner, Session, SessionError, Settings, Switch, SystemProxy,
-    SystemProxySettings, enable_system_proxy,
+    AppPaths, CoreSettings, DesktopProxy, DesktopSnapshot, FetchRoute, GnomeProxy, GnomeSetting,
+    GnomeSnapshot, ManualProxy, ProcessRunner, ProfileSettings, ProfileStore, Session,
+    SessionError, Settings, Switch, SystemProxy, SystemProxySettings, enable_system_proxy,
 };
 
 use support::{attach_with, free_port, home, own_config_core};
@@ -163,6 +166,81 @@ async fn the_system_proxy_follows_an_attached_core_onto_the_first_profile_it_run
         (
             Ok(()),
             pointed_at(own_port),
+            (settings_port, pointed_at(settings_port))
+        )
+    );
+}
+
+/// A subscription on a loopback port that serves what `body` holds at each request; returns its
+/// URL and the task that serves it.
+async fn subscription(body: Arc<Mutex<String>>) -> (String, tokio::task::JoinHandle<()>) {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/sub.yaml", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0_u8; 4096];
+            let _ = stream.read(&mut request).await;
+            let body = body.lock().unwrap().clone();
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/yaml\r\nContent-Length: {}\r\n\
+                 Connection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(reply.as_bytes()).await;
+        }
+    });
+    (url, task)
+}
+
+#[tokio::test]
+async fn the_system_proxy_follows_the_core_when_an_update_of_the_active_profile_moves_it() {
+    let Some((dir, paths)) = home() else { return };
+    let (mut process, source, core) = own_config_core(dir.path()).await;
+    attach_with(&paths, source);
+    proxy_on(&paths);
+    // A subscription mihomo rejects at first: its rule names a proxy that does not exist.
+    let body = Arc::new(Mutex::new(
+        "proxies:\n  - { name: only, type: direct }\nrules:\n  - MATCH,Missing\n".to_owned(),
+    ));
+    let (url, server) = subscription(body.clone()).await;
+    let store = ProfileStore::open(paths.clone()).unwrap();
+    let id = store
+        .import_remote(&url, &ProfileSettings::default(), FetchRoute::Direct)
+        .await
+        .unwrap()
+        .id;
+    store.set_active(&id).unwrap();
+    let config_home = tempfile::tempdir().unwrap();
+    let desktop = keyfile_desktop(config_home.path());
+    // The active profile does not reach the core, which keeps its own config and port.
+    let mut session = Session::start_with_desktop(paths, desktop.clone())
+        .await
+        .unwrap();
+    let own_port = core.configs().await.unwrap().mixed_port;
+    let before = desktop.snapshot().await.unwrap();
+    // The provider fixes the subscription; its config opens the settings' mixed port.
+    *body.lock().unwrap() = PROFILE.to_owned();
+    let updated = session
+        .update_profile(&id)
+        .await
+        .map(|profile| profile.id)
+        .map_err(|error| error.to_string());
+    let after = (
+        core.configs().await.unwrap().mixed_port,
+        desktop.snapshot().await.unwrap(),
+    );
+    let settings_port = session.settings().core.mixed_port;
+    session.shutdown().await;
+    server.abort();
+    process.kill().await.unwrap();
+    assert_eq!(
+        (before, updated, after),
+        (
+            pointed_at(own_port),
+            Ok(id),
             (settings_port, pointed_at(settings_port))
         )
     );

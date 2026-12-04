@@ -209,7 +209,7 @@ impl Worker {
                     .map(|profile| profile.id)
                     .collect();
                 for id in remote {
-                    let updated = match self.session.as_ref() {
+                    let updated = match self.session.as_mut() {
                         Some(session) => session.update_profile(&id).await,
                         None => return,
                     };
