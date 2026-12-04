@@ -22,8 +22,9 @@ CONSTANTS
     Fix0106cb9,  \* the page shows the settings changes build on (pages/settings.rs:103)
     Answer,      \* "Once" (handle.rs:88); mutations: "Skip" (a refused save is not answered),
                  \* "Twice" (an accepted save is answered twice)
-    MergeSaves,  \* proposed: the worker applies only the switches a save changed from the
-                 \* settings it was built on
+    MergeSaves,  \* the worker applies only the switches a save changed from the settings it
+                 \* was built on (handle.rs:75, bridge/change.rs:28); before e0c6a2d, the
+                 \* whole save
     Refusals,    \* the worker may refuse a save and put the settings back
                  \* (zone-core src/session.rs:349-355, 398-399)
     MaxToggles, MaxOther, MaxRepublish
