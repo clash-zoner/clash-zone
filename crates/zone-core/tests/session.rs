@@ -50,7 +50,7 @@ async fn rule_targets(session: &Session) -> Vec<(String, String)> {
 #[tokio::test]
 async fn starts_direct_only_then_runs_the_active_profile_with_its_overlay() {
     let Some((_dir, paths)) = home() else { return };
-    let session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)
         .await
         .unwrap();
     let before = rule_targets(&session).await;
@@ -107,7 +107,7 @@ async fn keeps_the_home_and_the_controller_directory_private() {
 #[tokio::test]
 async fn a_profile_mihomo_rejects_leaves_the_previous_one_running() {
     let Some((_dir, paths)) = home() else { return };
-    let session = Session::start(paths, DesktopIntegration::Disabled)
+    let mut session = Session::start(paths, DesktopIntegration::Disabled)
         .await
         .unwrap();
     let good = session.profiles().add_local("Good", PROFILE).unwrap();
@@ -159,7 +159,7 @@ async fn mode_and_settings_changes_reach_the_core_and_persist() {
 #[tokio::test]
 async fn a_saved_profile_mihomo_now_rejects_starts_the_last_good_config() {
     let Some((_dir, paths)) = home() else { return };
-    let session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)
         .await
         .unwrap();
     let profile = session.profiles().add_local("Local", PROFILE).unwrap();
@@ -188,7 +188,7 @@ async fn a_saved_profile_mihomo_now_rejects_starts_the_last_good_config() {
 #[tokio::test]
 async fn an_active_profile_that_no_longer_builds_starts_the_last_good_config() {
     let Some((_dir, paths)) = home() else { return };
-    let session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)
         .await
         .unwrap();
     let profile = session.profiles().add_local("Local", PROFILE).unwrap();
@@ -374,7 +374,7 @@ async fn an_attached_core_keeps_its_config_when_the_active_profile_no_longer_bui
     let Some((dir, paths)) = home() else { return };
     let (mut process, source, config) = service(dir.path(), &dir.path().join("shared")).await;
     attach_with(&paths, source);
-    let session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)
         .await
         .unwrap();
     let profile = session.profiles().add_local("Local", PROFILE).unwrap();
@@ -410,7 +410,7 @@ async fn an_attached_core_keeps_its_config_file_when_mihomo_rejects_a_profile() 
     let Some((dir, paths)) = home() else { return };
     let (mut process, source, config) = service(dir.path(), &dir.path().join("shared")).await;
     attach_with(&paths, source);
-    let session = Session::start(paths, DesktopIntegration::Disabled)
+    let mut session = Session::start(paths, DesktopIntegration::Disabled)
         .await
         .unwrap();
     let broken = session.profiles().add_local("Broken", BROKEN).unwrap();
@@ -432,7 +432,7 @@ async fn an_attached_core_gets_its_config_file_back_when_the_reload_fails() {
     // The shared directory is not in SAFE_PATHS, so mihomo refuses to reload from it.
     let (mut process, source, config) = service(dir.path(), &dir.path().join("elsewhere")).await;
     attach_with(&paths, source);
-    let session = Session::start(paths, DesktopIntegration::Disabled)
+    let mut session = Session::start(paths, DesktopIntegration::Disabled)
         .await
         .unwrap();
     let profile = session.profiles().add_local("Local", PROFILE).unwrap();
@@ -644,7 +644,7 @@ async fn checks_go_through_the_port_the_core_serves() {
     let Some((dir, paths)) = home() else { return };
     let (mut process, source, core) = own_config_core(dir.path()).await;
     attach_with(&paths, source);
-    let session = Session::start(paths, DesktopIntegration::Disabled)
+    let mut session = Session::start(paths, DesktopIntegration::Disabled)
         .await
         .unwrap();
     let own_config = core.configs().await.unwrap().mixed_port;

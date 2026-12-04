@@ -1,15 +1,23 @@
 //! The session and the desktop's system proxy. The desktop is GNOME's backend on a throwaway
 //! gsettings keyfile (`GSETTINGS_BACKEND=keyfile` under a temp `XDG_CONFIG_HOME`), never the
-//! user's own settings; `gsettings` and the proxy schema come from the devshell.
+//! user's own settings; `gsettings` and the proxy schema come from the devshell. The tests that
+//! run a core also need `MIHOMO_BIN`, set by the devshell, and are skipped without it.
 #![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used)]
+
+mod support;
 
 use std::path::Path;
 
 use zone_core::{
-    AppPaths, DesktopProxy, GnomeProxy, ManualProxy, ProcessRunner, Session, SessionError,
-    Settings, SystemProxy, enable_system_proxy,
+    AppPaths, CoreSettings, DesktopProxy, DesktopSnapshot, GnomeProxy, GnomeSetting, GnomeSnapshot,
+    ManualProxy, ProcessRunner, Session, SessionError, Settings, SystemProxy, SystemProxySettings,
+    enable_system_proxy,
 };
+
+use support::{attach_with, home, own_config_core};
+
+const PROFILE: &str = "proxies:\n  - { name: local, type: direct }\nrules:\n  - MATCH,DIRECT\n";
 
 /// GNOME's proxy backend on a keyfile under `config_home`.
 fn keyfile_desktop(config_home: &Path) -> DesktopProxy {
@@ -17,6 +25,116 @@ fn keyfile_desktop(config_home: &Path) -> DesktopProxy {
         ("GSETTINGS_BACKEND", "keyfile".to_owned()),
         ("XDG_CONFIG_HOME", config_home.display().to_string()),
     ])))
+}
+
+/// Turn the system proxy on in `paths`' settings, bypassing `localhost` only.
+fn proxy_on(paths: &AppPaths) {
+    let settings = Settings::load(&paths.settings_file()).unwrap();
+    Settings {
+        system_proxy: SystemProxySettings {
+            enable: true,
+            bypass: vec!["localhost".to_owned()],
+        },
+        ..settings
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+}
+
+/// What the desktop holds while the proxy points at `port`, as [`proxy_on`] sets it up.
+fn pointed_at(port: u16) -> DesktopSnapshot {
+    let setting = |schema: &str, key: &str, value: String| GnomeSetting {
+        schema: format!("org.gnome.system.proxy{schema}"),
+        key: key.to_owned(),
+        value,
+    };
+    DesktopSnapshot::Gnome(GnomeSnapshot {
+        settings: [".http", ".https", ".socks"]
+            .into_iter()
+            .flat_map(|schema| {
+                [
+                    setting(schema, "host", "'127.0.0.1'".to_owned()),
+                    setting(schema, "port", port.to_string()),
+                ]
+            })
+            .chain([
+                setting("", "ignore-hosts", "['localhost']".to_owned()),
+                setting("", "mode", "'manual'".to_owned()),
+            ])
+            .collect(),
+    })
+}
+
+#[tokio::test]
+async fn the_system_proxy_follows_a_new_core_source_to_the_port_it_serves() {
+    let Some((dir, paths)) = home() else { return };
+    proxy_on(&paths);
+    let config_home = tempfile::tempdir().unwrap();
+    let desktop = keyfile_desktop(config_home.path());
+    let mut session = Session::start_with_desktop(paths, desktop.clone())
+        .await
+        .unwrap();
+    let managed = desktop.snapshot().await.unwrap();
+    // The settings' mixed port stays; the new core runs its own config on another one.
+    let (mut process, source, core) = own_config_core(dir.path()).await;
+    let next = Settings {
+        core: CoreSettings {
+            source,
+            ..session.settings().core.clone()
+        },
+        ..session.settings().clone()
+    };
+    let saved = session
+        .save_settings(next)
+        .await
+        .map_err(|error| error.to_string());
+    let attached = desktop.snapshot().await.unwrap();
+    let ports = (
+        session.settings().core.mixed_port,
+        core.configs().await.unwrap().mixed_port,
+    );
+    session.shutdown().await;
+    process.kill().await.unwrap();
+    assert_eq!(
+        (saved, managed, attached),
+        (Ok(()), pointed_at(ports.0), pointed_at(ports.1))
+    );
+}
+
+#[tokio::test]
+async fn the_system_proxy_follows_an_attached_core_onto_the_first_profile_it_runs() {
+    let Some((dir, paths)) = home() else { return };
+    let (mut process, source, core) = own_config_core(dir.path()).await;
+    attach_with(&paths, source);
+    proxy_on(&paths);
+    let config_home = tempfile::tempdir().unwrap();
+    let desktop = keyfile_desktop(config_home.path());
+    let mut session = Session::start_with_desktop(paths, desktop.clone())
+        .await
+        .unwrap();
+    let own_port = core.configs().await.unwrap().mixed_port;
+    let on_its_own_config = desktop.snapshot().await.unwrap();
+    // The profile's config opens the settings' mixed port in place of the core's own.
+    let id = session.profiles().add_local("Local", PROFILE).unwrap().id;
+    let activated = session
+        .activate_profile(&id)
+        .await
+        .map_err(|error| error.to_string());
+    let on_the_profile = (
+        core.configs().await.unwrap().mixed_port,
+        desktop.snapshot().await.unwrap(),
+    );
+    let settings_port = session.settings().core.mixed_port;
+    session.shutdown().await;
+    process.kill().await.unwrap();
+    assert_eq!(
+        (activated, on_its_own_config, on_the_profile),
+        (
+            Ok(()),
+            pointed_at(own_port),
+            (settings_port, pointed_at(settings_port))
+        )
+    );
 }
 
 #[tokio::test]

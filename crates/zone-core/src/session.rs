@@ -7,6 +7,7 @@ mod launch;
 mod own_config;
 mod ports;
 mod relaunch;
+mod system_proxy;
 mod updates;
 
 use std::{
@@ -27,7 +28,7 @@ use crate::{
     supervisor::{Supervisor, SupervisorError},
     sysproxy::{
         DesktopProxy, ManualProxy, Restoration, SysProxyError, disable_system_proxy,
-        enable_system_proxy, recover_system_proxy,
+        recover_system_proxy,
     },
 };
 
@@ -95,7 +96,8 @@ pub struct Session {
     profiles: ProfileStore,
     supervisor: Supervisor,
     desktop: Option<DesktopProxy>,
-    system_proxy: Switch,
+    /// Where the desktop's proxy points while this session has it on.
+    system_proxy: Option<ManualProxy>,
     events: broadcast::Sender<CoreEvent>,
     /// Holds the notices sent while starting, when nobody could subscribe yet, for the first
     /// [`Session::subscribe`].
@@ -158,7 +160,7 @@ impl Session {
             profiles,
             supervisor,
             desktop,
-            system_proxy: Switch::Off,
+            system_proxy: None,
             events,
             startup_events: Mutex::new(Some(startup_events)),
             retries: updates::Retries::default(),
@@ -208,10 +210,6 @@ impl Session {
             .unwrap_or_else(|| self.events.subscribe())
     }
 
-    pub fn system_proxy(&self) -> Switch {
-        self.system_proxy
-    }
-
     /// Rebuild the runtime config and hand it to the core.
     ///
     /// An attached core with no active profile is left on its own config until the user picks a
@@ -227,11 +225,17 @@ impl Session {
     }
 
     /// Make `id` the active profile; if the core rejects it, the previous one stays active.
-    pub async fn activate_profile(&self, id: &ProfileId) -> Result<(), SessionError> {
+    ///
+    /// The first profile an attached core runs replaces its own config and with it the mixed
+    /// port, so a system proxy that is on follows it there.
+    pub async fn activate_profile(&mut self, id: &ProfileId) -> Result<(), SessionError> {
         let previous = self.profiles.active().map(|profile| profile.id);
         self.profiles.set_active(id)?;
         match self.apply_config().await {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                self.follow_core_port().await;
+                Ok(())
+            }
             Err(error) => {
                 match previous {
                     Some(previous) => self.profiles.set_active(&previous)?,
@@ -272,15 +276,20 @@ impl Session {
         }
     }
 
-    /// Delete a profile; deleting the active one leaves the core on direct-only rules.
-    pub async fn remove_profile(&self, id: &ProfileId) -> Result<(), SessionError> {
+    /// Delete a profile; deleting the active one leaves the core on direct-only rules, and a
+    /// system proxy that is on at the port an attached core then reports.
+    pub async fn remove_profile(&mut self, id: &ProfileId) -> Result<(), SessionError> {
         let was_active = self
             .profiles
             .active()
             .is_some_and(|active| active.id == *id);
         self.profiles.remove(id)?;
         match was_active {
-            true => self.apply_config().await,
+            true => {
+                self.apply_config().await?;
+                self.follow_core_port().await;
+                Ok(())
+            }
             false => Ok(()),
         }
     }
@@ -337,13 +346,6 @@ impl Session {
         }
     }
 
-    /// Turn the system proxy on or off and remember the choice.
-    pub async fn set_system_proxy(&mut self, switch: Switch) -> Result<(), SessionError> {
-        self.apply_system_proxy(switch).await?;
-        self.settings.system_proxy.enable = switch == Switch::On;
-        Ok(self.settings.save(&self.paths.settings_file())?)
-    }
-
     /// Save `next` and bring the core and the system proxy in line with it.
     ///
     /// A different core source relaunches the core; other core settings reload the config. An
@@ -354,8 +356,11 @@ impl Session {
     pub async fn save_settings(&mut self, next: Settings) -> Result<(), SessionError> {
         next.save(&self.paths.settings_file())?;
         let previous = std::mem::replace(&mut self.settings, next);
-        let proxy_changed = previous.system_proxy.bypass != self.settings.system_proxy.bypass
-            || previous.core.mixed_port != self.settings.core.mixed_port;
+        // Where the proxy points follows the bypass list and the mixed port the core serves,
+        // which another mixed port or core source can move.
+        let proxy_may_move = previous.system_proxy.bypass != self.settings.system_proxy.bypass
+            || previous.core.mixed_port != self.settings.core.mixed_port
+            || previous.core.source != self.settings.core.source;
         match (
             previous.core.source == self.settings.core.source,
             previous.core == self.settings.core,
@@ -385,44 +390,22 @@ impl Session {
             true => Switch::On,
             false => Switch::Off,
         };
-        match (wanted, self.system_proxy, proxy_changed) {
-            (Switch::On, Switch::Off, _)
-            | (Switch::Off, Switch::On, _)
-            | (Switch::On, Switch::On, true) => self.apply_system_proxy(wanted).await,
+        match (wanted, self.system_proxy(), proxy_may_move) {
+            (Switch::On, Switch::Off, _) | (Switch::Off, Switch::On, _) => {
+                self.apply_system_proxy(wanted).await
+            }
+            (Switch::On, Switch::On, true) => self.repoint_system_proxy().await,
             (Switch::On, Switch::On, false) | (Switch::Off, Switch::Off, _) => Ok(()),
         }
     }
 
     /// Restore the desktop's proxy if the session set it, and stop a managed core.
     pub async fn shutdown(self) {
-        if let (Switch::On, Some(backend)) = (self.system_proxy, &self.desktop)
+        if let (Some(_), Some(backend)) = (&self.system_proxy, &self.desktop)
             && let Err(error) = disable_system_proxy(&self.paths, backend).await
         {
             tracing::warn!(%error, "could not restore the system proxy");
         }
         self.supervisor.shutdown().await;
-    }
-
-    /// Turn the desktop's proxy on or off. It points at the mixed port the core serves
-    /// ([`Session::mixed_port`]).
-    async fn apply_system_proxy(&mut self, switch: Switch) -> Result<(), SessionError> {
-        match (switch, &self.desktop) {
-            (Switch::On, Some(backend)) => {
-                let proxy = ManualProxy {
-                    port: self.mixed_port().await?,
-                    bypass: self.settings.system_proxy.bypass.clone(),
-                };
-                enable_system_proxy(&self.paths, backend, &proxy).await?
-            }
-            (Switch::Off, Some(backend)) => {
-                disable_system_proxy(&self.paths, backend).await?;
-            }
-            (Switch::On, None) => {
-                return Err(SessionError::NoDesktopProxy(self.mixed_port().await?));
-            }
-            (Switch::Off, None) => {}
-        }
-        self.system_proxy = switch;
-        Ok(())
     }
 }
