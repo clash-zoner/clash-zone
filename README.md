@@ -74,6 +74,30 @@ Observed with mihomo 1.19.34:
   delivered as a payload. The module's `serviceMode` shares a config directory instead, so
   profiles survive a restart of the service.
 
+## Memory
+
+`cargo xtask memcmp` sums memory over an app's process tree with the mihomo core left out.
+Measured on GNOME Wayland (Intel Lunar Lake, Vulkan) with the release build: for clash-zone the
+median of five runs of 20 one-second samples, for clash-verge-rev one run.
+
+| | PSS | RSS | CPU | Wakeups |
+|---|---|---|---|---|
+| clash-zone, window open on Home | 51.5 MB | 74.9 MB | 0.1% | 31/s |
+| clash-zone, tray only (window closed) | 50.9 MB | 74.3 MB | 0.0% | 4/s |
+| clash-verge-rev 2.5.2, app and WebKit processes | unreadable | 408.1 MB | 1.1% | 964/s |
+
+The conditions differ, so read it as an order of magnitude:
+
+- clash-verge-rev's processes hold network capabilities, so the kernel does not let an ordinary
+  process read their PSS. Compare the RSS column. Its RSS is summed over three processes, and RSS
+  counts shared libraries once per process, so the figure is an upper bound.
+- clash-zone ran fresh in an empty home: no profile, exit IP off. clash-verge-rev was a running
+  instance, about 90 minutes old, with a real subscription and its webview loaded.
+- The plan's other scenarios were not measured: Proxies after a delay test, Connections with about
+  2000 entries, Logs at debug level. Driving the window from outside needs input injection that
+  this setup lacks.
+- Closing the window saves under 1 MB: GPUI keeps its GPU context while the app runs.
+
 ## Known limits
 
 - Arabic and Persian are translated but laid out left to right; the pages are not mirrored.
