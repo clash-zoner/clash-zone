@@ -98,11 +98,12 @@ pub fn render(
 ) -> AnyElement {
     // Controls are filled between frames, where they can be updated; the one that has the focus
     // is left alone so typing is not overwritten.
-    match state.filled.as_ref() == Some(&store.settings) {
+    let shown = &store.settings;
+    match state.filled.as_ref() == Some(shown) {
         true => {}
         false => {
-            state.filled = Some(store.settings.clone());
-            let (fills, settings) = (Rc::clone(&state.fills), store.settings.clone());
+            state.filled = Some(shown.clone());
+            let (fills, settings) = (Rc::clone(&state.fills), shown.clone());
             window.on_next_frame(move |window, cx| {
                 fills.iter().for_each(|fill| fill(&settings, window, cx))
             });
@@ -118,13 +119,13 @@ pub fn render(
                 .gap_6()
                 .p_6()
                 .child(super::title(t!("nav.settings")))
-                .child(mihomo::render(&state.mihomo, &store.settings, cx))
-                .child(tun::render(&state.tun, &store.settings, cx))
+                .child(mihomo::render(&state.mihomo, shown, cx))
+                .child(tun::render(&state.tun, shown, cx))
                 .child(network::render(&state.network, store, cx))
                 .child(subscriptions::render(&state.subscriptions, cx))
-                .child(appearance::render(&state.appearance, &store.settings, cx))
+                .child(appearance::render(&state.appearance, shown, cx))
                 .child(shortcuts::render(&state.shortcuts, cx))
-                .child(login::render(store, cx))
+                .children(login::render(store, cx))
                 .child(backup::render(&state.backup, store, cx))
                 .child(about::render(store, cx)),
         )

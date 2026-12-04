@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use zone_core::{Autostart, AutostartRoot, BuildFlavor, Launch, Switch};
+use zone_core::{AppPaths, Autostart, AutostartRoot, BuildFlavor, Launch, Switch};
 
 use super::protocol::Event;
 
@@ -33,14 +33,14 @@ fn launch() -> Result<Launch, String> {
 
 /// This build's own entry: a debug build's is named after the `.dev` app id, so it never
 /// replaces or removes the installed app's.
-fn entry() -> Result<Autostart, String> {
-    Autostart::native(AutostartRoot::User, BuildFlavor::current())
+fn entry(paths: &AppPaths) -> Result<Autostart, String> {
+    Autostart::for_home(paths, AutostartRoot::User, BuildFlavor::current())
         .map_err(|error| error.to_string())
 }
 
 /// The window's view of the login entry: on when the entry exists, `None` when it cannot be read.
-pub(super) fn event() -> Event {
-    let state = entry()
+pub(super) fn event(paths: &AppPaths) -> Event {
+    let state = entry(paths)
         .and_then(|entry| entry.query().map_err(|error| error.to_string()))
         .map(|launch| match launch {
             Some(_) => Switch::On,
@@ -50,8 +50,8 @@ pub(super) fn event() -> Event {
 }
 
 /// Write or remove the login entry. Turning it on again rewrites a path that went stale.
-pub(super) fn set(switch: Switch) -> Result<(), String> {
-    let entry = entry()?;
+pub(super) fn set(paths: &AppPaths, switch: Switch) -> Result<(), String> {
+    let entry = entry(paths)?;
     match switch {
         Switch::On => entry.enable(&launch()?),
         Switch::Off => entry.disable(),

@@ -566,6 +566,21 @@ fn dragging_the_accent_saves_once_it_stands_still(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_autostart_switch_is_left_out_while_there_is_no_entry_to_switch(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    let before_reported = ui.try_find("settings-autostart").is_some();
+    ui.receive(Event::Autostart(Some(Switch::Off)));
+    let reported = ui.try_find("settings-autostart").is_some();
+    ui.receive(Event::Autostart(None));
+    let unavailable = ui.try_find("settings-autostart").is_some();
+    assert_eq!(
+        (before_reported, reported, unavailable),
+        (false, true, false)
+    );
+}
+
+#[gpui_kit::test]
 fn the_autostart_switch_sends_the_switch(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     open(&mut ui, &Settings::default());

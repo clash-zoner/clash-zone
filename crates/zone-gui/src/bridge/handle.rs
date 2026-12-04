@@ -44,13 +44,13 @@ impl Worker {
         // The login entry is a file in the user's config directory: no core is involved.
         let command = match command {
             Command::SetAutostart(switch) => {
-                let done = autostart::set(switch);
+                let done = autostart::set(&self.paths, switch);
                 self.report(done);
-                self.send(autostart::event());
+                self.send(autostart::event(&self.paths));
                 return;
             }
             Command::Refresh(Data::Autostart) => {
-                self.send(autostart::event());
+                self.send(autostart::event(&self.paths));
                 return;
             }
             Command::SaveSettings(settings) => {

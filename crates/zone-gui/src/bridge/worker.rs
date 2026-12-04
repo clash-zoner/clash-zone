@@ -208,7 +208,7 @@ impl Worker {
                 }
                 return;
             }
-            Data::Autostart => Ok(autostart::event()),
+            Data::Autostart => Ok(autostart::event(&self.paths)),
         };
         match event {
             Ok(event) => self.send(event),
