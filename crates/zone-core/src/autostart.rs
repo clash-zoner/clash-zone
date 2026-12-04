@@ -1,10 +1,12 @@
 //! Start-at-login entries (XDG autostart on Linux, a LaunchAgent on macOS).
 //!
 //! An [`Autostart`] manages one entry file: an XDG autostart `.desktop` file at
-//! `<config dir>/autostart/<APP_ID>.desktop`, or a LaunchAgent plist at
-//! `~/Library/LaunchAgents/<APP_ID>.plist`. Both renderers compile everywhere, so both formats are
-//! tested on any host; [`Autostart::native`] picks the one for the platform. A LaunchAgent is not
-//! loaded by this module: it takes effect at the next login.
+//! `<config dir>/autostart/<app id>.desktop`, or a LaunchAgent plist at
+//! `~/Library/LaunchAgents/<app id>.plist`, where the app id is the build flavor's
+//! ([`BuildFlavor::app_id`]), so a debug build never replaces or removes the installed app's
+//! entry. Both renderers compile everywhere, so both formats are tested on any host;
+//! [`Autostart::native`] picks the one for the platform. A LaunchAgent is not loaded by this
+//! module: it takes effect at the next login.
 
 mod launchd;
 mod xdg;
@@ -14,7 +16,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{atomic::write_atomic, paths::APP_ID};
+use crate::{
+    atomic::write_atomic,
+    paths::{AppPaths, BuildFlavor},
+};
 
 /// The name desktops show for the entry.
 const APP_NAME: &str = "Clash Zone";
@@ -61,6 +66,8 @@ enum Format {
 pub struct Autostart {
     entry: PathBuf,
     format: Format,
+    /// The flavor's app id, which also labels a LaunchAgent.
+    app_id: &'static str,
 }
 
 /// What can go wrong managing a start-at-login entry.
@@ -79,6 +86,10 @@ pub enum AutostartError {
     Malformed { path: PathBuf },
     #[error("cannot write {0:?} into an autostart entry")]
     Unrepresentable(String),
+    /// The app runs on a home other than its own data directory; an entry would start it on its
+    /// own one instead.
+    #[error("start at login is not available while the app runs on {}", .0.display())]
+    CustomHome(PathBuf),
 }
 
 /// Maps an I/O error to [`AutostartError::Io`] for `action` on `path`.
@@ -94,43 +105,62 @@ fn io_error<'a>(
 }
 
 impl Autostart {
-    /// The entry for the platform the app runs on: a LaunchAgent on macOS, XDG autostart elsewhere.
-    pub fn native(root: AutostartRoot) -> Result<Self, AutostartError> {
-        match cfg!(target_os = "macos") {
-            true => Self::launch_agent(root),
-            false => Self::xdg(root),
+    /// [`Autostart::native`] for a `flavor` build that runs on `paths`, which must be that
+    /// flavor's own data directory ([`AppPaths::for_user`]). An entry starts the app without
+    /// arguments, so it comes up on that directory; for any other home, such as one `--home`
+    /// names, this is [`AutostartError::CustomHome`].
+    pub fn for_home(
+        paths: &AppPaths,
+        root: AutostartRoot,
+        flavor: BuildFlavor,
+    ) -> Result<Self, AutostartError> {
+        match AppPaths::for_user(flavor).as_ref() == Some(paths) {
+            true => Self::native(root, flavor),
+            false => Err(AutostartError::CustomHome(paths.home().to_owned())),
         }
     }
 
-    /// An XDG autostart `.desktop` entry, `<config dir>/autostart/<APP_ID>.desktop`.
-    pub fn xdg(root: AutostartRoot) -> Result<Self, AutostartError> {
+    /// The entry for the platform the app runs on: a LaunchAgent on macOS, XDG autostart elsewhere.
+    pub fn native(root: AutostartRoot, flavor: BuildFlavor) -> Result<Self, AutostartError> {
+        match cfg!(target_os = "macos") {
+            true => Self::launch_agent(root, flavor),
+            false => Self::xdg(root, flavor),
+        }
+    }
+
+    /// An XDG autostart `.desktop` entry, `<config dir>/autostart/<app id>.desktop`.
+    pub fn xdg(root: AutostartRoot, flavor: BuildFlavor) -> Result<Self, AutostartError> {
         let config_dir = match root {
             AutostartRoot::User => {
                 dirs::config_dir().ok_or(AutostartError::NoUserDirectory("config"))?
             }
             AutostartRoot::At(dir) => dir,
         };
+        let app_id = flavor.app_id();
         Ok(Self {
             entry: config_dir
                 .join("autostart")
-                .join(format!("{APP_ID}.desktop")),
+                .join(format!("{app_id}.desktop")),
             format: Format::Xdg,
+            app_id,
         })
     }
 
-    /// A LaunchAgent plist, `<home>/Library/LaunchAgents/<APP_ID>.plist`.
-    pub fn launch_agent(root: AutostartRoot) -> Result<Self, AutostartError> {
+    /// A LaunchAgent plist, `<home>/Library/LaunchAgents/<app id>.plist`, labelled with the app id.
+    pub fn launch_agent(root: AutostartRoot, flavor: BuildFlavor) -> Result<Self, AutostartError> {
         let home = match root {
             AutostartRoot::User => {
                 dirs::home_dir().ok_or(AutostartError::NoUserDirectory("home"))?
             }
             AutostartRoot::At(dir) => dir,
         };
+        let app_id = flavor.app_id();
         Ok(Self {
             entry: home
                 .join("Library/LaunchAgents")
-                .join(format!("{APP_ID}.plist")),
+                .join(format!("{app_id}.plist")),
             format: Format::LaunchAgent,
+            app_id,
         })
     }
 
@@ -144,7 +174,7 @@ impl Autostart {
     pub fn enable(&self, launch: &Launch) -> Result<(), AutostartError> {
         let contents = match self.format {
             Format::Xdg => xdg::render(launch)?,
-            Format::LaunchAgent => launchd::render(launch)?,
+            Format::LaunchAgent => launchd::render(launch, self.app_id)?,
         };
         write_atomic(&self.entry, contents.as_bytes()).map_err(io_error("write", &self.entry))
     }
@@ -185,31 +215,74 @@ mod tests {
     }
 
     fn autostart(
-        format: fn(AutostartRoot) -> Result<Autostart, AutostartError>,
+        format: fn(AutostartRoot, BuildFlavor) -> Result<Autostart, AutostartError>,
     ) -> (tempfile::TempDir, Autostart) {
         let dir = tempfile::tempdir().unwrap();
-        let autostart = format(AutostartRoot::At(dir.path().to_owned())).unwrap();
+        let autostart = format(
+            AutostartRoot::At(dir.path().to_owned()),
+            BuildFlavor::Release,
+        )
+        .unwrap();
         (dir, autostart)
     }
 
     #[test]
-    fn entries_live_where_each_platform_looks_for_them() {
+    fn each_flavor_has_its_entry_where_each_platform_looks_for_it() {
         let dir = tempfile::tempdir().unwrap();
         let root = || AutostartRoot::At(dir.path().to_owned());
         assert_eq!(
-            (
-                Autostart::xdg(root()).unwrap().entry_path().to_owned(),
-                Autostart::launch_agent(root())
+            [BuildFlavor::Release, BuildFlavor::Debug].map(|flavor| {
+                [Autostart::xdg, Autostart::launch_agent]
+                    .map(|format| format(root(), flavor).unwrap().entry_path().to_owned())
+            }),
+            [
+                [
+                    dir.path()
+                        .join("autostart/io.github.clash_zoner.ClashZone.desktop"),
+                    dir.path()
+                        .join("Library/LaunchAgents/io.github.clash_zoner.ClashZone.plist"),
+                ],
+                [
+                    dir.path()
+                        .join("autostart/io.github.clash_zoner.ClashZone.dev.desktop"),
+                    dir.path()
+                        .join("Library/LaunchAgents/io.github.clash_zoner.ClashZone.dev.plist"),
+                ],
+            ]
+        );
+    }
+
+    #[test]
+    fn only_the_flavors_own_data_directory_gets_an_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = || AutostartRoot::At(dir.path().to_owned());
+        let own = |flavor| AppPaths::for_user(flavor).unwrap();
+        let custom = AppPaths::at(dir.path().join("home"));
+        let entry = |paths: &AppPaths, flavor| {
+            Autostart::for_home(paths, root(), flavor)
+                .map(|autostart| autostart.entry_path().to_owned())
+                .map_err(|error| error.to_string())
+        };
+        let refused = |paths: &AppPaths| {
+            Err(format!(
+                "start at login is not available while the app runs on {}",
+                paths.home().display()
+            ))
+        };
+        assert_eq!(
+            [
+                entry(&own(BuildFlavor::Debug), BuildFlavor::Debug),
+                entry(&own(BuildFlavor::Release), BuildFlavor::Debug),
+                entry(&custom, BuildFlavor::Release),
+            ],
+            [
+                Ok(Autostart::native(root(), BuildFlavor::Debug)
                     .unwrap()
                     .entry_path()
-                    .to_owned(),
-            ),
-            (
-                dir.path()
-                    .join("autostart/io.github.clash_zoner.ClashZone.desktop"),
-                dir.path()
-                    .join("Library/LaunchAgents/io.github.clash_zoner.ClashZone.plist"),
-            )
+                    .to_owned()),
+                refused(&own(BuildFlavor::Release)),
+                refused(&custom),
+            ]
         );
     }
 

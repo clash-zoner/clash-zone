@@ -6,11 +6,10 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::paths::APP_ID;
-
 use super::{AutostartError, Launch};
 
-pub(super) fn render(launch: &Launch) -> Result<String, AutostartError> {
+/// The agent that runs `launch`, labelled `label`: launchd keeps one agent per label.
+pub(super) fn render(launch: &Launch, label: &str) -> Result<String, AutostartError> {
     let argv = launch.argv()?;
     // XML 1.0 cannot carry these control characters at all, not even escaped.
     let unwritable = argv.iter().find(|arg| {
@@ -39,7 +38,7 @@ pub(super) fn render(launch: &Launch) -> Result<String, AutostartError> {
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>{APP_ID}</string>
+  <string>{label}</string>
   <key>ProgramArguments</key>
   <array>
 {items}  </array>
@@ -94,12 +93,18 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::autostart::{Autostart, AutostartRoot};
+    use crate::{
+        BuildFlavor,
+        autostart::{Autostart, AutostartRoot},
+    };
 
+    /// The label is the flavor's app id, so a debug build's agent is not the installed app's.
     #[test]
     fn writes_a_launch_agent_that_runs_at_login() {
         let dir = tempfile::tempdir().unwrap();
-        let autostart = Autostart::launch_agent(AutostartRoot::At(dir.path().to_owned())).unwrap();
+        let autostart =
+            Autostart::launch_agent(AutostartRoot::At(dir.path().to_owned()), BuildFlavor::Debug)
+                .unwrap();
         let launch = Launch {
             executable: PathBuf::from("/Applications/Clash Zone.app/Contents/MacOS/clash-zone"),
             args: vec!["--minimized".to_owned(), "a&b<c>".to_owned()],
@@ -112,7 +117,7 @@ mod tests {
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>io.github.clash_zoner.ClashZone</string>
+  <string>io.github.clash_zoner.ClashZone.dev</string>
   <key>ProgramArguments</key>
   <array>
     <string>/Applications/Clash Zone.app/Contents/MacOS/clash-zone</string>
@@ -138,7 +143,7 @@ mod tests {
             args: vec!["bell\u{7}".to_owned()],
         };
         assert!(matches!(
-            render(&launch),
+            render(&launch, crate::APP_ID),
             Err(AutostartError::Unrepresentable(_))
         ));
     }
@@ -156,7 +161,7 @@ mod tests {
             args in prop::collection::vec("[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]*", 0..4),
         ) {
             let launch = Launch { executable: PathBuf::from(executable), args };
-            let rendered = render(&launch).unwrap();
+            let rendered = render(&launch, crate::APP_ID).unwrap();
             prop_assert_eq!(parse(Path::new("x.plist"), &rendered).unwrap(), launch);
         }
     }

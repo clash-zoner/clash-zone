@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use zone_core::{Autostart, AutostartRoot, Launch, Switch};
+use zone_core::{Autostart, AutostartRoot, BuildFlavor, Launch, Switch};
 
 use super::protocol::Event;
 
@@ -31,8 +31,11 @@ fn launch() -> Result<Launch, String> {
     })
 }
 
+/// This build's own entry: a debug build's is named after the `.dev` app id, so it never
+/// replaces or removes the installed app's.
 fn entry() -> Result<Autostart, String> {
-    Autostart::native(AutostartRoot::User).map_err(|error| error.to_string())
+    Autostart::native(AutostartRoot::User, BuildFlavor::current())
+        .map_err(|error| error.to_string())
 }
 
 /// The window's view of the login entry: on when the entry exists, `None` when it cannot be read.

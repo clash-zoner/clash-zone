@@ -145,12 +145,19 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::autostart::{Autostart, AutostartRoot};
+    use crate::{
+        BuildFlavor,
+        autostart::{Autostart, AutostartRoot},
+    };
 
     #[test]
     fn writes_a_desktop_entry_with_a_quoted_exec_line() {
         let dir = tempfile::tempdir().unwrap();
-        let autostart = Autostart::xdg(AutostartRoot::At(dir.path().to_owned())).unwrap();
+        let autostart = Autostart::xdg(
+            AutostartRoot::At(dir.path().to_owned()),
+            BuildFlavor::Release,
+        )
+        .unwrap();
         let launch = Launch {
             executable: PathBuf::from("/opt/clash zone/clash-zone"),
             args: vec![
@@ -175,7 +182,11 @@ mod tests {
     #[test]
     fn an_entry_the_desktop_switched_off_is_disabled_until_enabled_again() {
         let dir = tempfile::tempdir().unwrap();
-        let autostart = Autostart::xdg(AutostartRoot::At(dir.path().to_owned())).unwrap();
+        let autostart = Autostart::xdg(
+            AutostartRoot::At(dir.path().to_owned()),
+            BuildFlavor::Release,
+        )
+        .unwrap();
         let launch = Launch {
             executable: PathBuf::from("/usr/bin/clash-zone"),
             args: vec![],

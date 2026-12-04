@@ -30,7 +30,9 @@ impl BuildFlavor {
         }
     }
 
-    const fn app_id(self) -> &'static str {
+    /// The app id a build of this flavor goes by: its data directory's name, and the name of its
+    /// start-at-login entry.
+    pub const fn app_id(self) -> &'static str {
         match self {
             Self::Release => APP_ID,
             Self::Debug => "io.github.clash_zoner.ClashZone.dev",
