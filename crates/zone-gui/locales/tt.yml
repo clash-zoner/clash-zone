@@ -1,0 +1,399 @@
+# app.yml
+nav.home: Баш бит
+nav.proxies: Прокси
+nav.profiles: Профильләр
+nav.connections: Тоташулар
+nav.rules: Кагыйдәләр
+nav.logs: Журнал
+nav.unlock: Хезмәтләргә керү
+nav.settings: Көйләүләр
+core.running: "Үзәк %{version}"
+core.attached: "Тоташтырылган үзәк %{version}"
+core.starting: Үзәк эшләтеп җибәрелә…
+core.restarting: "Үзәк яңадан эшләтелә (омтылыш %{attempt})"
+core.failed: Үзәк туктады
+core.stopped: Үзәк эшләми
+mode.rule: Кагыйдә
+mode.global: Глобаль
+mode.direct: Туры
+title.system_proxy_on: Система проксие
+start_failed.title: Үзәк эшли башламады
+start_failed.hint: Үзәк көйләүләрен тикшерегез, аннары кабат тырышып карау өчен аларны саклагыз.
+start_failed.open_settings: Көйләүләрне ачу
+tray.show: Тәрәзәне күрсәтү
+tray.system_proxy: Система проксие
+tray.tun: TUN режимы
+tray.profiles: Профильләр
+tray.quit: Чыгу
+notice.core_not_running: Үзәк эшләми.
+notice.bad_link: "clash-zone бу сылтаманы аңламый: %{link}"
+notice.update_failed: "%{name} яңартылмады: %{reason}"
+notice.profile_imported: "%{name} импортланды"
+notice.profile_updated: "%{name} яңартылды"
+notice.config_reloaded: Конфигурация яңадан йөкләнде
+notice.dns_flushed: DNS кэшы чистартылды
+notice.fakeip_flushed: Fake-IP кэшы чистартылды
+notice.backup_exported: Резерв күчермә сакланды
+notice.backup_restored: Резерв күчермәдән торгызылды
+notice.backup_uploaded: Резерв күчермә серверга җибәрелде
+notice.webdav_not_set: WebDAV сервер көйләнмәгән.
+hotkey.toggle_window: clash-zone тәрәзәсен күрсәтү яки яшерү
+hotkey.toggle_system_proxy: Система проксиен кабызу яки сүндерү
+
+# connections.yml
+connections.filter: Хост, процесс, чылбыр яки кагыйдә буенча фильтрлау
+connections.columns: Баганалар
+connections.all: Барысы
+connections.tcp: TCP
+connections.udp: UDP
+connections.count: "%{count} тоташу"
+connections.reconnecting: Яңадан тоташа…
+connections.empty: Тоташулар юк.
+connections.details: Тоташу турында мәгълүмат
+connections.close: Тоташуны ябу
+connections.close_all: Барысын ябу
+connections.close_all_title: Барлык тоташуларны да ябаргамы?
+connections.close_all_body: Һәр ачык тоташу өзеләчәк; кушымталар үзләре яңадан тоташачак.
+connections.cancel: Баш тарту
+connections.col.host: Хост
+connections.col.network: Челтәр
+connections.col.type: Төр
+connections.col.chains: Чылбырлар
+connections.col.rule: Кагыйдә
+connections.col.upload: Җибәрү
+connections.col.download: Йөкләү
+connections.col.upload_speed: Җибәрү тизлеге
+connections.col.download_speed: Йөкләү тизлеге
+connections.col.age: Дәвамлылык
+connections.detail.host: Хост
+connections.detail.destination: Максат
+connections.detail.remote_destination: Ерактагы максат
+connections.detail.source: Чыганак
+connections.detail.network: Челтәр
+connections.detail.type: Төр
+connections.detail.inbound: Керү ноктасы
+connections.detail.process: Процесс
+connections.detail.process_path: Процесс юлы
+connections.detail.dns_mode: DNS режимы
+connections.detail.rule: Кагыйдә
+connections.detail.payload: Кагыйдә эчтәлеге
+connections.detail.chains: Чылбырлар
+connections.detail.start: Башлану вакыты
+connections.detail.upload: Җибәрү
+connections.detail.download: Йөкләү
+connections.detail.id: ID
+
+# home.yml
+home.core: Үзәк
+home.core_state: Халәт
+home.core_running: Эшли
+home.core_attached: Тышкы үзәккә тоташтырылган
+home.core_starting: Эшләтеп җибәрелә…
+home.core_restarting: "Яңадан эшләтелә (омтылыш %{attempt})"
+home.core_failed: "Туктады: %{reason}"
+home.core_stopped: Эшләми
+home.core_version: Версия
+home.core_memory: Хәтер
+home.core_restart: Үзәкне яңадан эшләтү
+home.mode: Режим
+home.mode_hint: «Кагыйдә» профиль кагыйдәләренә иярә, «Глобаль» бөтен трафикны бер төркем аша җибәрә, ә «Туры» проксины читләтеп уза.
+home.traffic: Трафик
+home.traffic_upload: Җибәрү
+home.traffic_download: Йөкләү
+home.traffic_total: "Бу сеанста %{total}"
+home.traffic_waiting: Трафик мәгълүматлары көтелә…
+home.traffic_ago: "%{seconds} с элек"
+home.range_1: 1 мин
+home.range_5: 5 мин
+home.range_10: 10 мин
+home.routing: Трафикны юнәлтү
+home.system_proxy: Система проксие
+home.system_proxy_hint: Бу санактагы кушымталарны җирле прокси портына юнәлтә.
+home.tun: TUN режимы
+home.tun_hint: Бөтен трафикны виртуаль челтәр җайланмасы аша тотып ала. Администратор хокуклары кирәк булырга мөмкин.
+home.profile: Актив профиль
+home.profile_updated: Соңгы яңарту
+home.profile_usage: Куллану
+home.profile_used_of: "%{used} / %{total}"
+home.profile_used: "%{used} кулланылган"
+home.profile_expiry: Гамәлдә булу вакыты
+home.profile_no_expiry: Чиксез
+home.profile_update: Хәзер яңарту
+home.profile_open: Барлык профильләр
+home.profile_empty: Актив профиль юк
+home.profile_empty_hint: Башлау өчен «Профильләр» битендә язылуны яки җирле файлны импортлагыз.
+home.profile_empty_action: Профильләргә күчү
+home.proxy: Хәзерге прокси
+home.proxy_group: Төркем
+home.proxy_selected: Сайланган
+home.proxy_delay: Тоткарлык
+home.proxy_delay_ms: "%{ms} мс"
+home.proxy_testing: Тикшерелә…
+home.proxy_timeout: Вакыт чыкты
+home.proxy_test: Тоткарлыкны тикшерү
+home.proxy_none: Әлегә прокси төркемнәре юк. Аларны йөкләү өчен профильне активлаштырыгыз.
+home.ip: Чыгыш IP
+home.ip_refresh: Яңадан тикшерү
+home.ip_empty: Әле тикшерелмәгән.
+home.ip_failed: "Тикшереп булмады: %{reason}"
+
+# logs.yml
+logs.search: Журналда эзләү
+logs.level.debug: Төзәтү
+logs.level.info: Мәгълүмат
+logs.level.warning: Кисәтү
+logs.level.error: Хата
+logs.level.silent: Тын
+logs.case_sensitive: Регистрны исәпкә алу
+logs.whole_word: Тулы сүз
+logs.regex: Регуляр аңлатма
+logs.pause: Туктатып тору
+logs.resume: Дәвам итү
+logs.clear: Чистарту
+logs.empty: Журналда әлегә язмалар юк.
+
+# profiles.yml
+profiles.url_placeholder: "Язылу сылтамасы (https://…)"
+profiles.import: Импортлау
+profiles.import_file: Файлны импортлау
+profiles.import_file_prompt: YAML конфигурациясен сайлагыз
+profiles.new_local: Яңа җирле профиль
+profiles.update_all: Барысын яңарту
+profiles.error.not_url: "http:// яки https:// белән башланган сылтама кертегез."
+profiles.error.not_yaml: "YAML файлы түгел: %{name}"
+profiles.error.unreadable: "%{name} укылмады: %{reason}"
+profiles.error.no_name: Профильгә исем бирегез.
+profiles.error.no_yaml: Профильнең YAML текстын куегыз.
+profiles.local_form.name: Профиль исеме
+profiles.local_form.yaml: YAML конфигурациясен монда куегыз
+profiles.local_form.create: Булдыру
+profiles.local_form.cancel: Баш тарту
+profiles.remote: Язылу
+profiles.local: Җирле
+profiles.active: Актив
+profiles.updated: "%{age} яңартылды"
+profiles.age.now: хәзер генә
+profiles.age.minutes: "%{count} мин элек"
+profiles.age.hours: "%{count} сәг элек"
+profiles.age.days: "%{count} көн элек"
+profiles.update_policy: "Яңарту: %{interval}"
+profiles.interval.manual: Кулдан
+profiles.interval.hours: "%{hours} сәг"
+profiles.interval.minutes: "%{minutes} мин"
+profiles.usage: "%{total} эченнән %{used} кулланылган"
+profiles.usage_unlimited: "%{used} кулланылган"
+profiles.expires: "Вакыты чыга: %{date}"
+profiles.expired: "Вакыты чыкты: %{date}"
+profiles.empty.title: Әлегә профильләр юк
+profiles.empty.hint: "Өстәге юлга язылу сылтамасын куегыз, провайдерыгыздан алынган clash://install-config сылтамасын ачыгыз яки YAML файлын импортлагыз."
+profiles.menu.more: Профиль гамәлләре
+profiles.menu.update: Хәзер яңарту
+profiles.menu.edit_yaml: YAML-ны үзгәртү
+profiles.menu.edit_overlay: Өстәмә катламны үзгәртү
+profiles.menu.reload: Конфигурацияне яңадан йөкләү
+profiles.menu.rename: Исемен үзгәртү
+profiles.menu.interval: Яңарту аралыгы
+profiles.menu.move_up: Өскә күчерү
+profiles.menu.move_down: Аска күчерү
+profiles.menu.delete: Бетерү
+profiles.rename.title: Профиль исемен үзгәртү
+profiles.rename.confirm: Исемен үзгәртү
+profiles.interval.title: Яңарту аралыгы
+profiles.interval.hint: "%{name} никадәр еш яңадан йөкләнә."
+profiles.delete.title: Профильне бетерү
+profiles.delete.message: "%{name} бетерелсенме? Аның конфигурациясе һәм өстәмә катламы бу санактан бетереләчәк."
+profiles.dialog.cancel: Баш тарту
+
+# proxies.yml
+proxies.core_stopped: Үзәк эшләми.
+proxies.core_stopped_hint: Үзәк эшли башлагач, прокси төркемнәре монда күренәчәк.
+proxies.no_groups: Әлегә прокси төркемнәре юк.
+proxies.no_groups_hint: Прокси төркемнәрен йөкләү өчен профиль сайлагыз яки импортлагыз.
+proxies.open_profiles: Профильләрне ачу
+proxies.no_match: Фильтрга туры килгән прокси юк.
+proxies.no_match_hint: Башка исем белән карагыз яки фильтрны чистартыгыз.
+proxies.filter_placeholder: Проксины исем буенча фильтрлау
+proxies.sort: Проксины тәртипкә салу
+proxies.sort_config: Конфигурациядәге тәртип
+proxies.sort_name: Исем
+proxies.sort_delay: Тоткарлык
+proxies.test_all: Барысын тикшерү
+proxies.test_group: Төркемне тикшерү
+proxies.unfix: Беркетүне алу
+proxies.group_summary: "%{name} · %{kind} · хәзер: %{now} · %{count}"
+proxies.now: "Хәзер: %{name}"
+proxies.testing: Тикшерелә…
+proxies.timeout: Вакыт чыкты
+proxies.untested: Тикшерелмәгән
+proxies.delay_ms: "%{ms} мс"
+proxies.providers: "Прокси чыганаклары (%{count})"
+proxies.provider_proxies: "%{count} прокси"
+proxies.provider_updated: "Яңартылды: %{time}"
+proxies.provider_never: Беркайчан да яңартылмаган
+proxies.provider_traffic: "%{total} эченнән %{used} кулланылган"
+proxies.provider_expires: "Вакыты чыга: %{date}"
+proxies.provider_update: Яңарту
+proxies.provider_healthcheck: Халәтне тикшерү
+
+# rules.yml
+rules.search: Эчтәлек, төр яки прокси буенча эзләү
+rules.section_rules: "Кагыйдәләр (%{count})"
+rules.section_providers: "Кагыйдә чыганаклары (%{count})"
+rules.index: "#"
+rules.kind: Төр
+rules.payload: Эчтәлек
+rules.proxy: Прокси
+rules.hits: Туры килүләр
+rules.empty: Туры килгән кагыйдәләр юк.
+rules.no_providers: Бу профильдә кагыйдә чыганаклары юк.
+rules.update: Яңарту
+rules.update_all: Барысын яңарту
+rules.rule_count: "%{count} кагыйдә"
+
+# settings.yml
+settings.core.title: Үзәк
+settings.core.source: Үзәк чыганагы
+settings.core.source_hint: mihomo-ны clash-zone үзе эшләтсен, яисә башка берәү эшләткән үзәккә тоташыгыз.
+settings.core.source_managed: Идарә ителә
+settings.core.source_attach: Тоташу
+settings.core.binary: mihomo файлы
+settings.core.binary_hint: CLASH_ZONE_MIHOMO, аннары PATH эчендәге mihomo кулланылсын өчен буш калдырыгыз.
+settings.core.browse: Сайлау…
+settings.core.endpoint: Контроллер
+settings.core.endpoint_hint: Үзәк контроллерына ничек тоташырга.
+settings.core.endpoint_unix: Unix сокеты
+settings.core.endpoint_http: HTTP
+settings.core.socket: Сокет юлы
+settings.core.socket_hint: Контроллерның Unix сокеты, мәсәлән, /run/mihomo/mihomo.sock.
+settings.core.url: Контроллер URL-ы
+settings.core.url_hint: "Мәсәлән, http://127.0.0.1:9090."
+settings.core.secret: Контроллер ачкычы
+settings.core.secret_hint: Үзәк сорый торган серле ачкыч; ачкыч булмаса, буш калдырыгыз.
+settings.core.delivery: Конфигурацияне тапшыру
+settings.core.delivery_hint: Ясалган конфигурация үзәккә ничек барып ирешә.
+settings.core.delivery_payload: Яңадан йөкләү соравы белән җибәрү
+settings.core.delivery_shared_dir: Уртак папкага язу
+settings.core.shared_dir: Уртак папка
+settings.core.shared_dir_hint: Үзәкнең SAFE_PATHS рөхсәт иткән папкасы; конфигурация монда языла һәм яңадан эшләтүдән соң да саклана.
+settings.core.port: Катнаш порт
+settings.core.port_hint: Үзәк тыңлый торган HTTP һәм SOCKS порты.
+settings.core.allow_lan: Җирле челтәргә рөхсәт итү
+settings.core.allow_lan_hint: Челтәрдәге башка җайланмаларга проксины кулланырга рөхсәт итү.
+settings.core.ipv6: IPv6
+settings.core.ipv6_hint: Үзәккә IPv6 аша исемнәрне чишәргә һәм тоташырга рөхсәт итү.
+settings.core.log_level: Журнал дәрәҗәсе
+settings.core.log_level_hint: Үзәк журналына никадәр җентекләп яза.
+settings.core.log_debug: Төзәтү
+settings.core.log_info: Мәгълүмат
+settings.core.log_warning: Кисәтү
+settings.core.log_error: Хата
+settings.core.log_silent: Тын
+settings.core.actions: Үзәк гамәлләре
+settings.core.restart: Үзәкне яңадан эшләтү
+settings.core.flush_dns: DNS кэшын чистарту
+settings.core.flush_fakeip: Fake-IP кэшын чистарту
+settings.tun.title: TUN һәм тышкы контроллер
+settings.tun.enable: TUN режимы
+settings.tun.enable_hint: Бөтен трафикны виртуаль челтәр интерфейсы аша үткәрә. Махсус хокуклар кирәк булырга мөмкин.
+settings.tun.stack: TUN стегы
+settings.tun.stack_hint: TUN җайланмасы куллана торган челтәр стегы.
+settings.tun.stack_system: System
+settings.tun.stack_gvisor: gVisor
+settings.tun.stack_mixed: Mixed
+settings.tun.auto_route: Автоматик маршрутлау
+settings.tun.auto_route_hint: Трафикны TUN җайланмасына юнәлтүче маршрутларны көйли.
+settings.tun.auto_detect: Интерфейсны автоматик билгеләү
+settings.tun.auto_detect_hint: Чыгу челтәр интерфейсын үзе сайлый.
+settings.tun.dns_hijack: DNS-ны тотып алу
+settings.tun.dns_hijack_hint: "Һәр юлга бер адрес, мәсәлән, any:53."
+settings.tun.tcp: TCP контроллер адресы
+settings.tun.tcp_hint: "Тышкы панельләр өчен, мәсәлән, 127.0.0.1:9090. Сүндерү өчен буш калдырыгыз."
+settings.tun.secret: TCP контроллер ачкычы
+settings.tun.secret_hint: Панельләр бу ачкычны җибәрергә тиеш. Ачкыч кирәкмәсә, буш калдырыгыз.
+settings.network.title: Челтәр
+settings.network.system_proxy: Система проксие
+settings.network.system_proxy_hint: Эш өстәленең прокси көйләүләрен үзәккә юнәлтә.
+settings.network.bypass: Читләтү исемлеге
+settings.network.bypass_hint: Проксины читләтеп узучы хостлар һәм челтәрләр, һәр юлга берәү.
+settings.subscriptions.title: Язылулар
+settings.subscriptions.user_agent: User-Agent
+settings.subscriptions.user_agent_hint: Язылуны йөкләгәндә җибәрелә; провайдерлар аның буенча конфигурация форматын сайлый.
+settings.subscriptions.update_minutes: Стандарт яңарту аралыгы
+settings.subscriptions.update_minutes_hint: Минутларда; үз аралыгын белдермәгән яңа язылулар өчен.
+settings.shortcuts.title: Кайнар төймәләр
+settings.shortcuts.toggle_window: Тәрәзәне күрсәтү яки яшерү
+settings.shortcuts.toggle_system_proxy: Система проксиен кабызу яки сүндерү
+settings.shortcuts.hint: Ctrl+Alt+P кебек төймәләр, бөтен җирдә эшли. Кирәкмәсә, буш калдырыгыз. Wayland-та эш өстәле аларны раслауны сорый.
+settings.appearance.title: Тышкы күренеш
+settings.appearance.theme: Тема
+settings.appearance.theme_hint: Якты, караңгы яки эш өстәленә иярү.
+settings.appearance.theme_system: Системага иярү
+settings.appearance.theme_light: Якты
+settings.appearance.theme_dark: Караңгы
+settings.appearance.accent: Аерып күрсәтү төсе
+settings.appearance.accent_hint: Төймәләр һәм аерып күрсәтелгән элементлар төсе.
+settings.appearance.accent_reset: Ташлау
+settings.appearance.font: Шрифт
+settings.appearance.font_hint: Интерфейс шрифты.
+settings.appearance.default: Стандарт
+settings.appearance.language: Тел
+settings.appearance.language_hint: Интерфейс теле.
+settings.appearance.language_system: Системага иярү
+settings.appearance.close_to_tray: Ябганда трейга яшерү
+settings.appearance.close_to_tray_hint: Тәрәзә ябылгач, кушымта трейда эшләвен дәвам итә.
+settings.login.title: Системага кергәндә
+settings.login.autostart: Кергәндә эшләтеп җибәрү
+settings.login.autostart_hint: Эш өстәленә кергәндә clash-zone-ны эшләтеп җибәрү.
+settings.backup.title: Резерв күчермә
+settings.backup.url: WebDAV адресы
+settings.backup.url_hint: Резерв күчермәләр саклана торган папка. WebDAV-ны сүндерү өчен буш калдырыгыз.
+settings.backup.username: Кулланучы исеме
+settings.backup.username_hint: WebDAV хисап язмасы.
+settings.backup.secret: Серсүз
+settings.backup.secret_hint: WebDAV хисап язмасының серсүзе.
+settings.backup.schedule: Планлы резерв күчермә
+settings.backup.schedule_hint: Кушымта эшләгәндә резерв күчермәне серверга үзе җибәрә.
+settings.backup.schedule_off: Сүндерелгән
+settings.backup.schedule_daily: Көн саен
+settings.backup.schedule_weekly: Атна саен
+settings.backup.actions: Резерв күчермә гамәлләре
+settings.backup.upload: Хәзер җибәрү
+settings.backup.export: Файлга экспортлау…
+settings.backup.import: Файлдан импортлау…
+settings.backup.import_title: Бу резерв күчермәне импортларгамы?
+settings.backup.import_body: Импортлау хәзерге көйләүләрегезне һәм профильләрегезне файлдагылар белән алыштыра.
+settings.backup.restore: Торгызу
+settings.backup.restore_title: Бу резерв күчермәне торгызыргамы?
+settings.backup.restore_body: "%{name} торгызылса, хәзерге көйләүләрегез һәм профильләрегез алыштырыла."
+settings.backup.delete: Бетерү
+settings.backup.delete_title: Бу резерв күчермәне бетерергәме?
+settings.backup.delete_body: "%{name} сервердан бетереләчәк."
+settings.backup.none: Серверда резерв күчермәләр юк.
+settings.about.title: Программа турында
+settings.about.app_version: clash-zone версиясе
+settings.about.core_version: Үзәк версиясе
+settings.about.core_unknown: Эшләми
+
+# unlock.yml
+unlock.hint: Һәр тикшерү хезмәткә үзәк хәзер кулланган прокси аша керә, шуңа күрә башка чыгышны сынау өчен башта төенне алыштырыгыз.
+unlock.core_off: Тикшерүләр үткәрү өчен үзәкне эшләтеп җибәрегез.
+unlock.check_all: Барысын тикшерү
+unlock.check: Тикшерү
+unlock.not_checked: Әле тикшерелмәгән
+unlock.unlocked: Керү бар
+unlock.unlocked_in: "Керү бар (%{region})"
+unlock.partial: Өлешчә
+unlock.partial_in: "Өлешчә (%{region})"
+unlock.blocked: Блокланган
+unlock.unavailable: Билгеләп булмады
+unlock.checked_at: "Тикшерелде: %{time}"
+unlock.netflix: Netflix
+unlock.disney_plus: Disney+
+unlock.youtube_premium: YouTube Premium
+unlock.spotify: Spotify
+unlock.chatgpt: ChatGPT
+unlock.gemini: Gemini
+unlock.prime_video: Prime Video
+unlock.tiktok: TikTok
+unlock.bilibili_hk: Bilibili (Гонконг)
+unlock.bilibili_tw: Bilibili (Тайвань)

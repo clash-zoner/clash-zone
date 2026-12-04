@@ -1,0 +1,399 @@
+# app.yml
+nav.home: خانه
+nav.proxies: پروکسی‌ها
+nav.profiles: پروفایل‌ها
+nav.connections: اتصال‌ها
+nav.rules: قوانین
+nav.logs: گزارش‌ها
+nav.unlock: بررسی دسترسی
+nav.settings: تنظیمات
+core.running: "هسته %{version}"
+core.attached: "متصل به هسته %{version}"
+core.starting: در حال راه‌اندازی هسته…
+core.restarting: "در حال راه‌اندازی دوباره هسته (تلاش %{attempt})"
+core.failed: هسته متوقف شد
+core.stopped: هسته در حال اجرا نیست
+mode.rule: قانون
+mode.global: سراسری
+mode.direct: مستقیم
+title.system_proxy_on: پروکسی سیستم
+start_failed.title: هسته راه‌اندازی نشد
+start_failed.hint: تنظیمات هسته را بررسی کنید، سپس برای تلاش دوباره آن‌ها را ذخیره کنید.
+start_failed.open_settings: باز کردن تنظیمات
+tray.show: نمایش پنجره
+tray.system_proxy: پروکسی سیستم
+tray.tun: حالت TUN
+tray.profiles: پروفایل‌ها
+tray.quit: خروج
+notice.core_not_running: هسته در حال اجرا نیست.
+notice.bad_link: "clash-zone این لینک را نمی‌شناسد: %{link}"
+notice.update_failed: "به‌روزرسانی %{name} ناموفق بود: %{reason}"
+notice.profile_imported: "%{name} وارد شد"
+notice.profile_updated: "%{name} به‌روزرسانی شد"
+notice.config_reloaded: پیکربندی دوباره بارگذاری شد
+notice.dns_flushed: حافظه نهان DNS پاک شد
+notice.fakeip_flushed: حافظه نهان Fake-IP پاک شد
+notice.backup_exported: پشتیبان ذخیره شد
+notice.backup_restored: پشتیبان بازیابی شد
+notice.backup_uploaded: پشتیبان آپلود شد
+notice.webdav_not_set: هیچ سرور WebDAV تنظیم نشده است.
+hotkey.toggle_window: نمایش یا پنهان کردن پنجره clash-zone
+hotkey.toggle_system_proxy: روشن یا خاموش کردن پروکسی سیستم
+
+# connections.yml
+connections.filter: فیلتر بر اساس میزبان، فرایند، زنجیره یا قانون
+connections.columns: ستون‌ها
+connections.all: همه
+connections.tcp: TCP
+connections.udp: UDP
+connections.count: "%{count} اتصال"
+connections.reconnecting: در حال اتصال دوباره…
+connections.empty: اتصالی وجود ندارد.
+connections.details: جزئیات اتصال
+connections.close: بستن اتصال
+connections.close_all: بستن همه
+connections.close_all_title: همه اتصال‌ها بسته شوند؟
+connections.close_all_body: همه اتصال‌های باز قطع می‌شوند؛ برنامه‌ها خودشان دوباره وصل می‌شوند.
+connections.cancel: لغو
+connections.col.host: میزبان
+connections.col.network: شبکه
+connections.col.type: نوع
+connections.col.chains: زنجیره‌ها
+connections.col.rule: قانون
+connections.col.upload: آپلود
+connections.col.download: دانلود
+connections.col.upload_speed: سرعت آپلود
+connections.col.download_speed: سرعت دانلود
+connections.col.age: مدت
+connections.detail.host: میزبان
+connections.detail.destination: مقصد
+connections.detail.remote_destination: مقصد راه دور
+connections.detail.source: مبدأ
+connections.detail.network: شبکه
+connections.detail.type: نوع
+connections.detail.inbound: ورودی
+connections.detail.process: فرایند
+connections.detail.process_path: مسیر فرایند
+connections.detail.dns_mode: حالت DNS
+connections.detail.rule: قانون
+connections.detail.payload: محتوای قانون
+connections.detail.chains: زنجیره‌ها
+connections.detail.start: زمان شروع
+connections.detail.upload: آپلود
+connections.detail.download: دانلود
+connections.detail.id: شناسه
+
+# home.yml
+home.core: هسته
+home.core_state: وضعیت
+home.core_running: در حال اجرا
+home.core_attached: متصل به هسته خارجی
+home.core_starting: در حال راه‌اندازی…
+home.core_restarting: "در حال راه‌اندازی دوباره (تلاش %{attempt})"
+home.core_failed: "متوقف شد: %{reason}"
+home.core_stopped: در حال اجرا نیست
+home.core_version: نسخه
+home.core_memory: حافظه
+home.core_restart: راه‌اندازی دوباره هسته
+home.mode: حالت
+home.mode_hint: حالت قانون طبق قوانین پروفایل عمل می‌کند، حالت سراسری همه ترافیک را از یک گروه عبور می‌دهد و حالت مستقیم از پروکسی استفاده نمی‌کند.
+home.traffic: ترافیک
+home.traffic_upload: آپلود
+home.traffic_download: دانلود
+home.traffic_total: "%{total} در این نشست"
+home.traffic_waiting: در انتظار داده‌های ترافیک…
+home.traffic_ago: "%{seconds} ثانیه پیش"
+home.range_1: 1 دقیقه
+home.range_5: 5 دقیقه
+home.range_10: 10 دقیقه
+home.routing: هدایت ترافیک
+home.system_proxy: پروکسی سیستم
+home.system_proxy_hint: برنامه‌های این رایانه را به پورت پروکسی محلی هدایت می‌کند.
+home.tun: حالت TUN
+home.tun_hint: همه ترافیک را با یک کارت شبکه مجازی رهگیری می‌کند. ممکن است به دسترسی مدیر نیاز داشته باشد.
+home.profile: پروفایل فعال
+home.profile_updated: آخرین به‌روزرسانی
+home.profile_usage: مصرف
+home.profile_used_of: "%{used} از %{total}"
+home.profile_used: "%{used} مصرف‌شده"
+home.profile_expiry: انقضا
+home.profile_no_expiry: بدون انقضا
+home.profile_update: به‌روزرسانی فوری
+home.profile_open: همه پروفایل‌ها
+home.profile_empty: پروفایلی فعال نیست
+home.profile_empty_hint: برای شروع، در صفحه پروفایل‌ها یک اشتراک یا فایل محلی وارد کنید.
+home.profile_empty_action: رفتن به پروفایل‌ها
+home.proxy: پروکسی فعلی
+home.proxy_group: گروه
+home.proxy_selected: انتخاب‌شده
+home.proxy_delay: تأخیر
+home.proxy_delay_ms: "%{ms} ms"
+home.proxy_testing: در حال تست…
+home.proxy_timeout: مهلت تمام شد
+home.proxy_test: تست تأخیر
+home.proxy_none: هنوز گروه پروکسی وجود ندارد. برای بارگذاری گروه‌ها یک پروفایل را فعال کنید.
+home.ip: IP خروجی
+home.ip_refresh: بررسی دوباره
+home.ip_empty: هنوز بررسی نشده است.
+home.ip_failed: "بررسی ناموفق بود: %{reason}"
+
+# logs.yml
+logs.search: جستجو در گزارش‌ها
+logs.level.debug: اشکال‌زدایی
+logs.level.info: اطلاعات
+logs.level.warning: هشدار
+logs.level.error: خطا
+logs.level.silent: بی‌صدا
+logs.case_sensitive: تطبیق بزرگی و کوچکی حروف
+logs.whole_word: کل کلمه
+logs.regex: عبارت باقاعده
+logs.pause: توقف
+logs.resume: ادامه
+logs.clear: پاک کردن
+logs.empty: هنوز گزارشی ثبت نشده است.
+
+# profiles.yml
+profiles.url_placeholder: "لینک اشتراک (https://…)"
+profiles.import: وارد کردن
+profiles.import_file: وارد کردن فایل
+profiles.import_file_prompt: یک پیکربندی YAML انتخاب کنید
+profiles.new_local: پروفایل محلی جدید
+profiles.update_all: به‌روزرسانی همه
+profiles.error.not_url: "لینکی وارد کنید که با http:// یا https:// شروع شود."
+profiles.error.not_yaml: "فایل YAML نیست: %{name}"
+profiles.error.unreadable: "خواندن %{name} ممکن نشد: %{reason}"
+profiles.error.no_name: برای پروفایل یک نام بگذارید.
+profiles.error.no_yaml: YAML پروفایل را جای‌گذاری کنید.
+profiles.local_form.name: نام پروفایل
+profiles.local_form.yaml: پیکربندی YAML را اینجا جای‌گذاری کنید
+profiles.local_form.create: ایجاد
+profiles.local_form.cancel: لغو
+profiles.remote: اشتراک
+profiles.local: محلی
+profiles.active: فعال
+profiles.updated: "به‌روزرسانی %{age}"
+profiles.age.now: همین الان
+profiles.age.minutes: "%{count} دقیقه پیش"
+profiles.age.hours: "%{count} ساعت پیش"
+profiles.age.days: "%{count} روز پیش"
+profiles.update_policy: "به‌روزرسانی: %{interval}"
+profiles.interval.manual: دستی
+profiles.interval.hours: "%{hours} ساعت"
+profiles.interval.minutes: "%{minutes} دقیقه"
+profiles.usage: "%{used} از %{total} مصرف شده"
+profiles.usage_unlimited: "%{used} مصرف شده"
+profiles.expires: "انقضا: %{date}"
+profiles.expired: "منقضی‌شده در %{date}"
+profiles.empty.title: هنوز پروفایلی وجود ندارد
+profiles.empty.hint: "یک لینک اشتراک را در بالا جای‌گذاری کنید، لینک clash://install-config ارائه‌دهنده خود را باز کنید یا یک فایل YAML وارد کنید."
+profiles.menu.more: عملیات پروفایل
+profiles.menu.update: به‌روزرسانی فوری
+profiles.menu.edit_yaml: ویرایش YAML
+profiles.menu.edit_overlay: ویرایش لایه سفارشی
+profiles.menu.reload: بارگذاری دوباره پیکربندی
+profiles.menu.rename: تغییر نام
+profiles.menu.interval: بازه به‌روزرسانی
+profiles.menu.move_up: انتقال به بالا
+profiles.menu.move_down: انتقال به پایین
+profiles.menu.delete: حذف
+profiles.rename.title: تغییر نام پروفایل
+profiles.rename.confirm: تغییر نام
+profiles.interval.title: بازه به‌روزرسانی
+profiles.interval.hint: "هر چند وقت یک بار %{name} دوباره دانلود شود."
+profiles.delete.title: حذف پروفایل
+profiles.delete.message: "%{name} حذف شود؟ پیکربندی و لایه سفارشی آن از این رایانه پاک می‌شوند."
+profiles.dialog.cancel: لغو
+
+# proxies.yml
+proxies.core_stopped: هسته در حال اجرا نیست.
+proxies.core_stopped_hint: پس از اجرای هسته، گروه‌های پروکسی اینجا نمایش داده می‌شوند.
+proxies.no_groups: هنوز گروه پروکسی وجود ندارد.
+proxies.no_groups_hint: یک پروفایل را انتخاب یا وارد کنید تا گروه‌های پروکسی آن بارگذاری شوند.
+proxies.open_profiles: باز کردن پروفایل‌ها
+proxies.no_match: هیچ پروکسی‌ای با فیلتر مطابقت ندارد.
+proxies.no_match_hint: نام دیگری را امتحان کنید یا فیلتر را پاک کنید.
+proxies.filter_placeholder: فیلتر پروکسی‌ها بر اساس نام
+proxies.sort: مرتب‌سازی پروکسی‌ها
+proxies.sort_config: ترتیب پیکربندی
+proxies.sort_name: نام
+proxies.sort_delay: تأخیر
+proxies.test_all: تست همه
+proxies.test_group: تست گروه
+proxies.unfix: لغو تثبیت
+proxies.group_summary: "%{name} · %{kind} · فعلی: %{now} · %{count}"
+proxies.now: "فعلی: %{name}"
+proxies.testing: در حال تست…
+proxies.timeout: اتمام مهلت
+proxies.untested: تست‌نشده
+proxies.delay_ms: "%{ms} ms"
+proxies.providers: "مجموعه‌های پروکسی (%{count})"
+proxies.provider_proxies: "%{count} پروکسی"
+proxies.provider_updated: "به‌روزرسانی در %{time}"
+proxies.provider_never: هرگز به‌روزرسانی نشده
+proxies.provider_traffic: "%{used} از %{total} مصرف شده"
+proxies.provider_expires: "انقضا: %{date}"
+proxies.provider_update: به‌روزرسانی
+proxies.provider_healthcheck: بررسی سلامت
+
+# rules.yml
+rules.search: جستجو بر اساس محتوا، نوع یا پروکسی
+rules.section_rules: "قوانین (%{count})"
+rules.section_providers: "مجموعه‌های قانون (%{count})"
+rules.index: "#"
+rules.kind: نوع
+rules.payload: محتوا
+rules.proxy: پروکسی
+rules.hits: تطابق
+rules.empty: هیچ قانونی مطابقت ندارد.
+rules.no_providers: این پروفایل مجموعه قانونی ندارد.
+rules.update: به‌روزرسانی
+rules.update_all: به‌روزرسانی همه
+rules.rule_count: "%{count} قانون"
+
+# settings.yml
+settings.core.title: هسته
+settings.core.source: منبع هسته
+settings.core.source_hint: بگذارید clash-zone خودش mihomo را اجرا کند، یا به هسته‌ای که کس دیگری اجرا می‌کند متصل شوید.
+settings.core.source_managed: مدیریت‌شده
+settings.core.source_attach: اتصال
+settings.core.binary: فایل اجرایی mihomo
+settings.core.binary_hint: برای استفاده از CLASH_ZONE_MIHOMO و سپس mihomo موجود در PATH، خالی بگذارید.
+settings.core.browse: مرور…
+settings.core.endpoint: کنترلر
+settings.core.endpoint_hint: نحوه دسترسی به کنترلر هسته.
+settings.core.endpoint_unix: سوکت Unix
+settings.core.endpoint_http: HTTP
+settings.core.socket: مسیر سوکت
+settings.core.socket_hint: سوکت Unix کنترلر، مانند /run/mihomo/mihomo.sock.
+settings.core.url: URL کنترلر
+settings.core.url_hint: "برای مثال http://127.0.0.1:9090."
+settings.core.secret: رمز کنترلر
+settings.core.secret_hint: رمزی که هسته درخواست می‌کند؛ اگر رمزی ندارد، خالی بگذارید.
+settings.core.delivery: روش تحویل پیکربندی
+settings.core.delivery_hint: نحوه رسیدن پیکربندی تولیدشده به هسته.
+settings.core.delivery_payload: ارسال همراه با بارگذاری دوباره
+settings.core.delivery_shared_dir: نوشتن در پوشه مشترک
+settings.core.shared_dir: پوشه مشترک
+settings.core.shared_dir_hint: پوشه‌ای که SAFE_PATHS هسته اجازه می‌دهد؛ پیکربندی اینجا نوشته می‌شود و پس از راه‌اندازی دوباره باقی می‌ماند.
+settings.core.port: پورت ترکیبی
+settings.core.port_hint: پورت HTTP و SOCKS که هسته روی آن گوش می‌دهد.
+settings.core.allow_lan: اجازه به شبکه محلی
+settings.core.allow_lan_hint: به دستگاه‌های دیگر شبکه اجازه می‌دهد از پروکسی استفاده کنند.
+settings.core.ipv6: IPv6
+settings.core.ipv6_hint: به هسته اجازه می‌دهد برای تحلیل نام و اتصال از IPv6 استفاده کند.
+settings.core.log_level: سطح گزارش
+settings.core.log_level_hint: میزان جزئیاتی که هسته در گزارش خود می‌نویسد.
+settings.core.log_debug: اشکال‌زدایی
+settings.core.log_info: اطلاعات
+settings.core.log_warning: هشدار
+settings.core.log_error: خطا
+settings.core.log_silent: بی‌صدا
+settings.core.actions: عملیات هسته
+settings.core.restart: راه‌اندازی دوباره هسته
+settings.core.flush_dns: پاک کردن حافظه نهان DNS
+settings.core.flush_fakeip: پاک کردن حافظه نهان Fake-IP
+settings.tun.title: TUN و کنترلر خارجی
+settings.tun.enable: حالت TUN
+settings.tun.enable_hint: همه ترافیک را از یک رابط شبکه مجازی عبور می‌دهد. ممکن است به دسترسی ویژه نیاز داشته باشد.
+settings.tun.stack: پشته TUN
+settings.tun.stack_hint: پشته شبکه‌ای که دستگاه TUN از آن استفاده می‌کند.
+settings.tun.stack_system: System
+settings.tun.stack_gvisor: gVisor
+settings.tun.stack_mixed: Mixed
+settings.tun.auto_route: مسیریابی خودکار
+settings.tun.auto_route_hint: مسیرهایی را که ترافیک را به دستگاه TUN می‌فرستند تنظیم می‌کند.
+settings.tun.auto_detect: تشخیص خودکار رابط
+settings.tun.auto_detect_hint: رابط شبکه خروجی را خودکار انتخاب می‌کند.
+settings.tun.dns_hijack: ربایش DNS
+settings.tun.dns_hijack_hint: "هر خط یک آدرس، مانند any:53."
+settings.tun.tcp: آدرس کنترلر TCP
+settings.tun.tcp_hint: "برای داشبوردهای خارجی، مانند 127.0.0.1:9090. برای خاموش کردن، خالی بگذارید."
+settings.tun.secret: رمز کنترلر TCP
+settings.tun.secret_hint: داشبوردها باید این رمز را بفرستند. برای نداشتن رمز، خالی بگذارید.
+settings.network.title: شبکه
+settings.network.system_proxy: پروکسی سیستم
+settings.network.system_proxy_hint: تنظیمات پروکسی دسکتاپ را به سمت هسته هدایت می‌کند.
+settings.network.bypass: فهرست استثنا
+settings.network.bypass_hint: میزبان‌ها و شبکه‌هایی که از پروکسی عبور نمی‌کنند، هر کدام در یک خط.
+settings.subscriptions.title: اشتراک‌ها
+settings.subscriptions.user_agent: User-Agent
+settings.subscriptions.user_agent_hint: هنگام دانلود اشتراک ارسال می‌شود؛ ارائه‌دهنده‌ها قالب پیکربندی را بر اساس آن انتخاب می‌کنند.
+settings.subscriptions.update_minutes: بازه پیش‌فرض به‌روزرسانی
+settings.subscriptions.update_minutes_hint: به دقیقه، برای اشتراک‌های جدیدی که بازه خود را اعلام نمی‌کنند.
+settings.shortcuts.title: میان‌برها
+settings.shortcuts.toggle_window: نمایش یا پنهان کردن پنجره
+settings.shortcuts.toggle_system_proxy: روشن یا خاموش کردن پروکسی سیستم
+settings.shortcuts.hint: کلیدهایی مانند Ctrl+Alt+P که همه‌جا فعال‌اند. برای نداشتن میان‌بر، خالی بگذارید. در Wayland، دسکتاپ برای تأیید آن‌ها سؤال می‌کند.
+settings.appearance.title: ظاهر
+settings.appearance.theme: پوسته
+settings.appearance.theme_hint: روشن، تیره یا پیروی از دسکتاپ.
+settings.appearance.theme_system: پیروی از سیستم
+settings.appearance.theme_light: روشن
+settings.appearance.theme_dark: تیره
+settings.appearance.accent: رنگ تأکیدی
+settings.appearance.accent_hint: رنگ دکمه‌ها و بخش‌های برجسته.
+settings.appearance.accent_reset: بازنشانی
+settings.appearance.font: قلم
+settings.appearance.font_hint: خانواده قلم رابط کاربری.
+settings.appearance.default: پیش‌فرض
+settings.appearance.language: زبان
+settings.appearance.language_hint: زبان رابط کاربری.
+settings.appearance.language_system: پیروی از سیستم
+settings.appearance.close_to_tray: بستن به سینی سیستم
+settings.appearance.close_to_tray_hint: با بستن پنجره، برنامه در سینی سیستم به کار خود ادامه می‌دهد.
+settings.login.title: اجرا هنگام ورود
+settings.login.autostart: اجرا هنگام ورود
+settings.login.autostart_hint: هنگام ورود به دسکتاپ، clash-zone اجرا شود.
+settings.backup.title: پشتیبان‌گیری
+settings.backup.url: آدرس WebDAV
+settings.backup.url_hint: پوشه‌ای که پشتیبان‌ها در آن نگهداری می‌شوند. برای خاموش کردن WebDAV، خالی بگذارید.
+settings.backup.username: نام کاربری
+settings.backup.username_hint: حساب WebDAV.
+settings.backup.secret: گذرواژه
+settings.backup.secret_hint: گذرواژه حساب WebDAV.
+settings.backup.schedule: پشتیبان‌گیری زمان‌بندی‌شده
+settings.backup.schedule_hint: تا وقتی برنامه در حال اجراست، پشتیبان را خودکار روی سرور آپلود می‌کند.
+settings.backup.schedule_off: خاموش
+settings.backup.schedule_daily: روزانه
+settings.backup.schedule_weekly: هفتگی
+settings.backup.actions: عملیات پشتیبان
+settings.backup.upload: آپلود فوری
+settings.backup.export: صدور به فایل…
+settings.backup.import: وارد کردن از فایل…
+settings.backup.import_title: این پشتیبان وارد شود؟
+settings.backup.import_body: وارد کردن، تنظیمات و پروفایل‌های فعلی شما را با موارد موجود در فایل جایگزین می‌کند.
+settings.backup.restore: بازیابی
+settings.backup.restore_title: این پشتیبان بازیابی شود؟
+settings.backup.restore_body: "بازیابی %{name}، تنظیمات و پروفایل‌های فعلی شما را جایگزین می‌کند."
+settings.backup.delete: حذف
+settings.backup.delete_title: این پشتیبان حذف شود؟
+settings.backup.delete_body: "%{name} از سرور حذف خواهد شد."
+settings.backup.none: هیچ پشتیبانی روی سرور نیست.
+settings.about.title: درباره
+settings.about.app_version: نسخه clash-zone
+settings.about.core_version: نسخه هسته
+settings.about.core_unknown: در حال اجرا نیست
+
+# unlock.yml
+unlock.hint: هر بررسی از طریق پروکسی‌ای که هسته هم‌اکنون استفاده می‌کند به سرویس سر می‌زند؛ برای آزمودن خروجی دیگر، ابتدا سرور را عوض کنید.
+unlock.core_off: برای اجرای بررسی‌ها، هسته را راه‌اندازی کنید.
+unlock.check_all: بررسی همه
+unlock.check: بررسی
+unlock.not_checked: هنوز بررسی نشده
+unlock.unlocked: در دسترس
+unlock.unlocked_in: "در دسترس (%{region})"
+unlock.partial: دسترسی جزئی
+unlock.partial_in: "دسترسی جزئی (%{region})"
+unlock.blocked: مسدود
+unlock.unavailable: نامشخص
+unlock.checked_at: "بررسی‌شده در %{time}"
+unlock.netflix: Netflix
+unlock.disney_plus: Disney+
+unlock.youtube_premium: YouTube Premium
+unlock.spotify: Spotify
+unlock.chatgpt: ChatGPT
+unlock.gemini: Gemini
+unlock.prime_video: Prime Video
+unlock.tiktok: TikTok
+unlock.bilibili_hk: Bilibili (هنگ‌کنگ)
+unlock.bilibili_tw: Bilibili (تایوان)
