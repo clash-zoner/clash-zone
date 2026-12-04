@@ -16,14 +16,26 @@ const LOG_BATCH: Duration = Duration::from_millis(100);
 /// How often mihomo pushes a connection snapshot.
 const CONNECTIONS_EVERY: Duration = Duration::from_secs(1);
 
-/// The running feeds, each a task that ends when aborted.
+/// The feeds the window asked for, each running or waiting for a core.
+///
+/// The window counts a feed as asked for once it sent the request, and does not ask again when a
+/// core starts later, so the worker keeps the feeds it got with no core running.
 #[derive(Debug, Default)]
-pub(super) struct Feeds(HashMap<Feed, JoinHandle<()>>);
+pub(super) struct Feeds(HashMap<Feed, Subscription>);
+
+#[derive(Debug)]
+enum Subscription {
+    /// A task that forwards the feed until it is aborted.
+    Running(JoinHandle<()>),
+    /// Asked for while no core ran; started by [`Feeds::restart_all`] once one does.
+    Waiting,
+}
 
 impl Feeds {
     pub(super) fn start(&mut self, feed: Feed, client: &Client, replies: &CoreReplies) {
-        if self.0.contains_key(&feed) {
-            return;
+        match self.0.get(&feed) {
+            Some(Subscription::Running(_)) => return,
+            Some(Subscription::Waiting) | None => {}
         }
         let replies = replies.clone();
         let task = match feed {
@@ -37,26 +49,38 @@ impl Feeds {
             )),
             Feed::Logs(level) => tokio::spawn(batch_logs(feed, client.logs(level), replies)),
         };
-        self.0.insert(feed, task);
+        self.0.insert(feed, Subscription::Running(task));
+    }
+
+    /// Keep `feed` for when a core runs, as there is none to start it against now.
+    pub(super) fn wait(&mut self, feed: Feed) {
+        self.0.entry(feed).or_insert(Subscription::Waiting);
     }
 
     pub(super) fn stop(&mut self, feed: Feed) {
-        if let Some(task) = self.0.remove(&feed) {
-            task.abort();
+        match self.0.remove(&feed) {
+            Some(Subscription::Running(task)) => task.abort(),
+            Some(Subscription::Waiting) | None => {}
         }
     }
 
-    /// Point every running feed at a new client, after the core was relaunched.
+    /// Point every feed asked for at a new client, after the core was relaunched or first
+    /// started.
     pub(super) fn restart_all(&mut self, client: &Client, replies: &CoreReplies) {
-        let running: Vec<Feed> = self.0.keys().copied().collect();
-        running.into_iter().for_each(|feed| {
+        let asked_for: Vec<Feed> = self.0.keys().copied().collect();
+        asked_for.into_iter().for_each(|feed| {
             self.stop(feed);
             self.start(feed, client, replies);
         });
     }
 
     pub(super) fn stop_all(&mut self) {
-        self.0.drain().for_each(|(_, task)| task.abort());
+        self.0
+            .drain()
+            .for_each(|(_, subscription)| match subscription {
+                Subscription::Running(task) => task.abort(),
+                Subscription::Waiting => {}
+            });
     }
 }
 

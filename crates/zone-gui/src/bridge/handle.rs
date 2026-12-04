@@ -54,6 +54,22 @@ impl Worker {
                 self.send(autostart::event(&self.paths));
                 return;
             }
+            // The window asks for a feed once. With no core running it is kept, and starts with
+            // the next session (`Worker::start_session`).
+            Command::Watch(feed, Switch::On) => {
+                match &self.session {
+                    Some(session) => {
+                        self.feeds
+                            .start(feed, session.client(), &self.core.replies());
+                    }
+                    None => self.feeds.wait(feed),
+                }
+                return;
+            }
+            Command::Watch(feed, Switch::Off) => {
+                self.feeds.stop(feed);
+                return;
+            }
             // Only what the window changed: the tray, a hotkey or a restore may have changed
             // other settings since it built the change.
             Command::SaveSettings(change) => {
@@ -119,7 +135,7 @@ impl Worker {
         let Some(session) = self.session.as_mut() else {
             match command {
                 // Opening a page asks for its data before anything has started; nothing to say.
-                Command::Refresh(_) | Command::Watch(..) => {}
+                Command::Refresh(_) => {}
                 // Answered even without a core, so the window stops showing it as running.
                 Command::TestDelay(target) => self.test_delay(target),
                 _ => self.notice(Severity::Error, t!("notice.core_not_running")),
@@ -128,11 +144,6 @@ impl Worker {
         };
         match command {
             Command::Refresh(data) => self.refresh(data).await,
-            Command::Watch(feed, Switch::On) => {
-                let client = session.client().clone();
-                self.feeds.start(feed, &client, &self.core.replies());
-            }
-            Command::Watch(feed, Switch::Off) => self.feeds.stop(feed),
             Command::SetMode(mode) => {
                 let done = session.set_mode(mode).await;
                 if self.report(done).is_some() {
@@ -421,8 +432,11 @@ impl Worker {
                 self.refresh(Data::Backups).await;
             }
             // Handled before the core is needed: autostart directly, a link as an import, and
-            // settings with or without a core.
-            Command::SetAutostart(_) | Command::OpenLink(_) | Command::SaveSettings(_) => {}
+            // settings and feeds with or without a core.
+            Command::SetAutostart(_)
+            | Command::OpenLink(_)
+            | Command::SaveSettings(_)
+            | Command::Watch(..) => {}
         }
     }
 
