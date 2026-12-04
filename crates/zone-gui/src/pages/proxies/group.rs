@@ -253,41 +253,42 @@ fn card(
         SharedString::from(format!("member-{}/{member}", group.name)),
         SharedString::from(format!("delay-{}/{member}", group.name)),
     );
-    let (label, badge): (SharedString, AnyElement) = match store.delay(member) {
-        Some(DelayState::Testing) => (
-            t!("proxies.testing").into(),
-            Spinner::new().xsmall().into_any_element(),
-        ),
-        Some(DelayState::Measured(ms)) => {
-            let color = match ms {
-                0..=300 => theme.success,
-                301..=800 => theme.warning,
-                801..=u16::MAX => theme.danger,
-            };
-            let text: SharedString = t!("proxies.delay_ms", ms = ms).into();
-            (
-                text.clone(),
-                div().text_color(color).child(text).into_any_element(),
-            )
-        }
-        Some(DelayState::Failed) => {
-            let text: SharedString = t!("proxies.timeout").into();
-            (
-                text.clone(),
-                div()
-                    .text_color(theme.danger)
-                    .child(text)
+    let (label, badge): (SharedString, AnyElement) =
+        match store.delay(member, jiff::Timestamp::now()) {
+            Some(DelayState::Testing) => (
+                t!("proxies.testing").into(),
+                Spinner::new().xsmall().into_any_element(),
+            ),
+            Some(DelayState::Measured(ms)) => {
+                let color = match ms {
+                    0..=300 => theme.success,
+                    301..=800 => theme.warning,
+                    801..=u16::MAX => theme.danger,
+                };
+                let text: SharedString = t!("proxies.delay_ms", ms = ms).into();
+                (
+                    text.clone(),
+                    div().text_color(color).child(text).into_any_element(),
+                )
+            }
+            Some(DelayState::Failed) => {
+                let text: SharedString = t!("proxies.timeout").into();
+                (
+                    text.clone(),
+                    div()
+                        .text_color(theme.danger)
+                        .child(text)
+                        .into_any_element(),
+                )
+            }
+            None => (
+                t!("proxies.untested").into(),
+                Icon::new(IconName::Zap)
+                    .size_3()
+                    .text_color(theme.muted_foreground)
                     .into_any_element(),
-            )
-        }
-        None => (
-            t!("proxies.untested").into(),
-            Icon::new(IconName::Zap)
-                .size_3()
-                .text_color(theme.muted_foreground)
-                .into_any_element(),
-        ),
-    };
+            ),
+        };
     let test = {
         let member = member.to_owned();
         cx.listener(move |view, _, _, cx| {

@@ -32,7 +32,7 @@ pub(super) fn proxy(store: &Store, commands: &Commands, cx: &Context<AppView>) -
     };
     // A group that picks per request has no selection to test, so its own delay stands in.
     let target = group.now.clone().unwrap_or_else(|| group.name.clone());
-    let delay = store.delay(&target);
+    let delay = store.delay(&target, jiff::Timestamp::now());
     let delay_text: SharedString = match delay {
         Some(DelayState::Measured(ms)) => t!("home.proxy_delay_ms", ms = ms).into(),
         Some(DelayState::Testing) => t!("home.proxy_testing").into(),

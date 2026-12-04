@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use jiff::Timestamp;
 use mihomo_client::{
     Configs, Connections, LogLevel, LogLine, Memory, Mode, Proxy, ProxyProvider, Rule,
     RuleProvider, Traffic,
@@ -136,10 +137,12 @@ pub enum Event {
     ProxyProviders(BTreeMap<String, ProxyProvider>),
     Rules(Vec<Rule>),
     RuleProviders(BTreeMap<String, RuleProvider>),
-    /// A delay result in milliseconds; `None` when the test failed or timed out.
+    /// A delay result in milliseconds; `None` when the test failed or timed out. `at` is when it
+    /// arrived, so the window can let it expire.
     Delay {
         name: String,
         delay: Option<u16>,
+        at: Timestamp,
     },
     Traffic(Traffic),
     Memory(Memory),

@@ -445,8 +445,9 @@ impl Worker {
                     members.into_iter().map(|member| (member, None)).collect()
                 }
             };
+            let at = jiff::Timestamp::now();
             results.into_iter().for_each(|(name, delay)| {
-                let _ = replies.send(Event::Delay { name, delay });
+                let _ = replies.send(Event::Delay { name, delay, at });
             });
             if client.is_some() {
                 let _ = requeue.send(Command::Refresh(Data::Proxies));

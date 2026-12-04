@@ -194,6 +194,7 @@ pub fn render(
                     sort: state.sort,
                     folds: &state.folds,
                     columns,
+                    now: jiff::Timestamp::now(),
                 },
             ));
             let page = page.child(toolbar::toolbar(state, store, cx));

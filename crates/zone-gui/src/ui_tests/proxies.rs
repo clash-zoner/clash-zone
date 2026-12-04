@@ -7,7 +7,7 @@ use zone_core::CoreState;
 use super::Ui;
 use crate::{
     bridge::{Command, DelayTarget, Event},
-    store::DelayState,
+    store::DelayEntry,
 };
 
 fn proxy(name: &str, kind: ProxyKind, all: &[&str], now: Option<&str>, history: &[u16]) -> Proxy {
@@ -19,7 +19,7 @@ fn proxy(name: &str, kind: ProxyKind, all: &[&str], now: Option<&str>, history: 
         history: history
             .iter()
             .map(|delay| DelayRecord {
-                time: String::new(),
+                time: jiff::Timestamp::now().to_string(),
                 delay: *delay,
             })
             .collect(),
@@ -173,9 +173,9 @@ fn testing_a_group_marks_its_members_and_sends_the_test(cx: &mut TestAppContext)
                 members: ["us", "hk", "jp"].map(String::from).to_vec(),
             })],
             HashMap::from([
-                ("us".to_owned(), DelayState::Testing),
-                ("hk".to_owned(), DelayState::Testing),
-                ("jp".to_owned(), DelayState::Testing),
+                ("us".to_owned(), DelayEntry::Testing),
+                ("hk".to_owned(), DelayEntry::Testing),
+                ("jp".to_owned(), DelayEntry::Testing),
             ]),
             ["Testing…"; 3].map(|label| Some(label.to_owned())),
         )
@@ -191,7 +191,7 @@ fn the_delay_badge_tests_that_member_alone(cx: &mut TestAppContext) {
         (ui.sent(), delays),
         (
             vec![Command::TestDelay(DelayTarget::Proxy("jp".into()))],
-            HashMap::from([("jp".to_owned(), DelayState::Testing)]),
+            HashMap::from([("jp".to_owned(), DelayEntry::Testing)]),
         )
     );
 }
@@ -222,10 +222,12 @@ fn delay_events_render_as_milliseconds_or_a_timeout(cx: &mut TestAppContext) {
     ui.receive(Event::Delay {
         name: "us".into(),
         delay: Some(85),
+        at: jiff::Timestamp::now(),
     });
     ui.receive(Event::Delay {
         name: "jp".into(),
         delay: None,
+        at: jiff::Timestamp::now(),
     });
     let after = ["us", "hk", "jp"].map(|member| label(&mut ui, &format!("delay-Pick/{member}")));
     assert_eq!(

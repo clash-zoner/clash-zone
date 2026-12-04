@@ -47,7 +47,7 @@ fn proxy(name: &str, kind: ProxyKind, now: Option<&str>, all: &[&str], history: 
         history: history
             .iter()
             .map(|delay| DelayRecord {
-                time: String::new(),
+                time: jiff::Timestamp::now().to_string(),
                 delay: *delay,
             })
             .collect(),
@@ -298,6 +298,7 @@ fn the_proxy_card_tests_the_selected_node(cx: &mut TestAppContext) {
     ui.receive(Event::Delay {
         name: "node".into(),
         delay: Some(85),
+        at: jiff::Timestamp::now(),
     });
     let retested = label(&mut ui, "home-proxy-delay");
     assert_eq!(

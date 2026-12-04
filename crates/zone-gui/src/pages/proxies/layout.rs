@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 
 use gpui_kit::{Pixels, px};
+use jiff::Timestamp;
 
 use crate::store::{DelayState, Store};
 
@@ -80,6 +81,8 @@ pub struct Query<'a> {
     pub folds: &'a HashMap<String, Fold>,
     /// How many member cards fit in a row.
     pub columns: usize,
+    /// The time the delays are sorted at, which decides whether a measurement still counts.
+    pub now: Timestamp,
 }
 
 /// The rows to draw: each group that has a match for the filter, with the members of the
@@ -123,13 +126,13 @@ pub fn rows(store: &Store, query: &Query) -> Vec<Row> {
                             Sort::Name => {
                                 members.sort_by_cached_key(|member| member.to_lowercase())
                             }
-                            Sort::Delay => {
-                                members.sort_by_cached_key(|member| match store.delay(member) {
+                            Sort::Delay => members.sort_by_cached_key(|member| {
+                                match store.delay(member, query.now) {
                                     Some(DelayState::Measured(delay)) => (0, delay),
                                     Some(DelayState::Testing) | None => (1, 0),
                                     Some(DelayState::Failed) => (2, 0),
-                                })
-                            }
+                                }
+                            }),
                         }
                         members
                             .chunks(columns)
@@ -156,6 +159,9 @@ mod tests {
     use super::*;
     use crate::bridge::Event;
 
+    /// When the history below was measured; the rows are laid out at the same moment.
+    const MEASURED: &str = "2026-12-03T20:17:22.147477694+08:00";
+
     fn proxy(name: &str, kind: ProxyKind, all: &[&str], history: &[u16]) -> Proxy {
         Proxy {
             name: name.into(),
@@ -165,7 +171,7 @@ mod tests {
             history: history
                 .iter()
                 .map(|delay| DelayRecord {
-                    time: String::new(),
+                    time: MEASURED.into(),
                     delay: *delay,
                 })
                 .collect(),
@@ -224,6 +230,7 @@ mod tests {
             sort,
             folds,
             columns,
+            now: MEASURED.parse().unwrap(),
         }
     }
 

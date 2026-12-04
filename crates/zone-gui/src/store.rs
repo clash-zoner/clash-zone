@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
+use jiff::{SignedDuration, Timestamp};
 use mihomo_client::{
     Configs, Connections, LogLevel, LogLine, Memory, Proxy, ProxyProvider, Rule, RuleProvider,
     Traffic,
@@ -19,6 +20,9 @@ use crate::{
 pub const LOG_LINES: usize = 1000;
 /// Traffic samples kept: ten minutes at one a second.
 pub const TRAFFIC_SAMPLES: usize = 600;
+/// How long a delay measurement is shown and sorts the proxies; after that the proxy counts as
+/// untested until it is tested again.
+pub const DELAY_FRESH_FOR: SignedDuration = SignedDuration::from_mins(30);
 
 /// Whether the worker got a core running.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -35,6 +39,14 @@ pub enum DelayState {
     Testing,
     Measured(u16),
     Failed,
+}
+
+/// A delay test this app ran: still running, or how it ended and when the result arrived.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DelayEntry {
+    Testing,
+    Measured { delay: u16, at: Timestamp },
+    Failed { at: Timestamp },
 }
 
 /// What an event asks of the window beyond updating the store.
@@ -58,10 +70,10 @@ pub struct Store {
     pub system_proxy: Option<Switch>,
     pub configs: Option<Configs>,
     pub proxies: BTreeMap<String, Proxy>,
-    /// Results of the delay tests this app ran, kept while it runs. With the history mihomo keeps
-    /// per proxy as the fallback (see [`Store::delay`]), this is the delay cache: a page opened
-    /// again shows the last results without testing again.
-    pub delays: HashMap<String, DelayState>,
+    /// Results of the delay tests this app ran. With the history mihomo keeps per proxy as the
+    /// fallback, this is the delay cache: a page opened again shows the last results without
+    /// testing again, for [`DELAY_FRESH_FOR`] (see [`Store::delay`]).
+    pub delays: HashMap<String, DelayEntry>,
     pub proxy_providers: BTreeMap<String, ProxyProvider>,
     pub rules: Vec<Rule>,
     /// Rule lists ever received, to tell a new one from a redraw of the same.
@@ -116,11 +128,12 @@ impl Store {
                 self.rules = rules;
             }
             Event::RuleProviders(providers) => self.rule_providers = providers,
-            Event::Delay { name, delay } => {
-                let state = delay
-                    .filter(|delay| *delay > 0)
-                    .map_or(DelayState::Failed, DelayState::Measured);
-                self.delays.insert(name, state);
+            Event::Delay { name, delay, at } => {
+                let entry = match delay.filter(|delay| *delay > 0) {
+                    Some(delay) => DelayEntry::Measured { delay, at },
+                    None => DelayEntry::Failed { at },
+                };
+                self.delays.insert(name, entry);
             }
             Event::Traffic(sample) => {
                 self.stale.remove(&Feed::Traffic);
@@ -152,9 +165,9 @@ impl Store {
                 self.ip_answers = self.ip_answers.wrapping_add(1);
             }
             // The tests still running went to the old core, which will not answer them.
-            Event::CoreReplaced => self.delays.retain(|_, state| match state {
-                DelayState::Testing => false,
-                DelayState::Measured(_) | DelayState::Failed => true,
+            Event::CoreReplaced => self.delays.retain(|_, entry| match entry {
+                DelayEntry::Testing => false,
+                DelayEntry::Measured { .. } | DelayEntry::Failed { .. } => true,
             }),
             Event::Backups(backups) => self.backups = backups,
             Event::Autostart(autostart) => self.autostart = autostart,
@@ -175,16 +188,27 @@ impl Store {
     /// Show these proxies as being tested until their results arrive.
     pub fn mark_testing(&mut self, names: impl IntoIterator<Item = String>) {
         names.into_iter().for_each(|name| {
-            self.delays.insert(name, DelayState::Testing);
+            self.delays.insert(name, DelayEntry::Testing);
         });
     }
 
-    /// A proxy's delay: a test in flight or just finished, else its last history entry.
-    pub fn delay(&self, name: &str) -> Option<DelayState> {
-        self.delays.get(name).copied().or_else(|| {
+    /// A proxy's delay at `now`: a test running, else the result of the last test this app ran,
+    /// else the last entry of mihomo's history. A measurement older than [`DELAY_FRESH_FOR`]
+    /// counts as none.
+    pub fn delay(&self, name: &str, now: Timestamp) -> Option<DelayState> {
+        let fresh = |at: Timestamp| now.duration_since(at) < DELAY_FRESH_FOR;
+        let tested = self.delays.get(name).and_then(|entry| match *entry {
+            DelayEntry::Testing => Some(DelayState::Testing),
+            DelayEntry::Measured { delay, at } => fresh(at).then_some(DelayState::Measured(delay)),
+            DelayEntry::Failed { at } => fresh(at).then_some(DelayState::Failed),
+        });
+        tested.or_else(|| {
             self.proxies
                 .get(name)
                 .and_then(|proxy| proxy.history.last())
+                // mihomo writes RFC 3339 with an offset (`2026-12-03T20:17:22.147477694+08:00`);
+                // an entry whose time does not parse has no known age, so it is not shown.
+                .filter(|record| record.time.parse::<Timestamp>().is_ok_and(fresh))
                 .map(|record| match record.delay {
                     0 => DelayState::Failed,
                     delay => DelayState::Measured(delay),
@@ -229,6 +253,13 @@ mod tests {
     use super::*;
     use mihomo_client::{DelayRecord, ProxyKind};
 
+    /// A history time as mihomo writes it (see mihomo-client's `proxy-tested.json` fixture).
+    const MEASURED: &str = "2026-12-03T20:17:22.147477694+08:00";
+
+    fn measured() -> Timestamp {
+        MEASURED.parse().unwrap()
+    }
+
     fn proxy(name: &str, kind: ProxyKind, all: &[&str], history: &[u16]) -> Proxy {
         Proxy {
             name: name.into(),
@@ -238,7 +269,7 @@ mod tests {
             history: history
                 .iter()
                 .map(|delay| DelayRecord {
-                    time: String::new(),
+                    time: MEASURED.into(),
                     delay: *delay,
                 })
                 .collect(),
@@ -275,6 +306,7 @@ mod tests {
             Event::Delay {
                 name: "A".into(),
                 delay: Some(80),
+                at: measured(),
             },
             Event::Notice(Severity::Error, "boom".into()),
             Event::Window(WindowRequest::Show),
@@ -291,12 +323,7 @@ mod tests {
                     .iter()
                     .map(|group| group.name.as_str())
                     .collect::<Vec<_>>(),
-                [
-                    store.delay("A"),
-                    store.delay("B"),
-                    store.delay("node"),
-                    store.delay("none")
-                ],
+                ["A", "B", "node", "none"].map(|name| store.delay(name, measured())),
                 effects,
             ),
             (
@@ -322,12 +349,113 @@ mod tests {
         store.apply(Event::Delay {
             name: "measured".into(),
             delay: Some(80),
+            at: measured(),
         });
         store.mark_testing(["running".to_owned()]);
         store.apply(Event::CoreReplaced);
         assert_eq!(
             store.delays,
-            HashMap::from([("measured".to_owned(), DelayState::Measured(80))])
+            HashMap::from([(
+                "measured".to_owned(),
+                DelayEntry::Measured {
+                    delay: 80,
+                    at: measured()
+                }
+            )])
+        );
+    }
+
+    #[test]
+    fn mihomos_history_times_parse() {
+        let tested: Proxy = serde_json::from_str(include_str!(
+            "../../mihomo-client/tests/fixtures/proxy-tested.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            tested
+                .history
+                .iter()
+                .map(|record| record.time.parse::<Timestamp>().ok())
+                .collect::<Vec<_>>(),
+            [
+                "2026-12-03T12:17:20.846694183Z",
+                "2026-12-03T12:17:21.179568149Z",
+                "2026-12-03T12:17:22.037137334Z",
+                "2026-12-03T12:17:22.147477694Z",
+            ]
+            .map(|utc| utc.parse().ok())
+        );
+    }
+
+    #[test]
+    fn delays_count_for_thirty_minutes_then_the_proxy_is_untested() {
+        let later = |minutes| measured() + SignedDuration::from_mins(minutes);
+        let mut store = Store::default();
+        store.apply(Event::Proxies(BTreeMap::from([
+            (
+                "history".into(),
+                proxy("history", ProxyKind::Vmess, &[], &[102]),
+            ),
+            (
+                "unparsed".into(),
+                Proxy {
+                    history: vec![DelayRecord {
+                        time: "yesterday".into(),
+                        delay: 90,
+                    }],
+                    ..proxy("unparsed", ProxyKind::Vmess, &[], &[])
+                },
+            ),
+            // Tested by this app, then by mihomo itself (a url-test group) 20 minutes later.
+            (
+                "retested".into(),
+                Proxy {
+                    history: vec![DelayRecord {
+                        time: later(20).to_string(),
+                        delay: 60,
+                    }],
+                    ..proxy("retested", ProxyKind::Vmess, &[], &[])
+                },
+            ),
+        ])));
+        [
+            ("tested", Some(80)),
+            ("failed", None),
+            ("retested", Some(70)),
+        ]
+        .into_iter()
+        .for_each(|(name, delay)| {
+            store.apply(Event::Delay {
+                name: name.into(),
+                delay,
+                at: measured(),
+            });
+        });
+        store.mark_testing(["running".to_owned()]);
+        let names = [
+            "history", "unparsed", "tested", "failed", "retested", "running",
+        ];
+        assert_eq!(
+            [29, 30, 50].map(|minutes| names.map(|name| store.delay(name, later(minutes)))),
+            [
+                [
+                    Some(DelayState::Measured(102)),
+                    None,
+                    Some(DelayState::Measured(80)),
+                    Some(DelayState::Failed),
+                    Some(DelayState::Measured(70)),
+                    Some(DelayState::Testing),
+                ],
+                [
+                    None,
+                    None,
+                    None,
+                    None,
+                    Some(DelayState::Measured(60)),
+                    Some(DelayState::Testing),
+                ],
+                [None, None, None, None, None, Some(DelayState::Testing)],
+            ]
         );
     }
 
