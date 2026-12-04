@@ -378,6 +378,7 @@ settings.about.core_unknown: Inactivo
 
 # unlock
 unlock.hint: Cada comprobación accede al servicio a través del proxy que usa el núcleo en este momento; para probar otra salida, primero hay que cambiar de nodo.
+unlock.through: "A través de %{group}: %{node}"
 unlock.core_off: El núcleo debe estar en ejecución para hacer comprobaciones.
 unlock.check_all: Comprobar todos
 unlock.check: Comprobar

@@ -3,17 +3,20 @@
 use std::{collections::HashMap, time::Duration};
 
 use gpui_kit::{
-    AnyElement, Context, SharedString, Task, Window,
+    AnyElement, Context, Role, SharedString, Task, Window,
     base::TestSupportExt as _,
     component::{
         ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _,
         button::{Button, ButtonVariants as _},
+        menu::{DropdownMenu as _, PopupMenuItem},
         tag::Tag,
     },
     div,
     prelude::*,
+    px,
 };
 use jiff::tz::TimeZone;
+use mihomo_client::ProxyKind;
 use rust_i18n::t;
 use zone_core::{UnlockCheckResult, UnlockService, UnlockStatus};
 
@@ -27,6 +30,52 @@ use crate::{
 /// The runner gives each check 25 seconds; a check that failed outright is answered by a notice
 /// only, so after this the rows stop waiting and can be checked again.
 const GIVE_UP_AFTER: Duration = Duration::from_secs(30);
+
+/// The control that picks which node the checks go through: the members of the group most rules
+/// end in (the first selector in config order, or `GLOBAL` in global mode). Choosing one selects
+/// it in that group, as the proxies page does, so the checks then run through it.
+fn through(store: &Store, commands: &Commands) -> Option<impl IntoElement + use<>> {
+    let group = store
+        .groups()
+        .into_iter()
+        .find(|group| group.kind == ProxyKind::Selector)?;
+    let (name, now) = (group.name.clone(), group.now.clone().unwrap_or_default());
+    let members = group.all.clone();
+    let commands = commands.clone();
+    let label = t!("unlock.through", group = name, node = now).to_string();
+    Some(
+        Button::new("unlock-through")
+            .small()
+            .label(label)
+            .dropdown_menu(move |menu, _, _| {
+                members.iter().fold(
+                    menu.min_w(px(220.)).max_h(px(360.)).scrollable(true),
+                    |menu, member| {
+                        let key = SharedString::from(format!("unlock-through-{member}"));
+                        let text = SharedString::from(member.clone());
+                        let select = Command::Select {
+                            group: name.clone(),
+                            member: member.clone(),
+                        };
+                        let commands = commands.clone();
+                        menu.item(
+                            PopupMenuItem::element(move |_, _| {
+                                div()
+                                    .id(key.clone())
+                                    .test_support()
+                                    .accessibility_id(key.clone())
+                                    .role(Role::Label)
+                                    .aria_label(text.clone())
+                                    .child(text.clone())
+                            })
+                            .checked(*member == now)
+                            .on_click(move |_, _, _| commands.send(select.clone())),
+                        )
+                    },
+                )
+            }),
+    )
+}
 
 /// What this page keeps while it is open.
 pub struct State {
@@ -88,7 +137,7 @@ pub fn on_enter(commands: &Commands) {
 pub fn render(
     state: &mut State,
     store: &Store,
-    _commands: &Commands,
+    commands: &Commands,
     _window: &mut Window,
     cx: &Context<AppView>,
 ) -> AnyElement {
@@ -257,6 +306,7 @@ pub fn render(
                                 .child(t!("unlock.hint").to_string())
                                 .children((!running).then(|| t!("unlock.core_off").to_string())),
                         )
+                        .children(through(store, commands))
                         .child(
                             Button::new("unlock-check-all")
                                 .primary()

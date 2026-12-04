@@ -3,6 +3,9 @@ _version: 2
 unlock.hint:
   en: Each check visits the service through the proxy the core uses right now, so switch nodes first to test another exit.
   zh-CN: 检测会经由内核当前使用的代理访问各服务，要测试其他出口请先切换节点。
+unlock.through:
+  en: "Through %{group}: %{node}"
+  zh-CN: "经由 %{group}：%{node}"
 unlock.core_off:
   en: Start the core to run checks.
   zh-CN: 请先启动内核再进行检测。

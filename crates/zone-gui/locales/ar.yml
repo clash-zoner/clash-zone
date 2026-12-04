@@ -378,6 +378,7 @@ settings.about.core_unknown: لا تعمل
 
 # unlock.yml
 unlock.hint: يزور كل فحص الخدمة عبر الوكيل الذي تستخدمه النواة حاليًا، لذا بدّل العقدة أولًا لاختبار مخرج آخر.
+unlock.through: "عبر %{group}: %{node}"
 unlock.core_off: شغّل النواة لإجراء الفحوص.
 unlock.check_all: فحص الكل
 unlock.check: فحص

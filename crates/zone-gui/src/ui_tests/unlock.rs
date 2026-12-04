@@ -180,3 +180,62 @@ fn a_check_that_never_answers_stops_waiting(cx: &mut TestAppContext) {
         )
     );
 }
+
+#[gpui_kit::test]
+fn the_through_menu_selects_the_node_the_checks_go_through(cx: &mut TestAppContext) {
+    use std::collections::BTreeMap;
+
+    use mihomo_client::{Proxy, ProxyKind};
+
+    let proxy = |name: &str, kind: ProxyKind, all: &[&str], now: Option<&str>| Proxy {
+        name: name.into(),
+        kind,
+        alive: true,
+        udp: true,
+        history: Vec::new(),
+        extra: BTreeMap::new(),
+        provider_name: None,
+        now: now.map(str::to_owned),
+        all: all.iter().map(|member| (*member).into()).collect(),
+        fixed: None,
+        test_url: None,
+        hidden: false,
+        icon: None,
+    };
+    let mut ui = Ui::open(cx);
+    open_unlock(&mut ui);
+    ui.receive(Event::Proxies(BTreeMap::from([
+        (
+            "GLOBAL".into(),
+            proxy(
+                "GLOBAL",
+                ProxyKind::Selector,
+                &["Auto", "Pick"],
+                Some("DIRECT"),
+            ),
+        ),
+        (
+            "Auto".into(),
+            proxy("Auto", ProxyKind::UrlTest, &["us", "jp"], Some("us")),
+        ),
+        (
+            "Pick".into(),
+            proxy("Pick", ProxyKind::Selector, &["us", "jp"], Some("us")),
+        ),
+        ("us".into(), proxy("us", ProxyKind::Shadowsocks, &[], None)),
+        ("jp".into(), proxy("jp", ProxyKind::Shadowsocks, &[], None)),
+    ])));
+    let shown = ui.find("unlock-through").label().map(str::to_owned);
+    ui.click("unlock-through");
+    ui.click("unlock-through-jp");
+    assert_eq!(
+        (shown, ui.sent()),
+        (
+            Some("Through Pick: us".to_owned()),
+            vec![Command::Select {
+                group: "Pick".into(),
+                member: "jp".into(),
+            }],
+        )
+    );
+}

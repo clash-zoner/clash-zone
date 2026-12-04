@@ -378,6 +378,7 @@ settings.about.core_unknown: 未起動
 
 # unlock.yml
 unlock.hint: 各チェックは、コアが現在使っているプロキシ経由でサービスにアクセスします。別の出口をテストするには、先にノードを切り替えてください。
+unlock.through: "経由 %{group}：%{node}"
 unlock.core_off: チェックを実行するには、コアを起動してください。
 unlock.check_all: すべてチェック
 unlock.check: チェック

@@ -378,6 +378,7 @@ settings.about.core_unknown: 未執行
 
 # unlock.yml
 unlock.hint: 每項檢測都會透過核心目前使用的代理連線至該服務；若要測試其他出口，請先切換節點。
+unlock.through: "經由 %{group}：%{node}"
 unlock.core_off: 請先啟動核心再進行檢測。
 unlock.check_all: 全部檢測
 unlock.check: 檢測

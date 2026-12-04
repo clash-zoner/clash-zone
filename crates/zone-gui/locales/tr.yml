@@ -378,6 +378,7 @@ settings.about.core_unknown: Çalışmıyor
 
 # unlock.yml
 unlock.hint: Her kontrol, hizmete çekirdeğin şu anda kullandığı proxy üzerinden erişir; başka bir çıkışı test etmek için önce düğüm değiştirin.
+unlock.through: "%{group} üzerinden: %{node}"
 unlock.core_off: Kontrolleri çalıştırmak için çekirdeği başlatın.
 unlock.check_all: Tümünü kontrol et
 unlock.check: Kontrol et

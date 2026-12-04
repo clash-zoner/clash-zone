@@ -378,6 +378,7 @@ settings.about.core_unknown: در حال اجرا نیست
 
 # unlock.yml
 unlock.hint: هر بررسی از طریق پروکسی‌ای که هسته هم‌اکنون استفاده می‌کند به سرویس سر می‌زند؛ برای آزمودن خروجی دیگر، ابتدا سرور را عوض کنید.
+unlock.through: "از طریق %{group}: %{node}"
 unlock.core_off: برای اجرای بررسی‌ها، هسته را راه‌اندازی کنید.
 unlock.check_all: بررسی همه
 unlock.check: بررسی

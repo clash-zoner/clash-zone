@@ -378,6 +378,7 @@ settings.about.core_unknown: Эшләми
 
 # unlock.yml
 unlock.hint: Һәр тикшерү хезмәткә үзәк хәзер кулланган прокси аша керә, шуңа күрә башка чыгышны сынау өчен башта төенне алыштырыгыз.
+unlock.through: "%{group} аша: %{node}"
 unlock.core_off: Тикшерүләр үткәрү өчен үзәкне эшләтеп җибәрегез.
 unlock.check_all: Барысын тикшерү
 unlock.check: Тикшерү
