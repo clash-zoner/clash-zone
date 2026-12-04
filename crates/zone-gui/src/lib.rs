@@ -24,7 +24,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 use std::{cell::RefCell, ops::ControlFlow, rc::Rc, time::Duration};
 
 use gpui_kit::{
-    App, AppContext as _, Bounds, QuitMode, WindowBounds, WindowOptions,
+    App, AppContext as _, Bounds, QuitMode, WindowAppearance, WindowBounds, WindowOptions,
     component::{Theme, ThemeMode, TitleBar},
     px, size,
 };
@@ -158,23 +158,30 @@ pub fn run(
 
 /// Theme mode, palette, font and language from the settings.
 fn appearance(settings: &Settings, cx: &mut App) {
-    match settings.ui.theme {
-        Appearance::System => Theme::sync_system_appearance(None, cx),
-        Appearance::Light => Theme::change(ThemeMode::Light, None, cx),
-        Appearance::Dark => Theme::change(ThemeMode::Dark, None, cx),
-    }
+    theme(settings, cx.window_appearance(), cx);
+    Locale::choose(settings.ui.language.as_deref()).apply(cx);
+}
+
+/// Theme mode, palette and font from the settings, where the System mode takes the desktop's
+/// appearance `desktop`. A change of mode loads the theme's own colors and fonts, so the
+/// palette and the font go on again after it.
+pub(crate) fn theme(settings: &Settings, desktop: WindowAppearance, cx: &mut App) {
+    let mode = match settings.ui.theme {
+        Appearance::System => ThemeMode::from(desktop),
+        Appearance::Light => ThemeMode::Light,
+        Appearance::Dark => ThemeMode::Dark,
+    };
+    Theme::change(mode, None, cx);
     palette::apply(settings.ui.accent.as_deref(), cx);
-    let locale = Locale::choose(settings.ui.language.as_deref());
     // The user's font, else the language's pinned family, else the kit's system font, which the
     // kit resolves to an installed family again; so clearing a font applies without a restart.
     let family = settings.ui.font_family.clone().unwrap_or_else(|| {
-        locale
+        Locale::choose(settings.ui.language.as_deref())
             .ui_font(&cx.text_system().all_font_names())
             .unwrap_or(SYSTEM_FONT)
             .to_owned()
     });
     Theme::update(cx, |theme| theme.font_family = family.into());
-    locale.apply(cx);
 }
 
 pub(crate) fn window_options(cx: &App) -> WindowOptions {

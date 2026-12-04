@@ -4,6 +4,7 @@
 //! Text runs through a no-op text system here, so tests find elements by their accessibility id
 //! and compare state, never pixels.
 
+mod appearance;
 mod connections;
 mod home;
 mod logs;

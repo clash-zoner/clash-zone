@@ -10,7 +10,7 @@ use gpui_kit::{
     component::{ActiveTheme as _, StyledExt as _},
     div,
 };
-use zone_core::Switch;
+use zone_core::{Switch, ThemeMode};
 
 pub use self::save::Draft;
 use crate::{
@@ -80,8 +80,8 @@ pub struct AppView {
     feeds: HashSet<Feed>,
     /// Settings changes waiting for their control to stand still (see [`save`]).
     drafts: save::Drafts,
-    /// The store changing, this window closing, and the app quitting.
-    _subscriptions: [Subscription; 2],
+    /// The store changing, this window closing, and the desktop's appearance changing.
+    _subscriptions: [Subscription; 3],
 }
 
 impl AppView {
@@ -103,6 +103,19 @@ impl AppView {
                 _ = this.update(cx, |view, cx| view.flush(cx));
             }
         });
+        // The desktop turned light or dark, or the window opened: a System theme follows it. Until
+        // the worker reports the settings, the ones applied at startup stay.
+        let desktop = cx.observe_window_appearance(window, |view: &mut Self, window, cx| {
+            let following = view
+                .store
+                .read(cx)
+                .reported_settings()
+                .filter(|settings| settings.ui.theme == ThemeMode::System)
+                .cloned();
+            if let Some(settings) = following {
+                crate::theme(&settings, window.appearance(), cx);
+            }
+        });
         let mut view = Self {
             store,
             commands,
@@ -110,7 +123,7 @@ impl AppView {
             pages: PageStates::default(),
             feeds: HashSet::new(),
             drafts: save::Drafts::default(),
-            _subscriptions: [observed, closed],
+            _subscriptions: [observed, closed, desktop],
         };
         view.enter(Page::Home, window, cx);
         cx.on_release(|view: &mut Self, _| {
