@@ -151,6 +151,11 @@ pub fn run(label: &str, target: &Target) -> Result<String, String> {
     pss.sort_unstable();
     let median = pss[pss.len() / 2];
     let peak = pss.last().copied().unwrap_or(median);
+    // RSS too, for comparing against apps whose PSS cannot be read: it counts shared pages in
+    // full in every process, so a multi-process app's sum is an upper bound.
+    let mut rss: Vec<u64> = samples.iter().map(|sample| sample.rss_kb).collect();
+    rss.sort_unstable();
+    let median_rss = rss[rss.len() / 2];
     // USER_HZ is 100 on every Linux this runs on.
     let cpu_percent =
         (last.cpu_ticks.saturating_sub(first.cpu_ticks)) as f64 / target.seconds.max(1) as f64;
@@ -161,8 +166,9 @@ pub fn run(label: &str, target: &Target) -> Result<String, String> {
         _ => " (RSS where PSS was unreadable)",
     };
     Ok(format!(
-        "| {label} | {:.1} MB | {:.1} MB | {cpu_percent:.1}% | {wakeups:.0}/s |{marker}",
+        "| {label} | {:.1} MB | {:.1} MB | {:.1} MB | {cpu_percent:.1}% | {wakeups:.0}/s |{marker}",
         median as f64 / 1024.0,
         peak as f64 / 1024.0,
+        median_rss as f64 / 1024.0,
     ))
 }

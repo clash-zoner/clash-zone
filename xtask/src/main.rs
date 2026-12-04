@@ -62,8 +62,8 @@ fn memcmp(mut args: impl Iterator<Item = String>) -> Result<(), String> {
     match target.matching.is_empty() {
         true => Err("memcmp needs --match".into()),
         false => {
-            println!("| app | median PSS | peak PSS | CPU | wakeups |");
-            println!("|---|---|---|---|---|");
+            println!("| app | median PSS | peak PSS | median RSS | CPU | wakeups |");
+            println!("|---|---|---|---|---|---|");
             println!("{}", memcmp::run(&label, &target)?);
             Ok(())
         }
