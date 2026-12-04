@@ -63,6 +63,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace      # end-to-end tests start their own mihomo from MIHOMO_BIN
 cargo xtask i18n-check      # every key, the kit's too, in all 14 languages, same %{placeholders} as English
 cargo xtask e2e             # the test suites, then the real app under Xvfb
+cargo xtask tla             # model-check the protocols in specs/ with TLC
 nix flake check             # the package and two NixOS VM tests
 ```
 

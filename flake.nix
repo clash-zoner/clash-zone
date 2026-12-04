@@ -79,6 +79,8 @@
                     cmake
                     pkg-config
                     mihomo
+                    # TLC for `cargo xtask tla`.
+                    tlaplus
                     ;
                 }
                 # GPUI's Linux stack, the headless GUI e2e server, and the

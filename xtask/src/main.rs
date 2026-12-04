@@ -3,13 +3,15 @@
 mod e2e;
 mod i18n;
 mod memcmp;
+mod tla;
 
 use std::{path::PathBuf, process::ExitCode};
 
 const USAGE: &str = "\
 usage: cargo xtask i18n-check
        cargo xtask memcmp LABEL --match TEXT [--exclude TEXT]... [--seconds N]
-       cargo xtask e2e";
+       cargo xtask e2e
+       cargo xtask tla";
 
 fn workspace() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -83,6 +85,7 @@ fn main() -> ExitCode {
         Some("i18n-check") => i18n_check(),
         Some("memcmp") => memcmp(args),
         Some("e2e") => e2e::run(&workspace()),
+        Some("tla") => tla::run(&workspace()),
         _ => Err(USAGE.into()),
     };
     match outcome {
