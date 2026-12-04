@@ -108,8 +108,9 @@ impl Instance {
     pub async fn acquire(paths: &AppPaths) -> Result<Self, InstanceError> {
         let lock_path = paths.lock_file();
         let socket = paths.instance_socket();
-        let dir = lock_path.parent().unwrap_or(paths.home());
-        fs::create_dir_all(dir).map_err(io_error("create", dir))?;
+        paths
+            .create_private_dirs()
+            .map_err(io_error("create", paths.home()))?;
         let lock = OpenOptions::new()
             .create(true)
             .truncate(false)

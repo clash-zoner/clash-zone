@@ -106,6 +106,23 @@ async fn starts_direct_only_then_runs_the_active_profile_with_its_overlay() {
 }
 
 #[tokio::test]
+async fn keeps_the_home_and_the_controller_directory_private() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let Some((_dir, paths)) = home() else { return };
+    // The umask is per process; 022 is the usual default, so other tests see no change.
+    nix::sys::stat::umask(nix::sys::stat::Mode::from_bits_truncate(0o022));
+    std::fs::set_permissions(paths.home(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let modes = [paths.home().to_owned(), paths.core_home()]
+        .map(|dir| std::fs::metadata(dir).unwrap().permissions().mode() & 0o777);
+    session.shutdown().await;
+    assert_eq!(modes, [0o700; 2]);
+}
+
+#[tokio::test]
 async fn a_profile_mihomo_rejects_leaves_the_previous_one_running() {
     let Some((_dir, paths)) = home() else { return };
     let session = Session::start(paths, DesktopIntegration::Disabled)

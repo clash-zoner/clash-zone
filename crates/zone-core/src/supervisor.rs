@@ -7,10 +7,7 @@
 mod managed;
 mod output;
 
-use std::{
-    os::unix::fs::DirBuilderExt as _,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use mihomo_client::{Client, Endpoint, Secret};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -88,11 +85,8 @@ impl Supervisor {
             true => {}
             false => return Err(SupervisorError::MissingRuntimeConfig(config)),
         }
-        // The controller socket is world-writable; this directory is what keeps it private.
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(paths.core_home())?;
+        // The controller socket is world-writable; its directory is what keeps it private.
+        paths.create_private_dirs()?;
         let socket = paths.controller_socket();
         let client = Client::new(Endpoint::Unix(socket.clone()))?;
         let (commands, receiver) = mpsc::channel(4);

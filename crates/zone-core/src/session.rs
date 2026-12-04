@@ -82,6 +82,7 @@ impl Session {
     /// to the core with the active profile, and turn the system proxy on if the user wants it.
     #[tracing::instrument(skip_all, fields(home = %paths.home().display()), err)]
     pub async fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Self, SessionError> {
+        paths.create_private_dirs()?;
         let settings = Settings::load(&paths.settings_file())?;
         let profiles = ProfileStore::open(paths.clone())?;
         let (events, _) = broadcast::channel(64);
