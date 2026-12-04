@@ -5,7 +5,8 @@ use gpui_kit::{
     assets::IconName,
     base::TestSupportExt as _,
     component::{
-        ActiveTheme as _, Icon, Sizable as _, StyledExt as _, button::Button, spinner::Spinner,
+        ActiveTheme as _, Icon, Sizable as _, StyledExt as _,
+        button::{Button, ButtonVariants as _},
     },
     div,
     prelude::*,
@@ -253,42 +254,6 @@ fn card(
         SharedString::from(format!("member-{}/{member}", group.name)),
         SharedString::from(format!("delay-{}/{member}", group.name)),
     );
-    let (label, badge): (SharedString, AnyElement) =
-        match store.delay(member, jiff::Timestamp::now()) {
-            Some(DelayState::Testing) => (
-                t!("proxies.testing").into(),
-                Spinner::new().xsmall().into_any_element(),
-            ),
-            Some(DelayState::Measured(ms)) => {
-                let color = match ms {
-                    0..=300 => theme.success,
-                    301..=800 => theme.warning,
-                    801..=u16::MAX => theme.danger,
-                };
-                let text: SharedString = t!("proxies.delay_ms", ms = ms).into();
-                (
-                    text.clone(),
-                    div().text_color(color).child(text).into_any_element(),
-                )
-            }
-            Some(DelayState::Failed) => {
-                let text: SharedString = t!("proxies.timeout").into();
-                (
-                    text.clone(),
-                    div()
-                        .text_color(theme.danger)
-                        .child(text)
-                        .into_any_element(),
-                )
-            }
-            None => (
-                t!("proxies.untested").into(),
-                Icon::new(IconName::Zap)
-                    .size_3()
-                    .text_color(theme.muted_foreground)
-                    .into_any_element(),
-            ),
-        };
     let test = {
         let member = member.to_owned();
         cx.listener(move |view, _, _, cx| {
@@ -300,7 +265,39 @@ fn card(
                 .send(Command::TestDelay(DelayTarget::Proxy(member.clone())));
         })
     };
-    let (hover, badge_hover) = (theme.accent, theme.muted);
+    let delay = Button::new(delay_id.clone())
+        .accessibility_id(delay_id)
+        .ghost()
+        .small()
+        .mr_2()
+        .on_click(test);
+    // It shows the delay of the last test, colored by how long that took.
+    let delay = match store.delay(member, jiff::Timestamp::now()) {
+        Some(DelayState::Testing) => delay
+            .loading(true)
+            .accessibility_label(t!("proxies.testing")),
+        Some(DelayState::Measured(ms)) => {
+            let color = match ms {
+                0..=300 => theme.success,
+                301..=800 => theme.warning,
+                801..=u16::MAX => theme.danger,
+            };
+            let text: SharedString = t!("proxies.delay_ms", ms = ms).into();
+            delay
+                .accessibility_label(text.clone())
+                .child(div().text_color(color).child(text))
+        }
+        Some(DelayState::Failed) => {
+            let text: SharedString = t!("proxies.timeout").into();
+            delay
+                .accessibility_label(text.clone())
+                .child(div().text_color(theme.danger).child(text))
+        }
+        None => delay
+            .icon(IconName::Zap)
+            .accessibility_label(t!("proxies.untested")),
+    };
+    let hover = theme.accent;
     div()
         .h_flex()
         .flex_1()
@@ -351,26 +348,5 @@ fn card(
                         }))
                 }),
         )
-        .child(
-            div()
-                .id(delay_id.clone())
-                .test_support()
-                .accessibility_id(delay_id)
-                .role(Role::Button)
-                .aria_label(label)
-                .h_flex()
-                .flex_shrink_0()
-                .items_center()
-                .justify_center()
-                .min_w(px(56.))
-                .h(px(28.))
-                .mr_2()
-                .px_2()
-                .rounded_md()
-                .text_xs()
-                .cursor_pointer()
-                .hover(move |style| style.bg(badge_hover))
-                .child(badge)
-                .on_click(test),
-        )
+        .child(delay)
 }
