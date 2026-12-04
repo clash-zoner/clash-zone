@@ -9,7 +9,7 @@ use gpui_kit::{
     prelude::*,
 };
 use rust_i18n::t;
-use zone_core::Switch;
+use zone_core::{Platform, Switch, TunSupport};
 
 use super::card::{card, heading, hint};
 use crate::{app::AppView, bridge::Command, store::Store};
@@ -52,11 +52,16 @@ fn toggle(
         )
 }
 
+/// The card with the system proxy switch, and the TUN switch where the core can run TUN: not the
+/// app's own core on macOS (the settings page says why).
 pub(super) fn routing(store: &Store, cx: &Context<AppView>) -> Stateful<Div> {
     let system_proxy = store.system_proxy.unwrap_or(Switch::Off);
-    let tun = match store.settings.core.tun.enable {
-        true => Switch::On,
-        false => Switch::Off,
+    let tun = match TunSupport::of(&store.settings.core.source, Platform::current()) {
+        TunSupport::Available => Some(match store.settings.core.tun.enable {
+            true => Switch::On,
+            false => Switch::Off,
+        }),
+        TunSupport::AttachOnly => None,
     };
     card("home-routing", cx)
         .child(heading(t!("home.routing").into()))
@@ -68,13 +73,21 @@ pub(super) fn routing(store: &Store, cx: &Context<AppView>) -> Stateful<Div> {
             Command::SetSystemProxy,
             cx,
         ))
-        .child(div().border_t_1().border_color(cx.theme().border))
-        .child(toggle(
-            "home-tun",
-            t!("home.tun"),
-            t!("home.tun_hint"),
-            tun,
-            Command::SetTun,
-            cx,
-        ))
+        .children(tun.into_iter().flat_map(|tun| {
+            [
+                div()
+                    .border_t_1()
+                    .border_color(cx.theme().border)
+                    .into_any_element(),
+                toggle(
+                    "home-tun",
+                    t!("home.tun"),
+                    t!("home.tun_hint"),
+                    tun,
+                    Command::SetTun,
+                    cx,
+                )
+                .into_any_element(),
+            ]
+        }))
 }

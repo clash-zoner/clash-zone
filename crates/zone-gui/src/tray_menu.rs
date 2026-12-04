@@ -3,7 +3,7 @@
 
 use mihomo_client::Mode;
 use rust_i18n::t;
-use zone_core::{ProfileId, Session, Switch};
+use zone_core::{Platform, ProfileId, Session, Switch, TunSupport};
 
 use crate::bridge::Command;
 
@@ -42,6 +42,8 @@ pub enum Entry {
 pub struct TrayState {
     pub mode: Mode,
     pub system_proxy: Option<Switch>,
+    /// `None` where the core cannot run TUN (the app's own core on macOS), which leaves the item
+    /// out.
     pub tun: Option<Switch>,
     pub profiles: Vec<(ProfileId, String)>,
     pub active: Option<ProfileId>,
@@ -52,10 +54,13 @@ impl TrayState {
         Self {
             mode: session.settings().core.mode,
             system_proxy: Some(session.system_proxy()),
-            tun: Some(match session.settings().core.tun.enable {
-                true => Switch::On,
-                false => Switch::Off,
-            }),
+            tun: match TunSupport::of(&session.settings().core.source, Platform::current()) {
+                TunSupport::Available => Some(match session.settings().core.tun.enable {
+                    true => Switch::On,
+                    false => Switch::Off,
+                }),
+                TunSupport::AttachOnly => None,
+            },
             profiles: session
                 .profiles()
                 .list()
@@ -119,7 +124,12 @@ impl TrayState {
                 self.system_proxy,
                 Command::SetSystemProxy,
             ),
-            toggle(t!("tray.tun").into(), self.tun, Command::SetTun),
+        ])
+        .chain(
+            self.tun
+                .map(|tun| toggle(t!("tray.tun").into(), Some(tun), Command::SetTun)),
+        )
+        .chain([
             Entry::Submenu {
                 label: t!("tray.profiles").into(),
                 entries: profiles,
@@ -193,6 +203,32 @@ mod tests {
                 Entry::Separator,
                 item("Quit", Check::Plain, Pick::Quit),
             ]
+        );
+    }
+
+    #[test]
+    fn a_core_that_cannot_run_tun_has_no_tun_item() {
+        rust_i18n::set_locale("en");
+        let state = TrayState {
+            tun: Some(Switch::Off),
+            ..TrayState::default()
+        };
+        let tun = Entry::Item {
+            label: "TUN mode".into(),
+            check: Check::Off,
+            pick: Pick::Run(Command::SetTun(Switch::On)),
+        };
+        assert_eq!(
+            TrayState {
+                tun: None,
+                ..state.clone()
+            }
+            .entries(),
+            state
+                .entries()
+                .into_iter()
+                .filter(|entry| *entry != tun)
+                .collect::<Vec<_>>()
         );
     }
 }
