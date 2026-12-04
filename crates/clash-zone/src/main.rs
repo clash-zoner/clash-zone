@@ -14,21 +14,26 @@ fn paths(home: Option<PathBuf>) -> Result<AppPaths, String> {
         .ok_or_else(|| "no data directory; pass --home".to_owned())
 }
 
-/// Give a debug build's first run in a home a free mixed port instead of 7890, the port other
-/// clients default to: a development run then neither fails to bind beside the user's own proxy
-/// nor answers in its place. The port is saved with the settings, so later runs keep it; a home
-/// that has settings already keeps its own.
-fn claim_free_port(paths: &AppPaths, flavor: BuildFlavor) -> Result<(), String> {
+/// Give a debug build's first run in a home free ports for the core's two listeners instead of
+/// 7890 and 7889, the mixed port other clients default to and the unlock checks' port: a
+/// development run then neither fails to bind beside the user's own proxy or an installed
+/// clash-zone, nor answers in their place. The ports are saved with the settings, so later runs
+/// keep them; a home that has settings already keeps its own.
+fn claim_free_ports(paths: &AppPaths, flavor: BuildFlavor) -> Result<(), String> {
     match (flavor, paths.settings_file().exists()) {
         (BuildFlavor::Release, _) | (BuildFlavor::Debug, true) => Ok(()),
         (BuildFlavor::Debug, false) => {
-            let port = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-                .and_then(|listener| listener.local_addr())
-                .map_err(|error| format!("no free port for the core: {error}"))?
-                .port();
+            let free = || {
+                std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+                    .and_then(|listener| Ok((listener.local_addr()?.port(), listener)))
+                    .map_err(|error| format!("no free port for the core: {error}"))
+            };
+            // The first listener is still held while the second binds, so the ports differ.
+            let ((mixed_port, _mixed), (unlock_port, _unlock)) = (free()?, free()?);
             Settings {
                 core: CoreSettings {
-                    mixed_port: port,
+                    mixed_port,
+                    unlock_port,
                     ..CoreSettings::default()
                 },
                 ..Settings::default()
@@ -50,7 +55,7 @@ async fn launch(invocation: Invocation) -> Result<(), String> {
             .map_err(|error| format!("no running clash-zone to hand this to: {error}")),
         Invocation::Headless { home, desktop } => {
             let paths = paths(home)?;
-            claim_free_port(&paths, BuildFlavor::current())?;
+            claim_free_ports(&paths, BuildFlavor::current())?;
             match Instance::acquire(&paths)
                 .await
                 .map_err(|error| error.to_string())?
@@ -82,7 +87,7 @@ fn main() -> ExitCode {
     // starts brings its own.
     let outcome = match invocation {
         Invocation::Gui { home, desktop } => paths(home).and_then(|paths| {
-            claim_free_port(&paths, BuildFlavor::current())?;
+            claim_free_ports(&paths, BuildFlavor::current())?;
             zone_gui::run(paths, desktop)
         }),
         other => tokio::runtime::Builder::new_multi_thread()
@@ -105,40 +110,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_debug_builds_first_run_in_a_home_takes_a_free_port_and_keeps_it() {
+    fn a_debug_builds_first_run_in_a_home_takes_free_ports_and_keeps_them() {
         let [fresh, release, configured] = [(); 3].map(|()| tempfile::tempdir().unwrap());
         let [fresh, release, configured] =
             [&fresh, &release, &configured].map(|dir| AppPaths::at(dir.path()));
         Settings::default()
             .save(&configured.settings_file())
             .unwrap();
-        claim_free_port(&fresh, BuildFlavor::Debug).unwrap();
-        claim_free_port(&release, BuildFlavor::Release).unwrap();
-        claim_free_port(&configured, BuildFlavor::Debug).unwrap();
+        claim_free_ports(&fresh, BuildFlavor::Debug).unwrap();
+        claim_free_ports(&release, BuildFlavor::Release).unwrap();
+        claim_free_ports(&configured, BuildFlavor::Debug).unwrap();
         let claimed = Settings::load(&fresh.settings_file()).unwrap();
-        let first = claimed.core.mixed_port;
-        claim_free_port(&fresh, BuildFlavor::Debug).unwrap();
+        let ports = (claimed.core.mixed_port, claimed.core.unlock_port);
+        claim_free_ports(&fresh, BuildFlavor::Debug).unwrap();
+        let defaults = CoreSettings::default();
+        let later = Settings::load(&fresh.settings_file()).unwrap();
         assert_eq!(
             (
                 claimed,
-                first == CoreSettings::default().mixed_port,
-                Settings::load(&fresh.settings_file())
-                    .unwrap()
-                    .core
-                    .mixed_port,
+                [ports.0, ports.1]
+                    .map(|port| [defaults.mixed_port, defaults.unlock_port, 0].contains(&port)),
+                ports.0 == ports.1,
+                (later.core.mixed_port, later.core.unlock_port),
                 release.settings_file().exists(),
                 Settings::load(&configured.settings_file()).unwrap(),
             ),
             (
                 Settings {
                     core: CoreSettings {
-                        mixed_port: first,
+                        mixed_port: ports.0,
+                        unlock_port: ports.1,
                         ..CoreSettings::default()
                     },
                     ..Settings::default()
                 },
+                [false, false],
                 false,
-                first,
+                ports,
                 false,
                 Settings::default(),
             )
