@@ -113,26 +113,8 @@ impl Locale {
             .unwrap_or_else(|| Self::detect(|name| std::env::var(name).ok()))
     }
 
-    pub const fn direction(self) -> LayoutDirection {
-        match self {
-            Self::Fa | Self::Ar => LayoutDirection::Rtl,
-            Self::En
-            | Self::ZhCn
-            | Self::ZhTw
-            | Self::Ja
-            | Self::Ko
-            | Self::Ru
-            | Self::De
-            | Self::Es
-            | Self::Pt
-            | Self::Tr
-            | Self::Id
-            | Self::Tt => LayoutDirection::Ltr,
-        }
-    }
-
-    /// The locale the kit's own widget strings use; it ships fewer languages, so the rest fall
-    /// back to the app's translations of those strings or to English.
+    /// The locale the kit's own widget strings use. The kit ships its own translations for fewer
+    /// languages and they cannot be added from outside, so its strings fall back to English.
     const fn kit_code(self) -> &'static str {
         match self {
             Self::Pt => "pt-BR",
@@ -146,10 +128,15 @@ impl Locale {
         gpui_kit::component::set_locale(self.kit_code());
     }
 
-    /// Switch strings and the layout direction, redrawing every window.
+    /// Switch strings, redrawing every window.
+    ///
+    /// The layout stays left to right for every language, Arabic and Persian included: the kit
+    /// mirrors its own widgets, but the pages' rows are not direction-aware yet, and a half-mirrored
+    /// window reads worse than an unmirrored one. Text still runs right to left within its line.
+    /// It is set explicitly because the kit otherwise follows the system's languages.
     pub fn apply(self, cx: &mut App) {
         self.initialize();
-        self.direction().set_global(cx);
+        LayoutDirection::Ltr.set_global(cx);
     }
 }
 
@@ -193,5 +180,18 @@ mod tests {
             Locale::ALL.map(|locale| Locale::from_code(locale.code())),
             Locale::ALL.map(Some)
         );
+    }
+
+    #[test]
+    fn every_language_ships_its_own_strings() {
+        // The twelve languages beyond en and zh-CN live in one-language files (`ja.yml`); this
+        // catches a file rust-i18n does not load, which would quietly fall back to English.
+        let english = rust_i18n::t!("nav.settings", locale = "en");
+        let untranslated: Vec<_> = Locale::ALL
+            .into_iter()
+            .filter(|locale| *locale != Locale::En)
+            .filter(|locale| rust_i18n::t!("nav.settings", locale = locale.code()) == english)
+            .collect();
+        assert_eq!(untranslated, Vec::<Locale>::new());
     }
 }
