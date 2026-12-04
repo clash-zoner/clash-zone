@@ -159,8 +159,21 @@ async fn restarts_a_crashed_core() {
 #[tokio::test]
 async fn reports_why_the_core_did_not_start() {
     let Some(binary) = mihomo() else { return };
-    let busy = fixture(binary.clone());
-    let _taken = TcpListener::bind(("127.0.0.1", busy.core.mixed_port)).unwrap();
+    // The port is taken first and held: a port found free and bound again later can be taken in
+    // between by a test running alongside.
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut busy = fixture(binary.clone());
+    let free = busy.core.mixed_port;
+    busy.core.mixed_port = taken.local_addr().unwrap().port();
+    let config = std::fs::read_to_string(busy.paths.runtime_config()).unwrap();
+    std::fs::write(
+        busy.paths.runtime_config(),
+        config.replace(
+            &format!("mixed-port: {free}\n"),
+            &format!("mixed-port: {}\n", busy.core.mixed_port),
+        ),
+    )
+    .unwrap();
     let missing = fixture(binary);
     std::fs::remove_file(missing.paths.runtime_config()).unwrap();
     let port_error = match Supervisor::launch(&busy.paths, &busy.core).await {
