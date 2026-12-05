@@ -183,6 +183,34 @@ fn the_switches_ask_for_the_opposite_of_what_they_show(cx: &mut TestAppContext) 
     );
 }
 
+/// An attached core whose own config runs TUN while the settings say off: the switch shows what
+/// the core runs, and turning it off asks for off.
+#[gpui_kit::test]
+fn the_tun_switch_shows_what_the_core_runs_whatever_the_settings_say(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.scroll_to_end("home");
+    ui.receive(Event::Settings(Box::default()));
+    let saved = ui.find("home-tun").checked();
+    let reported = match configs(Mode::Rule) {
+        Event::Configs(configs) => Configs {
+            tun: Tun {
+                enable: true,
+                ..configs.tun
+            },
+            ..*configs
+        },
+        other => panic!("not a configs event: {other:?}"),
+    };
+    ui.receive(Event::Configs(Box::new(reported)));
+    let shown = ui.find("home-tun").checked();
+    ui.sent();
+    ui.click("home-tun");
+    assert_eq!(
+        (saved, shown, ui.sent()),
+        (Some(false), Some(true), vec![Command::SetTun(Switch::Off)])
+    );
+}
+
 #[gpui_kit::test]
 fn without_a_profile_the_card_leads_to_profiles(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);

@@ -7,11 +7,27 @@
 
 mod support;
 
-use zone_core::{CoreSettings, DesktopIntegration, Session, Settings, TunSettings, TunStack};
+use std::time::Duration;
+
+use zone_core::{
+    CoreSettings, DesktopIntegration, ProfileStore, Session, Settings, Switch, TunSettings,
+    TunStack,
+};
 
 use support::{attach_with, home, own_config_core};
 
 const PROFILE: &str = "tun:\n  device: zonetun9\nproxies:\n  - { name: local, type: direct }\nrules:\n  - MATCH,DIRECT\n";
+
+/// TUN on, with neither routes nor DNS hijacking.
+fn quiet_tun() -> TunSettings {
+    TunSettings {
+        enable: true,
+        stack: TunStack::System,
+        auto_route: false,
+        auto_detect_interface: false,
+        dns_hijack: Vec::new(),
+    }
+}
 
 /// Run [`PROFILE`] on `session`'s core, then ask for TUN in the settings. Returns what that came
 /// to, whether the core reports TUN on, and the settings the session and the file keep; then the
@@ -25,13 +41,7 @@ async fn turn_tun_on(
     let saved = session
         .save_settings(Settings {
             core: CoreSettings {
-                tun: TunSettings {
-                    enable: true,
-                    stack: TunStack::System,
-                    auto_route: false,
-                    auto_detect_interface: false,
-                    dns_hijack: Vec::new(),
-                },
+                tun: quiet_tun(),
                 ..before.core.clone()
             },
             ..before.clone()
@@ -85,4 +95,57 @@ async fn an_attached_core_that_does_not_open_tun_keeps_the_payload_without_it() 
     let (outcome, before) = turn_tun_on(session).await;
     process.kill().await.unwrap();
     assert_eq!(outcome, refused(before));
+}
+
+/// A managed core that started on settings with TUN on and did not open the device shows TUN
+/// off. Switching it on, which the settings ask for already, says why it stays off rather than
+/// doing nothing.
+#[tokio::test]
+async fn switching_on_a_tun_the_core_did_not_open_at_its_start_says_why() {
+    if nix::unistd::geteuid().is_root() {
+        eprintln!("running as root, which can open a TUN device; skipping");
+        return;
+    }
+    let Some((_dir, paths)) = home() else { return };
+    let store = ProfileStore::open(paths.clone()).unwrap();
+    let id = store.add_local("Tun", PROFILE).unwrap().id;
+    store.set_active(&id).unwrap();
+    let saved = Settings::load(&paths.settings_file()).unwrap();
+    let wanted = Settings {
+        core: CoreSettings {
+            tun: quiet_tun(),
+            ..saved.core.clone()
+        },
+        ..saved
+    };
+    wanted.save(&paths.settings_file()).unwrap();
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    // mihomo sets up TUN last, after it answers.
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while session.client().configs().await.unwrap().tun.stack != "System" {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let switched = session
+        .set_tun(Switch::On)
+        .await
+        .map_err(|error| error.to_string());
+    let on = session.client().configs().await.unwrap().tun.enable;
+    session.shutdown().await;
+    assert_eq!(
+        (
+            switched,
+            on,
+            Settings::load(&paths.settings_file()).unwrap()
+        ),
+        (
+            Err("the core did not open the TUN device; its log says why".to_owned()),
+            false,
+            wanted
+        )
+    );
 }

@@ -299,19 +299,16 @@ impl Worker {
                 self.report(done);
                 self.publish_session();
             }
+            // The switch shows what the core runs, so the core gets the state asked for even when
+            // the settings hold it already, and may take another config for it: what tasks
+            // measure through the config before falls silent first, as before a core change.
             Command::SetTun(switch) => {
-                let mut settings = session.settings().clone();
-                settings.core.tun.enable = switch == Switch::On;
-                // A core change may stop the core tasks talk to: they fall silent first.
-                match settings.core == session.settings().core {
-                    true => {}
-                    false => self.core.advance(),
-                }
-                let saved = {
+                self.core.advance();
+                let set = {
                     let _critical = self.critical.enter().await;
-                    session.save_settings(settings).await
+                    session.set_tun(switch).await
                 };
-                self.report(saved);
+                self.report(set);
                 self.after_settings_change().await;
             }
             Command::CloseConnection(id) => {
@@ -403,7 +400,7 @@ impl Worker {
         if let Some(session) = &self.session {
             self.send(profiles_event(session));
             self.send(Event::SystemProxy(session.system_proxy()));
-            self.tray.update(session);
+            self.tray.update(session, self.reported.as_ref());
             self.feeds
                 .restart_all(session.client(), &self.core.replies());
         }

@@ -1,13 +1,23 @@
 //! What the window shows of an attached core that runs a config of its own: the devshell's mihomo
-//! (`MIHOMO_BIN`; skipped without it).
+//! (`MIHOMO_BIN`; skipped without it), or a stand-in for its controller where mihomo without
+//! rights cannot show what the test needs.
 
 use std::{
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
 use mihomo_client::{Client, Endpoint, Mode};
-use zone_core::{AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, Settings};
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::{TcpListener, TcpStream},
+    task::JoinHandle,
+};
+use zone_core::{
+    AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, Settings, Switch,
+};
 
 use super::{Window, free_port, start};
 use crate::{
@@ -143,6 +153,169 @@ async fn a_restart_shows_the_mode_an_attached_core_comes_back_with() {
         (
             true,
             (Some(Mode::Global), Some(Mode::Rule), Some(Mode::Rule))
+        )
+    );
+}
+
+/// A stand-in for the HTTP controller of an attached core whose own config runs TUN, as mihomo
+/// with the rights to open the device reports it. A `PATCH /configs` changes what `GET /configs`
+/// reports of TUN, and its body is kept; anything else but `/version` is not found.
+struct TunCore {
+    url: String,
+    patches: Arc<Mutex<Vec<Value>>>,
+    task: JoinHandle<()>,
+}
+
+impl TunCore {
+    async fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let patches = Arc::<Mutex<Vec<Value>>>::default();
+        let tun = Arc::new(Mutex::new(true));
+        let task = tokio::spawn({
+            let patches = Arc::clone(&patches);
+            async move {
+                while let Ok((stream, _)) = listener.accept().await {
+                    tokio::spawn(answer_tun(stream, Arc::clone(&tun), Arc::clone(&patches)));
+                }
+            }
+        });
+        Self { url, patches, task }
+    }
+}
+
+impl Drop for TunCore {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+async fn answer_tun(mut stream: TcpStream, tun: Arc<Mutex<bool>>, patches: Arc<Mutex<Vec<Value>>>) {
+    let mut request = Vec::new();
+    let body_at = loop {
+        if let Some(end) = request.windows(4).position(|window| window == b"\r\n\r\n") {
+            break end + 4;
+        }
+        let mut chunk = [0; 1024];
+        match stream.read(&mut chunk).await {
+            Ok(0) | Err(_) => return,
+            Ok(read) => request.extend_from_slice(&chunk[..read]),
+        }
+    };
+    let head = String::from_utf8_lossy(&request[..body_at]).into_owned();
+    let length = head
+        .lines()
+        .find_map(|line| {
+            line.to_ascii_lowercase()
+                .strip_prefix("content-length:")
+                .and_then(|length| length.trim().parse::<usize>().ok())
+        })
+        .unwrap_or(0);
+    while request.len() < body_at + length {
+        let mut chunk = [0; 4096];
+        match stream.read(&mut chunk).await {
+            Ok(0) | Err(_) => return,
+            Ok(read) => request.extend_from_slice(&chunk[..read]),
+        }
+    }
+    let mut words = head.split(' ');
+    let (method, target) = (
+        words.next().unwrap_or_default(),
+        words.next().unwrap_or_default(),
+    );
+    let (status, body) = match (method, target.split('?').next().unwrap_or_default()) {
+        ("GET", "/version") => ("200 OK", json!({"meta": true, "version": "v1.19.0"})),
+        ("GET", "/configs") => (
+            "200 OK",
+            json!({
+                "mixed-port": 7890,
+                "mode": "rule",
+                "log-level": "info",
+                "tun": {"enable": *tun.lock().unwrap(), "stack": "System"},
+            }),
+        ),
+        ("PATCH", "/configs") => {
+            let patch: Value = serde_json::from_slice(&request[body_at..]).unwrap_or_default();
+            if let Some(enable) = patch["tun"]["enable"].as_bool() {
+                *tun.lock().unwrap() = enable;
+            }
+            patches.lock().unwrap().push(patch);
+            ("204 No Content", Value::Null)
+        }
+        _ => ("404 Not Found", json!({"message": "Resource not found"})),
+    };
+    let body = match body {
+        Value::Null => String::new(),
+        body => body.to_string(),
+    };
+    let length = body.len();
+    let reply = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+    );
+    let _ = stream.write_all(reply.as_bytes()).await;
+    let _ = stream.shutdown().await;
+}
+
+/// The TUN state the window shows of the core.
+fn shown_tun(store: &Store) -> Option<bool> {
+    store.configs.as_ref().map(|configs| configs.tun.enable)
+}
+
+/// An attached core whose own config runs TUN while the settings say off: turning TUN off
+/// patches it off, though the settings already say so.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn turning_off_the_tun_an_attached_core_runs_on_its_own_patches_it_off() {
+    let core = TunCore::start().await;
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    Settings {
+        core: CoreSettings {
+            source: CoreSource::Attach {
+                endpoint: AttachEndpoint::Http {
+                    url: core.url.clone(),
+                    secret: None,
+                },
+                delivery: ConfigDelivery::Payload,
+            },
+            mixed_port: free_port(),
+            unlock_port: free_port(),
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+    let (worker, mut window) = start(&paths).await;
+    let script = async {
+        let mut store = Store::default();
+        let wait = Duration::from_secs(5);
+        showing(&mut window, &mut store, wait, |store| {
+            shown_tun(store).is_some()
+        })
+        .await;
+        let before = (shown_tun(&store), store.settings.core.tun.enable);
+        window.commands.send(Command::SetTun(Switch::Off)).unwrap();
+        showing(&mut window, &mut store, wait, |store| {
+            shown_tun(store) == Some(false)
+        })
+        .await;
+        window.lifecycle.send(Lifecycle::Stopping).unwrap();
+        while let Some(event) = window.events.recv().await {
+            store.apply(event);
+        }
+        (before, shown_tun(&store), store.settings.core.tun.enable)
+    };
+    let (finished, shown) = tokio::join!(worker, script);
+    assert_eq!(
+        (
+            finished.is_ok(),
+            shown,
+            core.patches.lock().unwrap().clone()
+        ),
+        (
+            true,
+            ((Some(true), false), Some(false), false),
+            vec![json!({"tun": {"enable": false}})]
         )
     );
 }

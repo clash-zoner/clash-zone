@@ -2,6 +2,7 @@
 
 use std::time::{Duration, SystemTime};
 
+use mihomo_client::Configs;
 use tokio::sync::{
     broadcast,
     mpsc::{UnboundedReceiver, UnboundedSender},
@@ -60,6 +61,9 @@ pub(super) struct Worker {
     pub(super) requeue: UnboundedSender<Command>,
     /// The unlock checks running, which the unlock group keeps its node for.
     pub(super) unlock_checks: UnlockChecks,
+    /// The `/configs` the core reported when last asked, which the tray shows the mode and TUN
+    /// from, as the window does; `None` before that and after an ask that failed.
+    pub(super) reported: Option<Configs>,
 }
 
 /// What reaches the worker: commands from the window and the tray, and the requests to stop,
@@ -153,26 +157,28 @@ impl Worker {
         self.send(Event::Settings(Box::new(session.settings().clone())));
         self.send(Event::SystemProxy(session.system_proxy()));
         self.send(profiles_event(session));
-        self.tray.update(session);
+        self.tray.update(session, self.reported.as_ref());
         self.hotkeys.bind(&session.settings().ui.hotkeys);
     }
 
-    pub(super) async fn refresh_all(&self, data: &[Data]) {
+    pub(super) async fn refresh_all(&mut self, data: &[Data]) {
         for data in data {
             self.refresh(*data).await;
         }
     }
 
     /// Send the window `data` as it is now; data that comes from a session has none to send while
-    /// no session runs.
-    pub(super) async fn refresh(&self, data: Data) {
+    /// no session runs. The core's `/configs` reaches the tray too.
+    pub(super) async fn refresh(&mut self, data: Data) {
         let event = match (data, &self.session) {
-            (Data::Configs, Some(session)) => session
-                .client()
-                .configs()
-                .await
-                .map(|configs| Event::Configs(Box::new(configs)))
-                .map_err(|error| error.to_string()),
+            (Data::Configs, Some(session)) => {
+                let configs = session.client().configs().await;
+                self.reported = configs.as_ref().ok().cloned();
+                self.tray.update(session, self.reported.as_ref());
+                configs
+                    .map(|configs| Event::Configs(Box::new(configs)))
+                    .map_err(|error| error.to_string())
+            }
             (Data::Proxies, Some(session)) => session
                 .client()
                 .proxies()
@@ -287,6 +293,7 @@ pub(super) async fn run(
         session: None,
         core: CoreGeneration::new(events.clone()),
         unlock_checks: UnlockChecks::new(events.clone()),
+        reported: None,
         requeue,
         events,
         feeds: Feeds::default(),

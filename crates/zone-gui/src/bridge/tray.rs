@@ -4,6 +4,7 @@
 //! commands and window requests the window sends. Elsewhere the status item must live on the main
 //! thread, so the worker only sends the menu's state there ([`Event::Tray`]).
 
+use mihomo_client::Configs;
 use tokio::sync::mpsc::UnboundedSender;
 use zone_core::Session;
 
@@ -57,9 +58,9 @@ mod linux {
             Self(None)
         }
 
-        pub(in crate::bridge) fn update(&self, session: &Session) {
+        pub(in crate::bridge) fn update(&self, session: &Session, reported: Option<&Configs>) {
             if let Some(handle) = self.0.clone() {
-                let state = TrayState::of(session);
+                let state = TrayState::of(session, reported);
                 tokio::spawn(async move {
                     handle.update(|tray| tray.state = state).await;
                 });
@@ -158,7 +159,7 @@ impl Tray {
         Self(events)
     }
 
-    pub(super) fn update(&self, session: &Session) {
-        let _ = self.0.send(Event::Tray(TrayState::of(session)));
+    pub(super) fn update(&self, session: &Session, reported: Option<&Configs>) {
+        let _ = self.0.send(Event::Tray(TrayState::of(session, reported)));
     }
 }

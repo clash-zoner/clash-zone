@@ -1,7 +1,7 @@
 //! The tray menu as data, drawn by both tray backends: a StatusNotifierItem on Linux (on the
 //! worker) and an `NSStatusItem` on macOS (on the main thread).
 
-use mihomo_client::Mode;
+use mihomo_client::{Configs, Mode};
 use rust_i18n::t;
 use zone_core::{CoreSettings, Platform, ProfileId, Session, Switch, TunSupport};
 
@@ -49,24 +49,35 @@ pub struct TrayState {
     pub active: Option<ProfileId>,
 }
 
-/// The TUN switch for a core run with `core` on `platform`: `None` where that core cannot run
-/// TUN (the app's own core on macOS), which leaves the switch out of the tray and Home.
-pub fn tun_switch(core: &CoreSettings, platform: Platform) -> Option<Switch> {
+/// The TUN switch for a core run with `core` on `platform`: on as the `/configs` the core
+/// `reported` last shows it, and before it reported as the settings ask. The core decides because
+/// it need not run what the settings say: an attached core that runs its own config runs TUN as
+/// that config has it, and a core may not have opened the device. `None` where that core cannot
+/// run TUN (the app's own core on macOS), which leaves the switch out of the tray and Home.
+pub fn tun_switch(
+    core: &CoreSettings,
+    reported: Option<&Configs>,
+    platform: Platform,
+) -> Option<Switch> {
     match TunSupport::of(&core.source, platform) {
-        TunSupport::Available => Some(match core.tun.enable {
-            true => Switch::On,
-            false => Switch::Off,
-        }),
+        TunSupport::Available => Some(
+            match reported.map_or(core.tun.enable, |configs| configs.tun.enable) {
+                true => Switch::On,
+                false => Switch::Off,
+            },
+        ),
         TunSupport::AttachOnly => None,
     }
 }
 
 impl TrayState {
-    pub fn of(session: &Session) -> Self {
+    /// The menu for `session`, with the mode and TUN as the `/configs` its core `reported` last
+    /// shows them, as Home has them ([`tun_switch`]).
+    pub fn of(session: &Session, reported: Option<&Configs>) -> Self {
         Self {
-            mode: session.settings().core.mode,
+            mode: reported.map_or(session.settings().core.mode, |configs| configs.mode),
             system_proxy: Some(session.system_proxy()),
-            tun: tun_switch(&session.settings().core, Platform::current()),
+            tun: tun_switch(&session.settings().core, reported, Platform::current()),
             profiles: session
                 .profiles()
                 .list()
@@ -212,10 +223,12 @@ mod tests {
         );
     }
 
-    /// Every platform, both kinds of core and both TUN settings: the domain is complete. Only the
-    /// app's own core on macOS cannot run TUN.
+    /// Every platform, both kinds of core, both TUN settings, and no report or one of TUN off or
+    /// on: the domain is complete. Only the app's own core on macOS cannot run TUN; elsewhere the
+    /// switch shows what the core reported, and the settings before it did.
     #[test]
     fn the_tun_switch_is_offered_exactly_where_the_core_can_run_tun() {
+        use mihomo_client::{LogLevel, Tun};
         use zone_core::{AttachEndpoint, ConfigDelivery, CoreSource, TunSettings};
 
         let attached = CoreSource::Attach {
@@ -224,31 +237,58 @@ mod tests {
             },
             delivery: ConfigDelivery::Payload,
         };
+        let reported = |enable| Configs {
+            port: 0,
+            socks_port: 0,
+            redir_port: 0,
+            tproxy_port: 0,
+            mixed_port: 7890,
+            allow_lan: false,
+            bind_address: String::new(),
+            mode: Mode::Rule,
+            log_level: LogLevel::Info,
+            ipv6: false,
+            tun: Tun {
+                enable,
+                ..Tun::default()
+            },
+        };
+        let reports = [None, Some(reported(false)), Some(reported(true))];
         let offered: Vec<_> = [Platform::Linux, Platform::Macos]
             .into_iter()
             .flat_map(|platform| {
-                [CoreSource::default(), attached.clone()]
-                    .into_iter()
-                    .flat_map(move |source| {
-                        [false, true].map(|enable| {
-                            let core = CoreSettings {
-                                source: source.clone(),
-                                tun: TunSettings {
-                                    enable,
-                                    ..TunSettings::default()
-                                },
-                                ..CoreSettings::default()
-                            };
-                            tun_switch(&core, platform)
-                        })
-                    })
+                [CoreSource::default(), attached.clone()].map(|source| (platform, source))
+            })
+            .flat_map(|(platform, source)| {
+                [false, true].map(|enable| {
+                    let core = CoreSettings {
+                        source: source.clone(),
+                        tun: TunSettings {
+                            enable,
+                            ..TunSettings::default()
+                        },
+                        ..CoreSettings::default()
+                    };
+                    (platform, core)
+                })
+            })
+            .flat_map(|(platform, core)| {
+                reports
+                    .iter()
+                    .map(move |report| tun_switch(&core, report.as_ref(), platform))
             })
             .collect();
         let (on, off) = (Some(Switch::On), Some(Switch::Off));
+        // Settings off, then on, each with no report, one of off and one of on.
+        let shown = [off, off, on, on, off, on];
         assert_eq!(
             offered,
-            // Linux: managed off, on; attached off, on. Then macOS in the same order.
-            [off, on, off, on, None, None, off, on]
+            [
+                // Linux: managed, attached.
+                shown, shown, // macOS: managed, attached.
+                [None; 6], shown,
+            ]
+            .concat()
         );
     }
 

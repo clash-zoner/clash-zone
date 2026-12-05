@@ -10,6 +10,7 @@ mod own_config;
 mod ports;
 mod relaunch;
 mod system_proxy;
+mod tun;
 mod updates;
 
 use std::{

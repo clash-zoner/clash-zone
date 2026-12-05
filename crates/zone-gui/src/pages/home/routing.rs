@@ -53,10 +53,14 @@ fn toggle(
 }
 
 /// The card with the system proxy switch, and the TUN switch where the core can run TUN: not the
-/// app's own core on macOS (the settings page says why).
+/// app's own core on macOS (the settings page says why). TUN shows as the core reports it.
 pub(super) fn routing(store: &Store, cx: &Context<AppView>) -> Stateful<Div> {
     let system_proxy = store.system_proxy.unwrap_or(Switch::Off);
-    let tun = crate::tray_menu::tun_switch(&store.settings.core, Platform::current());
+    let tun = crate::tray_menu::tun_switch(
+        &store.settings.core,
+        store.configs.as_ref(),
+        Platform::current(),
+    );
     card("home-routing", cx)
         .child(heading(t!("home.routing").into()))
         .child(toggle(
