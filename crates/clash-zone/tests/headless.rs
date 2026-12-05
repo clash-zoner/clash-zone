@@ -21,6 +21,17 @@ use nix::{
 /// How long a stop may take: the core stopping, not a download running out its timeouts.
 const STOP_WITHIN: Duration = Duration::from_secs(10);
 
+/// The process group the app runs in with its core. Killed when the test ends, so a test that
+/// fails half-way, such as before the app was asked to stop, leaves neither of them running;
+/// once both are gone there is nothing left to kill.
+struct Group(Pid);
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        let _ = killpg(self.0, Signal::SIGKILL);
+    }
+}
+
 fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0")
         .unwrap()
@@ -88,6 +99,7 @@ fn a_signal_stops_a_headless_run_in_the_middle_of_a_profile_update() {
         .spawn()
         .unwrap();
     let pid = Pid::from_raw(app.id().try_into().unwrap());
+    let _group = Group(pid);
     // The update is under way once the server is asked for the subscription.
     fetching.recv_timeout(Duration::from_secs(20)).unwrap();
     let asked_at = Instant::now();
