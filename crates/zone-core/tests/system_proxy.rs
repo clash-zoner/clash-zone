@@ -16,13 +16,13 @@ use std::{
 
 use mihomo_client::LogLevel;
 use zone_core::{
-    AppPaths, CoreSettings, DesktopIntegration, DesktopProxy, DesktopSnapshot, FetchRoute,
-    GnomeProxy, GnomeSetting, GnomeSnapshot, ManualProxy, ProcessRunner, ProfileId,
-    ProfileSettings, ProfileStore, Session, SessionError, Settings, Switch, SystemProxy,
-    SystemProxySettings, enable_system_proxy,
+    AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, DesktopIntegration,
+    DesktopProxy, DesktopSnapshot, FetchRoute, GnomeProxy, GnomeSetting, GnomeSnapshot,
+    ManualProxy, ProcessRunner, ProfileId, ProfileSettings, ProfileStore, Session, SessionError,
+    Settings, Switch, SystemProxy, SystemProxySettings, enable_system_proxy,
 };
 
-use support::{attach_with, free_port, home, own_config_core};
+use support::{attach_with, free_port, home, own_config_core, run_core};
 
 const PROFILE: &str = "proxies:\n  - { name: local, type: direct }\nrules:\n  - MATCH,DIRECT\n";
 
@@ -136,6 +136,61 @@ async fn the_system_proxy_follows_a_new_core_source_to_the_port_it_serves() {
     assert_eq!(
         (saved, managed, attached),
         (Ok(()), pointed_at(ports.0), pointed_at(ports.1))
+    );
+}
+
+#[tokio::test]
+async fn the_desktop_gets_its_own_proxy_back_when_the_new_core_source_has_no_mixed_port() {
+    let Some((dir, paths)) = home() else { return };
+    proxy_on(&paths);
+    let config_home = tempfile::tempdir().unwrap();
+    let desktop = keyfile_desktop(config_home.path());
+    let users_own = desktop.snapshot().await.unwrap();
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Backend(desktop.clone()))
+        .await
+        .unwrap();
+    let managed = (session.system_proxy(), desktop.snapshot().await.unwrap());
+    // A core that runs a config of its own with no mixed port, while no profile is active.
+    let config = dir.path().join("portless.yaml");
+    std::fs::write(
+        &config,
+        "ipv6: false\nlog-level: warning\ngeo-auto-update: false\n\
+         tun:\n  enable: false\n  stack: system\nrules:\n  - MATCH,DIRECT\n",
+    )
+    .unwrap();
+    let (mut process, socket) = run_core(dir.path(), &config, dir.path(), |configs| {
+        configs.mixed_port == 0 && configs.tun.stack == "System"
+    })
+    .await;
+    let next = Settings {
+        core: CoreSettings {
+            source: CoreSource::Attach {
+                endpoint: AttachEndpoint::Unix { path: socket },
+                delivery: ConfigDelivery::Payload,
+            },
+            ..session.settings().core.clone()
+        },
+        ..session.settings().clone()
+    };
+    let managed_port = session.settings().core.mixed_port;
+    let saved = session
+        .save_settings(next)
+        .await
+        .map_err(|error| error.to_string());
+    let attached = (
+        session.system_proxy(),
+        desktop.snapshot().await.unwrap(),
+        paths.sysproxy_restore_file().exists(),
+    );
+    session.shutdown().await;
+    process.kill().await.unwrap();
+    assert_eq!(
+        (managed, saved, attached),
+        (
+            (Switch::On, pointed_at(managed_port)),
+            Err("the core has no mixed port open, so the system proxy was turned off".to_owned()),
+            (Switch::Off, users_own, false),
+        )
     );
 }
 

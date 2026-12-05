@@ -98,6 +98,10 @@ pub enum SessionError {
     /// fetch at: an attached core's own config opens none, or the listener did not open.
     #[error("the core has no mixed port open")]
     NoMixedPort,
+    /// The core the system proxy pointed at was replaced by one with no mixed port open, so the
+    /// desktop has its own proxy settings back.
+    #[error("the core has no mixed port open, so the system proxy was turned off")]
+    SystemProxyOff,
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }

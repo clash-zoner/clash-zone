@@ -2,8 +2,9 @@
 //!
 //! That port ([`Session::mixed_port`]) moves with the core: with a new mixed port or core source,
 //! and when an attached core goes from its own config to a profile's or back. Wherever one of
-//! those happens, a proxy that is on is pointed again, and the session records where it points so
-//! that a change that moves nothing writes nothing to the desktop.
+//! those happens, a proxy that is on is pointed again, or turned off when the core serves no mixed
+//! port, and the session records where it points so that a change that moves nothing writes
+//! nothing to the desktop.
 
 use super::{Session, SessionError, Switch};
 use crate::{
@@ -45,15 +46,25 @@ impl Session {
 
     /// Point a system proxy that is on at the core's mixed port and the settings' bypass list
     /// again, if either moved since it was set; nothing is written otherwise.
+    ///
+    /// A core that now serves no mixed port leaves the desktop pointing at a port nothing may
+    /// listen on any more, such as that of a managed core an attached one replaced: the desktop
+    /// gets its own settings back, as when the user turns the proxy off, and the error says so.
+    /// The settings keep the proxy on, so the next start points it at the core again, as after
+    /// a desktop that refused to follow.
     pub(super) async fn repoint_system_proxy(&mut self) -> Result<(), SessionError> {
         match self.system_proxy.clone() {
-            Some(current) => {
-                let proxy = self.manual_proxy().await?;
-                match proxy == current {
+            Some(current) => match self.manual_proxy().await {
+                Ok(proxy) => match proxy == current {
                     true => Ok(()),
                     false => self.point_desktop_at(proxy).await,
+                },
+                Err(SessionError::NoMixedPort) => {
+                    self.apply_system_proxy(Switch::Off).await?;
+                    Err(SessionError::SystemProxyOff)
                 }
-            }
+                Err(error) => Err(error),
+            },
             None => Ok(()),
         }
     }
