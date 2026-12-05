@@ -80,6 +80,9 @@ pub enum SessionError {
     /// the rights to open a device; it was put back as it was.
     #[error("the attached core did not apply {0}; its log says why")]
     NotApplied(String),
+    /// The mixed port and the unlock check port are one port, which only one listener can have.
+    #[error("the mixed port and the unlock check port cannot both be {0}")]
+    SamePort(u16),
     /// A port the new config listens on is taken by another program, so the core was not
     /// reloaded and runs the config it ran before.
     #[error("the core keeps its config, because {0}")]
@@ -389,6 +392,11 @@ impl Session {
     /// core reports then, which a config the core took and did not open all of can have moved
     /// ([`Session::reload_config`]).
     pub async fn save_settings(&mut self, next: Settings) -> Result<(), SessionError> {
+        // The one pair of ports the settings alone show to clash, whatever core runs: a managed
+        // core's preflight finds it too, but an attached one is not checked for ports.
+        (next.core.unlock_port != next.core.mixed_port)
+            .then_some(())
+            .ok_or(SessionError::SamePort(next.core.mixed_port))?;
         next.save(&self.paths.settings_file())?;
         let previous = std::mem::replace(&mut self.settings, next);
         // Where the proxy points follows the bypass list and what the core serves and who it

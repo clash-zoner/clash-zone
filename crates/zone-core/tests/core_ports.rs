@@ -112,3 +112,74 @@ async fn the_mixed_port_is_the_one_the_core_reports_or_the_settings_one_when_it_
         (false, Ok(own), Ok(settings))
     );
 }
+
+#[tokio::test]
+async fn the_unlock_port_cannot_be_the_mixed_port() {
+    let Some((_dir, paths)) = home() else { return };
+    let mut session = Session::start(paths.clone(), DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let before = session.settings().clone();
+    let outcome = session
+        .save_settings(Settings {
+            core: CoreSettings {
+                unlock_port: before.core.mixed_port,
+                ..before.core.clone()
+            },
+            ..before.clone()
+        })
+        .await;
+    let kept = (
+        session.settings().clone(),
+        Settings::load(&paths.settings_file()).unwrap(),
+    );
+    session.shutdown().await;
+    assert_eq!(
+        (outcome.map_err(|error| error.to_string()), kept),
+        (
+            Err(format!(
+                "the mixed port and the unlock check port cannot both be {}",
+                before.core.mixed_port
+            )),
+            (before.clone(), before)
+        )
+    );
+}
+
+/// The unlock listener is added to every config; a profile's own listener on its port is as much
+/// a clash, which the core only logs and which the preflight finds in the whole config.
+#[tokio::test]
+async fn two_listeners_on_one_port_leave_the_config_the_core_runs() {
+    let Some((_dir, paths)) = home() else { return };
+    let mut session = Session::start(paths, DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let port = session.settings().core.mixed_port;
+    let unlock = session.settings().core.unlock_port;
+    let profile = session
+        .profiles()
+        .add_local(
+            "Clash",
+            &format!(
+                "proxies:\n  - {{ name: local, type: direct }}\n\
+                 listeners:\n  - {{ name: own, type: socks, port: {unlock}, listen: 127.0.0.1 }}\n\
+                 rules:\n  - MATCH,DIRECT\n"
+            ),
+        )
+        .unwrap();
+    let outcome = session.activate_profile(&profile.id).await;
+    let active = session.profiles().active();
+    let running = session.client().configs().await.unwrap().mixed_port;
+    session.shutdown().await;
+    assert_eq!(
+        (outcome.map_err(|error| error.to_string()), active, running),
+        (
+            Err(format!(
+                "the core keeps its config, because listener own (127.0.0.1) and listener \
+                 clash-zone-unlock (127.0.0.1) both listen on port {unlock}"
+            )),
+            None,
+            port
+        )
+    );
+}

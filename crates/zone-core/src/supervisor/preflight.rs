@@ -10,13 +10,17 @@ use std::{
 
 use crate::runtime::{Listener, Transport};
 
-/// Bind each of `listeners` on each of its transports, and let go again; `Err` names the first
-/// port that is taken.
+mod overlap;
+
+/// Find two of `listeners` that clash with each other, then bind each on each of its transports
+/// and let go again; `Err` names the first clash or the first port that is taken.
 ///
 /// `held` are the listeners of the config a running core has loaded, empty before a start. A
 /// reload closes and opens those ports itself, so a port and transport one of them holds is not
-/// bound here, where it would only find the core.
+/// bound here, where it would only find the core. The clash between two listeners of the new
+/// config is looked for first, held or not: no bind finds it, and the core only logs it.
 pub(crate) fn check(listeners: &[Listener], held: &[Listener]) -> Result<(), String> {
+    overlap::conflict(listeners)?;
     listeners.iter().try_for_each(|listener| {
         // mihomo binds every interface as `[::]`, which also needs the port free on IPv6: one
         // taken only there, as on `[::1]`, is free on `0.0.0.0`. A host without IPv6 cannot bind
