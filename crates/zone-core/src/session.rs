@@ -1,6 +1,7 @@
 //! The running app core: settings, profiles, the supervised core and the system proxy, kept
 //! consistent with each other. The GUI's bridge thread and the headless probe both own one.
 
+mod change;
 mod compose;
 mod detect;
 mod launch;
@@ -19,6 +20,7 @@ use std::sync::Mutex;
 use mihomo_client::Client;
 use tokio::sync::{broadcast, watch};
 
+use self::change::Change;
 use crate::{
     AppPaths, ProxyAddress,
     events::{CoreEvent, CoreState},
@@ -76,6 +78,13 @@ pub enum SessionError {
          profile to change it"
     )]
     NeedsProfile(String),
+    /// An attached core opens its TCP controller and takes its secret when it starts, and a config
+    /// the app delivers does not change either, so the app has no way to.
+    #[error(
+        "an attached core opens its TCP controller and takes its secret when it starts, so the app \
+         cannot change them; set them in that core's own config"
+    )]
+    AttachedController,
     /// An attached core took a change of these keys but did not apply it, such as TUN without
     /// the rights to open a device; it was put back as it was.
     #[error("the attached core did not apply {0}; its log says why")]
@@ -383,7 +392,10 @@ impl Session {
 
     /// Save `next` and bring the core and the system proxy in line with it.
     ///
-    /// A different core source relaunches the core; other core settings reload the config. An
+    /// A different core source, or a different TCP controller or secret of a managed core,
+    /// relaunches the core, since mihomo opens its controller and sets its secret only as it
+    /// starts; other core settings reload the config. An attached core refuses a change of either
+    /// before anything is saved ([`SessionError::AttachedController`]): it starts them itself. An
     /// attached core that runs its own config, with no profile active and no config of the app's
     /// delivered ([`Session::apply_config`]), gets the changed keys patched in instead, which
     /// last only until that core restarts; settings a patch cannot change fail. If the core does
@@ -397,6 +409,8 @@ impl Session {
         (next.core.unlock_port != next.core.mixed_port)
             .then_some(())
             .ok_or(SessionError::SamePort(next.core.mixed_port))?;
+        // Before anything is written: a change the core cannot take is refused as it is.
+        let change = Change::of(&self.settings.core, &next.core)?;
         next.save(&self.paths.settings_file())?;
         let previous = std::mem::replace(&mut self.settings, next);
         // Where the proxy points follows the bypass list and what the core serves and who it
@@ -404,12 +418,9 @@ impl Session {
         // the address this machine reached it at.
         let proxy_may_move = previous.system_proxy.bypass != self.settings.system_proxy.bypass
             || previous.core != self.settings.core;
-        let changed = match (
-            previous.core.source == self.settings.core.source,
-            previous.core == self.settings.core,
-        ) {
-            (false, _) => self.relaunch(previous).await,
-            (true, false) => {
+        let changed = match change {
+            Change::Relaunch => self.relaunch(previous).await,
+            Change::Reload => {
                 // A core that runs a config of the app's, the direct-only one included, gets it
                 // rebuilt; only one that runs its own is patched.
                 let applied = match (
@@ -436,7 +447,7 @@ impl Session {
                     }
                 }
             }
-            (true, true) => Ok(()),
+            Change::Nothing => Ok(()),
         };
         match changed {
             Ok(()) => {

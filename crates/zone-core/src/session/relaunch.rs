@@ -1,5 +1,6 @@
-//! Replacing the running core with one from another source, as a change that takes effect whole
-//! or leaves the previous core running on the previous settings.
+//! Replacing the running core with one from another source, or a managed one with one that opens
+//! another TCP controller or sets another secret, as a change that takes effect whole or leaves the
+//! previous core running on the previous settings.
 
 use super::{Session, SessionError, compose};
 use crate::{
@@ -9,7 +10,8 @@ use crate::{
 };
 
 impl Session {
-    /// Start the core described by the current settings in place of the running one; if any step
+    /// Start the core described by the current settings in place of the running one (a managed core
+    /// again for a changed TCP controller or secret, which mihomo only reads as it starts); if any step
     /// fails, go back to `previous` settings, on disk too, and their core. The session and the
     /// core go back even when the file cannot be written; that error is returned then, ahead of
     /// one from starting the previous core again.
@@ -47,7 +49,7 @@ impl Session {
             Ok(yaml) => yaml,
             // The old core never stopped; only the settings go back.
             Err(error) => {
-                tracing::warn!(%error, "the new core source cannot run the config");
+                tracing::warn!(%error, "the new core cannot run the config");
                 let kept = previous.save(&self.paths.settings_file());
                 self.settings = previous;
                 return kept.map_err(SessionError::from).and(Err(error));

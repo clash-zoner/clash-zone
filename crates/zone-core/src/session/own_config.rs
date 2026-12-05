@@ -98,7 +98,8 @@ fn changes(previous: &CoreSettings, next: &CoreSettings) -> Result<ConfigPatch, 
         log_level,
         ipv6,
         tun,
-        controller,
+        // A change of it never gets here: the session refuses it for an attached core.
+        controller: _,
     } = next;
     let TunSettings {
         enable,
@@ -107,16 +108,10 @@ fn changes(previous: &CoreSettings, next: &CoreSettings) -> Result<ConfigPatch, 
         auto_detect_interface,
         dns_hijack,
     } = tun;
-    let fixed: Vec<&'static str> = [
-        (
-            "the unlock check port",
-            previous.unlock_port != *unlock_port,
-        ),
-        ("the TCP controller", previous.controller != *controller),
-    ]
-    .into_iter()
-    .filter_map(|(setting, differs)| differs.then_some(setting))
-    .collect();
+    let fixed: Vec<&'static str> = (previous.unlock_port != *unlock_port)
+        .then_some("the unlock check port")
+        .into_iter()
+        .collect();
     match fixed.as_slice() {
         [] => Ok(ConfigPatch {
             mode: changed(&previous.mode, mode),
@@ -186,19 +181,13 @@ fn reported(configs: &Configs, like: &ConfigPatch) -> ConfigPatch {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        net::SocketAddr,
-        sync::atomic::{AtomicUsize, Ordering},
-    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use mihomo_client::{Endpoint, LogLevel, Mode, Tun};
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::{
-        fake_http::{FakeResponse, FakeServer},
-        settings::ControllerSettings,
-    };
+    use crate::fake_http::{FakeResponse, FakeServer};
 
     #[tokio::test]
     async fn a_patch_whose_read_back_fails_is_put_back() {
@@ -284,10 +273,6 @@ mod tests {
         let listeners = CoreSettings {
             log_level: LogLevel::Debug,
             unlock_port: 17889,
-            controller: ControllerSettings {
-                tcp: Some(SocketAddr::from(([127, 0, 0, 1], 9090))),
-                secret: None,
-            },
             ..CoreSettings::default()
         };
         assert_eq!(
@@ -306,7 +291,7 @@ mod tests {
                     log_level: Some(LogLevel::Debug),
                     ..ConfigPatch::default()
                 }),
-                Err(vec!["the unlock check port", "the TCP controller"]),
+                Err(vec!["the unlock check port"]),
             ]
         );
     }
