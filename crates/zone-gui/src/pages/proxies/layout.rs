@@ -100,7 +100,7 @@ pub fn rows(store: &Store, query: &Query) -> Vec<Row> {
                 .iter()
                 .filter(|member| {
                     // A hidden group, such as the one unlock checks use, is no member to pick.
-                    store.proxies.get(*member).is_none_or(|proxy| !proxy.hidden)
+                    store.node(member).is_none_or(|proxy| !proxy.hidden)
                         && (needle.is_empty() || member.to_lowercase().contains(needle.as_str()))
                 })
                 .collect();

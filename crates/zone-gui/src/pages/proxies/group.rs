@@ -3,6 +3,7 @@
 use gpui_kit::{
     AnyElement, Context, IntoElement, Role, SharedString,
     assets::IconName,
+    base::TestSupportExt as _,
     component::{
         ActiveTheme as _, Icon, Sizable as _, StyledExt as _,
         button::{Button, ButtonVariants as _},
@@ -243,13 +244,13 @@ fn card(
     let selectable = matches!(group.kind, ProxyKind::Selector);
     let selected = group.now.as_deref() == Some(member);
     let kind = store
-        .proxies
-        .get(member)
+        .node(member)
         .map(|proxy| kind_label(proxy.kind))
         .unwrap_or_default();
-    let (card_id, delay_id) = (
+    let (card_id, delay_id, kind_id) = (
         SharedString::from(format!("member-{}/{member}", group.name)),
         SharedString::from(format!("delay-{}/{member}", group.name)),
+        SharedString::from(format!("kind-{}/{member}", group.name)),
     );
     let test = {
         let member = member.to_owned();
@@ -317,6 +318,10 @@ fn card(
                 .child(div().truncate().text_sm().child(member.to_owned()))
                 .child(
                     div()
+                        .id(kind_id.clone())
+                        .test_support()
+                        .accessibility_id(kind_id)
+                        .aria_label(kind)
                         .truncate()
                         .text_xs()
                         .text_color(theme.muted_foreground)

@@ -391,6 +391,39 @@ fn a_provider_node_shows_the_delay_its_provider_reported(cx: &mut TestAppContext
     );
 }
 
+/// The type of a provider's node comes with its provider too; `/proxies` wins when both list the
+/// name.
+#[gpui_kit::test]
+fn a_provider_node_shows_the_type_its_provider_reported(cx: &mut TestAppContext) {
+    let mut ui = open_page(cx);
+    let mut proxies = groups();
+    proxies.insert(
+        "Pick".into(),
+        proxy(
+            "Pick",
+            ProxyKind::Selector,
+            &["us", "hk", "jp", "sg"],
+            Some("hk"),
+            &[],
+        ),
+    );
+    ui.receive(Event::Proxies(proxies));
+    ui.receive(Event::ProxyProviders(BTreeMap::from([(
+        "sub".into(),
+        ProxyProvider {
+            proxies: vec![
+                proxy("sg", ProxyKind::Shadowsocks, &[], None, &[]),
+                proxy("hk", ProxyKind::Trojan, &[], None, &[]),
+            ],
+            ..provider("sub", Vehicle::Http, None)
+        },
+    )])));
+    assert_eq!(
+        ["sg", "hk"].map(|member| label(&mut ui, &format!("kind-Pick/{member}"))),
+        [Some("Shadowsocks".into()), Some("Vmess".into())]
+    );
+}
+
 #[gpui_kit::test]
 fn providers_open_in_a_sheet_from_the_header_and_send_their_actions(cx: &mut TestAppContext) {
     let mut ui = open_page(cx);

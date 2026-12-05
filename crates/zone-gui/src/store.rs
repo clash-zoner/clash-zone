@@ -271,12 +271,22 @@ impl Store {
         });
     }
 
-    /// A proxy's delay at `now`: a test running, else the result of the last test this app ran,
-    /// else the last entry of mihomo's history. A measurement older than [`DELAY_FRESH_FOR`]
-    /// counts as none.
+    /// The proxy of that name: `/proxies`' entry, else the node of a proxy provider.
     ///
-    /// mihomo leaves the nodes of proxy providers out of `/proxies`; the history of such a node
-    /// comes with its provider, so it is read there when `/proxies` has no proxy of that name.
+    /// mihomo leaves the nodes of proxy providers out of `/proxies`, though their groups list them
+    /// as members; the details of such a node (its type, its history) come with its provider.
+    pub fn node(&self, name: &str) -> Option<&Proxy> {
+        self.proxies.get(name).or_else(|| {
+            self.proxy_providers
+                .values()
+                .flat_map(|provider| &provider.proxies)
+                .find(|proxy| proxy.name == name)
+        })
+    }
+
+    /// A proxy's delay at `now`: a test running, else the result of the last test this app ran,
+    /// else the last entry of mihomo's history, read from [`Store::node`]. A measurement older
+    /// than [`DELAY_FRESH_FOR`] counts as none.
     pub fn delay(&self, name: &str, now: Timestamp) -> Option<DelayState> {
         let fresh = |at: Timestamp| now.duration_since(at) < DELAY_FRESH_FOR;
         let tested = self.delays.get(name).and_then(|entry| match *entry {
@@ -285,14 +295,7 @@ impl Store {
             DelayEntry::Failed { at } => fresh(at).then_some(DelayState::Failed),
         });
         tested.or_else(|| {
-            self.proxies
-                .get(name)
-                .or_else(|| {
-                    self.proxy_providers
-                        .values()
-                        .flat_map(|provider| &provider.proxies)
-                        .find(|proxy| proxy.name == name)
-                })
+            self.node(name)
                 .and_then(|proxy| proxy.history.last())
                 // mihomo writes RFC 3339 with an offset (`2026-12-03T20:17:22.147477694+08:00`);
                 // an entry whose time does not parse has no known age, so it is not shown.
