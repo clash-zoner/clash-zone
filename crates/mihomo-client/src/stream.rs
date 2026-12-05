@@ -128,21 +128,94 @@ impl Client {
                 .headers_mut()
                 .insert(AUTHORIZATION, HeaderValue::from_str(&bearer)?);
         }
-        match self.endpoint() {
-            Endpoint::Unix(socket) => {
-                let stream = tokio::net::UnixStream::connect(socket).await?;
-                let (websocket, _) = client_async(request, stream).await?;
-                Ok(websocket.boxed())
+        let limit = self.handshake_limit();
+        // One deadline covers the TCP or unix connect, TLS and the upgrade: a controller or proxy
+        // that accepts and then stalls in any of them must still reach the retry path.
+        tokio::time::timeout(limit, async {
+            match self.endpoint() {
+                Endpoint::Unix(socket) => {
+                    let stream = tokio::net::UnixStream::connect(socket).await?;
+                    let (websocket, _) = client_async(request, stream).await?;
+                    Ok(websocket.boxed())
+                }
+                Endpoint::Http { .. } => {
+                    let (websocket, _) = connect_async(request).await?;
+                    Ok(websocket.boxed())
+                }
             }
-            Endpoint::Http { .. } => {
-                let (websocket, _) = connect_async(request).await?;
-                Ok(websocket.boxed())
-            }
-        }
+        })
+        .await
+        .unwrap_or(Err(Error::HandshakeTimeout(limit)))
     }
 }
 
 /// The wait before the next reconnect: 500 ms, doubling up to 5 s.
 fn backoff(previous: Duration) -> Duration {
     (previous * 2).clamp(FIRST_RETRY, MAX_RETRY)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LIMIT: Duration = Duration::from_millis(200);
+
+    /// Two items from a traffic feed, each bounded well above the handshake limit and backoff, so
+    /// a feed that never answers fails the test instead of hanging it.
+    async fn first_two(client: &Client) -> Vec<Result<Traffic>> {
+        let mut feed = Box::pin(client.traffic());
+        let mut items = Vec::new();
+        for _ in 0..2 {
+            let item = tokio::time::timeout(Duration::from_secs(10), feed.next())
+                .await
+                .expect("the stream yields within 10 s")
+                .expect("the stream never ends");
+            items.push(item);
+        }
+        items
+    }
+
+    fn timed_out(item: &Result<Traffic>) -> bool {
+        matches!(item, Err(Error::HandshakeTimeout(limit)) if *limit == LIMIT)
+    }
+
+    #[tokio::test]
+    async fn a_stalled_http_upgrade_times_out_and_is_retried() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/", listener.local_addr().unwrap());
+        let acceptor = tokio::spawn(async move {
+            let mut held = Vec::new();
+            loop {
+                held.push(listener.accept().await.unwrap());
+            }
+        });
+        let client = Client::with_handshake_limit(
+            Endpoint::Http {
+                base: base.parse().unwrap(),
+                secret: None,
+            },
+            LIMIT,
+        )
+        .unwrap();
+        let items = first_two(&client).await;
+        acceptor.abort();
+        assert!(items.iter().all(timed_out), "{items:?}");
+    }
+
+    #[tokio::test]
+    async fn a_stalled_unix_upgrade_times_out_and_is_retried() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("controller.sock");
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let acceptor = tokio::spawn(async move {
+            let mut held = Vec::new();
+            loop {
+                held.push(listener.accept().await.unwrap());
+            }
+        });
+        let client = Client::with_handshake_limit(Endpoint::Unix(path), LIMIT).unwrap();
+        let items = first_two(&client).await;
+        acceptor.abort();
+        assert!(items.iter().all(timed_out), "{items:?}");
+    }
 }

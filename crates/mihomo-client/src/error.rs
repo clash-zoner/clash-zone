@@ -20,6 +20,10 @@ pub enum Error {
     Url(#[from] url::ParseError),
     #[error("invalid controller secret: {0}")]
     Secret(#[from] tungstenite::http::header::InvalidHeaderValue),
+    /// A realtime stream could not connect, negotiate TLS and upgrade within the limit; the stream
+    /// retries with its backoff.
+    #[error("controller did not finish the websocket handshake within {0:?}")]
+    HandshakeTimeout(std::time::Duration),
     /// The controller closed a realtime stream; the stream reconnects on its own.
     #[error("controller closed the stream")]
     StreamClosed,

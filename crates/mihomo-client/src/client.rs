@@ -17,6 +17,8 @@ struct Inner {
     endpoint: Endpoint,
     http: reqwest::Client,
     base: Url,
+    /// How long a realtime stream may take to connect and upgrade.
+    handshake: Duration,
 }
 
 /// How long a request may take before the client gives up.
@@ -54,7 +56,16 @@ struct ApiMessage {
 
 impl Client {
     /// Build a client for `endpoint`. Nothing is sent until the first call.
+    ///
+    /// A realtime stream gets as long to connect and upgrade as a read gets to answer
+    /// ([`Wait::Quick`]): both are one short exchange with a local or nearby controller.
     pub fn new(endpoint: Endpoint) -> Result<Self> {
+        Self::with_handshake_limit(endpoint, Wait::Quick.limit())
+    }
+
+    /// Like [`Client::new`], with `handshake` as the time a realtime stream may take to connect,
+    /// negotiate TLS and upgrade before it reports [`Error::HandshakeTimeout`] and retries.
+    pub(crate) fn with_handshake_limit(endpoint: Endpoint, handshake: Duration) -> Result<Self> {
         let builder = reqwest::Client::builder().no_proxy();
         let (http, base) = match &endpoint {
             Endpoint::Unix(path) => (
@@ -71,8 +82,13 @@ impl Client {
                 endpoint,
                 http,
                 base,
+                handshake,
             }),
         })
+    }
+
+    pub(crate) fn handshake_limit(&self) -> Duration {
+        self.inner.handshake
     }
 
     pub fn endpoint(&self) -> &Endpoint {
