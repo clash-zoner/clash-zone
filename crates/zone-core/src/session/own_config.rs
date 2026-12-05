@@ -7,7 +7,8 @@
 //! mihomo answers a patch with 204 even for a key it ignored or could not apply, such as TUN
 //! without the rights to open a device, or a port another program holds, which also closes the
 //! listener on the old port. So the core's `/configs` is read back after the patch; if a key did
-//! not take, every key the patch sent goes back to what the core had before.
+//! not take, or the patch or the read-back failed, every key the patch sent goes back to what the
+//! core had before.
 
 use mihomo_client::{Client, ConfigPatch, Configs, TunPatch};
 
@@ -27,43 +28,53 @@ pub(super) async fn apply(
     let patch = changes(previous, next)
         .map_err(|settings| SessionError::NeedsProfile(settings.join(" and ")))?;
     let before = client.configs().await?;
-    client.patch_configs(&patch).await?;
-    let got = reported(&client.configs().await?, &patch);
-    let (wanted_tun, got_tun) = (
-        patch.tun.clone().unwrap_or_default(),
-        got.tun.clone().unwrap_or_default(),
-    );
-    let missed: Vec<&str> = [
-        ("mode", patch.mode != got.mode),
-        ("log-level", patch.log_level != got.log_level),
-        ("mixed-port", patch.mixed_port != got.mixed_port),
-        ("allow-lan", patch.allow_lan != got.allow_lan),
-        ("ipv6", patch.ipv6 != got.ipv6),
-        ("tun.enable", wanted_tun.enable != got_tun.enable),
-        ("tun.stack", wanted_tun.stack != got_tun.stack),
-        (
-            "tun.auto-route",
-            wanted_tun.auto_route != got_tun.auto_route,
-        ),
-        (
-            "tun.auto-detect-interface",
-            wanted_tun.auto_detect_interface != got_tun.auto_detect_interface,
-        ),
-        (
-            "tun.dns-hijack",
-            wanted_tun.dns_hijack != got_tun.dns_hijack,
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(key, differs)| differs.then_some(key))
-    .collect();
-    match missed.as_slice() {
-        [] => Ok(()),
-        keys => {
+    // From here on the core may hold the patch whatever it answers: a patch or a read-back that
+    // fails is put back like a key that did not take, or the session would keep the previous
+    // settings while the core runs the new ones.
+    let applied = async {
+        client.patch_configs(&patch).await?;
+        let got = reported(&client.configs().await?, &patch);
+        let (wanted_tun, got_tun) = (
+            patch.tun.clone().unwrap_or_default(),
+            got.tun.clone().unwrap_or_default(),
+        );
+        let missed: Vec<&str> = [
+            ("mode", patch.mode != got.mode),
+            ("log-level", patch.log_level != got.log_level),
+            ("mixed-port", patch.mixed_port != got.mixed_port),
+            ("allow-lan", patch.allow_lan != got.allow_lan),
+            ("ipv6", patch.ipv6 != got.ipv6),
+            ("tun.enable", wanted_tun.enable != got_tun.enable),
+            ("tun.stack", wanted_tun.stack != got_tun.stack),
+            (
+                "tun.auto-route",
+                wanted_tun.auto_route != got_tun.auto_route,
+            ),
+            (
+                "tun.auto-detect-interface",
+                wanted_tun.auto_detect_interface != got_tun.auto_detect_interface,
+            ),
+            (
+                "tun.dns-hijack",
+                wanted_tun.dns_hijack != got_tun.dns_hijack,
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(key, differs)| differs.then_some(key))
+        .collect();
+        match missed.as_slice() {
+            [] => Ok(()),
+            keys => Err(SessionError::NotApplied(keys.join(", "))),
+        }
+    }
+    .await;
+    match applied {
+        Ok(()) => Ok(()),
+        Err(error) => {
             if let Err(error) = client.patch_configs(&reported(&before, &patch)).await {
                 tracing::warn!(%error, "could not put the attached core back");
             }
-            Err(SessionError::NotApplied(keys.join(", ")))
+            Err(error)
         }
     }
 }
@@ -175,12 +186,84 @@ fn reported(configs: &Configs, like: &ConfigPatch) -> ConfigPatch {
 
 #[cfg(test)]
 mod tests {
-    use std::net::SocketAddr;
+    use std::{
+        net::SocketAddr,
+        sync::atomic::{AtomicUsize, Ordering},
+    };
 
-    use mihomo_client::{LogLevel, Mode, Tun};
+    use mihomo_client::{Endpoint, LogLevel, Mode, Tun};
+    use serde_json::{Value, json};
 
     use super::*;
-    use crate::settings::ControllerSettings;
+    use crate::{
+        fake_http::{FakeResponse, FakeServer},
+        settings::ControllerSettings,
+    };
+
+    #[tokio::test]
+    async fn a_patch_whose_read_back_fails_is_put_back() {
+        // The core takes the patch, then fails the read-back that should show it.
+        let reads = AtomicUsize::new(0);
+        let server = FakeServer::start(move |request| {
+            match (request.method.as_str(), request.target.as_str()) {
+                ("GET", "/configs") => match reads.fetch_add(1, Ordering::SeqCst) {
+                    0 => FakeResponse::new(
+                        200,
+                        r#"{"mixed-port":7890,"mode":"rule","log-level":"info","tun":{"enable":false,"stack":"System"}}"#,
+                    ),
+                    _ => FakeResponse::new(500, r#"{"message":"busy"}"#),
+                },
+                ("PATCH", "/configs") => FakeResponse::new(204, ""),
+                (_, _) => FakeResponse::new(404, ""),
+            }
+        })
+        .await;
+        let client = Client::new(Endpoint::Http {
+            base: server.url("").parse().unwrap(),
+            secret: None,
+        })
+        .unwrap();
+        let previous = CoreSettings::default();
+        let next = CoreSettings {
+            mixed_port: 7891,
+            tun: TunSettings {
+                enable: true,
+                ..TunSettings::default()
+            },
+            ..CoreSettings::default()
+        };
+        let outcome = apply(&client, &previous, &next)
+            .await
+            .map_err(|error| error.to_string());
+        let asked: Vec<(String, Option<Value>)> = server
+            .requests()
+            .into_iter()
+            .map(|request| {
+                (
+                    format!("{} {}", request.method, request.target),
+                    serde_json::from_slice(&request.body).ok(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            (outcome, asked),
+            (
+                Err("the core did not accept the change: controller answered 500: busy".into()),
+                vec![
+                    ("GET /configs".into(), None),
+                    (
+                        "PATCH /configs".into(),
+                        Some(json!({"mixed-port": 7891, "tun": {"enable": true}}))
+                    ),
+                    ("GET /configs".into(), None),
+                    (
+                        "PATCH /configs".into(),
+                        Some(json!({"mixed-port": 7890, "tun": {"enable": false}}))
+                    ),
+                ]
+            )
+        );
+    }
 
     #[test]
     fn sends_only_what_changed_and_names_what_a_patch_cannot_change() {
