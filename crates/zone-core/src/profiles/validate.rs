@@ -36,7 +36,13 @@ pub(super) fn validate(text: &str) -> Result<(), ProfileError> {
             .is_some_and(|decoded| decoded.contains("://"));
         plain || encoded
     };
-    match serde_yaml_ng::from_str::<Value>(text) {
+    // `<<` merge keys are resolved, as `runtime::build` does before it reads the profile: a node
+    // list a profile inherits through one is as usable as one it spells out.
+    let parsed = serde_yaml_ng::from_str::<Value>(text).and_then(|mut config| {
+        config.apply_merge()?;
+        Ok(config)
+    });
+    match parsed {
         Ok(Value::Mapping(config)) => {
             let proxies = config
                 .get("proxies")
@@ -95,6 +101,23 @@ mod tests {
             ]
             .map(verdict),
             ["ok", "ok"]
+        );
+    }
+
+    /// `runtime::build` resolves `<<` merge keys before it reads the profile, so a profile whose
+    /// nodes come in through one has to import; merging in nothing usable still does not.
+    #[test]
+    fn reads_proxies_a_merge_key_brings_in() {
+        assert_eq!(
+            [
+                "base: &base\n  proxies:\n    - {name: a, type: ss, server: 1.2.3.4, port: 443}\n<<: *base\n",
+                "base: &base\n  proxy-providers:\n    p: {type: http, url: 'https://example.com/p'}\n<<: *base\n",
+                "base: &base\n  rules: []\n<<: *base\n",
+                "base: &base\n  proxies: []\n<<: *base\n",
+                "base: &base\n  proxies: []\nproxy-providers: {}\n<<: *base\n",
+            ]
+            .map(verdict),
+            ["ok", "ok", "not a config", "not a config", "not a config"]
         );
     }
 
