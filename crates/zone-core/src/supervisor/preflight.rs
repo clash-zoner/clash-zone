@@ -71,3 +71,39 @@ pub(crate) fn check(listeners: &[Listener], held: &[Listener]) -> Result<(), Str
             })
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use std::net::{TcpListener, UdpSocket};
+
+    use super::check;
+    use crate::runtime::listeners;
+
+    /// A QUIC listener needs its UDP port and nothing on TCP, as mihomo 1.19.34 binds it: an
+    /// unrelated TCP service on the same port is no conflict, a UDP one is.
+    #[test]
+    fn a_quic_listener_conflicts_with_udp_and_not_with_tcp() {
+        let tcp = TcpListener::bind("127.0.0.1:0").unwrap();
+        let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let port_of = |address: std::io::Result<std::net::SocketAddr>| address.unwrap().port();
+        let verdict = |port: u16| {
+            check(
+                &listeners(&format!(
+                    "listeners:\n  - {{ name: q, type: hysteria2, port: {port}, listen: 127.0.0.1 }}\n"
+                ))
+                .unwrap(),
+                &[],
+            )
+        };
+        let udp_port = port_of(udp.local_addr());
+        assert_eq!(
+            [verdict(port_of(tcp.local_addr())), verdict(udp_port)],
+            [
+                Ok(()),
+                Err(format!(
+                    "UDP port {udp_port} is not available (listener q on 127.0.0.1): Address already in use (os error 98)"
+                )),
+            ]
+        );
+    }
+}

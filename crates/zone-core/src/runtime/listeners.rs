@@ -8,6 +8,8 @@ use std::{
 
 use serde_yaml_ng::Value;
 
+mod kinds;
+
 /// A transport mihomo binds a listener's port on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Transport {
@@ -77,9 +79,9 @@ pub(crate) struct Listener {
 ///   `*` means every interface;
 /// - `external-controller` and `dns.listen` as written, `:port` meaning every interface; a host
 ///   name is skipped. The DNS server listens only while `dns.enable` is on, on TCP and UDP;
-/// - a `listeners` entry on its `listen`, every interface when it has none. `socks` and `mixed`
-///   entries also take UDP unless `udp: false`, like `tproxy` ones, and a `tunnel` takes the
-///   transports its `network` names.
+/// - a `listeners` entry on its `listen`, every interface when it has none, on the transports its
+///   `type` binds ([`kinds::transports`]). An entry whose `type` mihomo does not know is left out:
+///   mihomo refuses such a config before it binds anything.
 ///
 /// Every interface is `0.0.0.0`, which any host can bind. mihomo binds `[::]` there, which on a
 /// dual-stack host also needs the port free on IPv6, so the preflight checks `[::]` as well.
@@ -140,23 +142,7 @@ pub(crate) fn listeners(yaml: &str) -> Result<Vec<Listener>, serde_yaml_ng::Erro
         .into_iter()
         .flatten()
         .filter_map(|entry| {
-            let kind = entry.get("type").and_then(Value::as_str);
-            let names = |network: &str| {
-                entry
-                    .get("network")
-                    .and_then(Value::as_sequence)
-                    .is_some_and(|names| names.iter().any(|name| name.as_str() == Some(network)))
-            };
-            let transports = match (kind, entry.get("udp").and_then(Value::as_bool)) {
-                (Some("socks" | "mixed" | "tproxy"), Some(false)) => TCP,
-                (Some("socks" | "mixed" | "tproxy"), Some(true) | None) => TCP_AND_UDP,
-                (Some("tunnel"), _) => match (names("tcp"), names("udp")) {
-                    (true, true) => TCP_AND_UDP,
-                    (false, true) => UDP,
-                    (true, false) | (false, false) => TCP,
-                },
-                (Some(_) | None, _) => TCP,
-            };
+            let transports = kinds::transports(entry)?;
             Some(Listener {
                 key: ListenerKey::Listener(entry.get("name")?.as_str()?.to_owned()),
                 address: SocketAddr::new(
@@ -241,6 +227,24 @@ listeners:
                 "127.0.0.2:7890",
                 TCP_AND_UDP
             )]
+        );
+    }
+
+    /// QUIC listeners bind UDP only, as mihomo 1.19.34 shows in `/proc/net/{tcp,udp}{,6}`.
+    #[test]
+    fn quic_listeners_bind_udp_only() {
+        assert_eq!(
+            listeners(
+                "listeners:
+  - { name: h, type: hysteria2, port: 1, listen: 127.0.0.1 }
+  - { name: t, type: tuic, port: 2 }
+"
+            )
+            .unwrap(),
+            vec![
+                listener(ListenerKey::Listener("h".into()), "127.0.0.1:1", UDP),
+                listener(ListenerKey::Listener("t".into()), "0.0.0.0:2", UDP),
+            ]
         );
     }
 
