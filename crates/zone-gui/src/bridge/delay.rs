@@ -39,9 +39,10 @@ impl Worker {
     /// Test the target's proxies in the background and report a result for every name it
     /// covers, a failure included, so nothing stays shown as being tested.
     ///
-    /// The results go out only while the core tested is still the worker's. mihomo also adds
-    /// them to each proxy's history, which the worker fetches once all of them are in, so this
-    /// snapshot cannot overtake one the worker took after a switch.
+    /// The results go out only while the core tested is still the worker's, and the tests stop
+    /// once it is not. mihomo also adds the results to each proxy's history, which the worker
+    /// fetches once all of them are in, so this snapshot cannot overtake one the worker took
+    /// after a switch.
     pub(super) fn test_delay(&self, target: DelayTarget) {
         let client = self
             .session
@@ -66,48 +67,61 @@ impl Worker {
                 });
                 return;
             };
-            let url = match &group {
-                Some(group) => client
-                    .proxy(group)
+            let batch = async {
+                let url = match &group {
+                    Some(group) => client
+                        .proxy(group)
+                        .await
+                        .ok()
+                        .and_then(|group| group.test_url),
+                    None => None,
+                };
+                let test = DelayTest::new(url.as_deref().unwrap_or(DELAY_URL), DELAY_TIMEOUT);
+                // Node name to the provider it came from. mihomo lists every group as a
+                // `Compatible` provider too, whose members are in `/proxies`; without the list,
+                // every name is tested there.
+                let owners: HashMap<String, String> = client
+                    .proxy_providers()
                     .await
-                    .ok()
-                    .and_then(|group| group.test_url),
-                None => None,
-            };
-            let test = DelayTest::new(url.as_deref().unwrap_or(DELAY_URL), DELAY_TIMEOUT);
-            // Node name to the provider it came from. mihomo lists every group as a `Compatible`
-            // provider too, whose members are in `/proxies`; without the list, every name is
-            // tested there.
-            let owners: HashMap<String, String> = client
-                .proxy_providers()
-                .await
-                .unwrap_or_default()
-                .into_values()
-                .filter(|provider| provider.vehicle != Vehicle::Compatible)
-                .flat_map(|provider| {
-                    provider
-                        .proxies
-                        .into_iter()
-                        .map(move |proxy| (proxy.name, provider.name.clone()))
-                })
-                .collect();
-            join_all(names.into_iter().map(|name| {
-                let (client, test, replies, permits, owners) =
-                    (&client, &test, &replies, &permits, &owners);
-                async move {
-                    let _permit = permits.acquire().await;
-                    let delay = match owners.get(&name) {
-                        Some(provider) => client.provider_proxy_delay(provider, &name, test).await,
-                        None => client.proxy_delay(&name, test).await,
+                    .unwrap_or_default()
+                    .into_values()
+                    .filter(|provider| provider.vehicle != Vehicle::Compatible)
+                    .flat_map(|provider| {
+                        provider
+                            .proxies
+                            .into_iter()
+                            .map(move |proxy| (proxy.name, provider.name.clone()))
+                    })
+                    .collect();
+                join_all(names.into_iter().map(|name| {
+                    let (client, test, replies, permits, owners) =
+                        (&client, &test, &replies, &permits, &owners);
+                    async move {
+                        let _permit = permits.acquire().await;
+                        let delay = match owners.get(&name) {
+                            Some(provider) => {
+                                client.provider_proxy_delay(provider, &name, test).await
+                            }
+                            None => client.proxy_delay(&name, test).await,
+                        }
+                        .ok()
+                        .map(|delay| delay.delay);
+                        let at = jiff::Timestamp::now();
+                        let _ = replies.send(Event::Delay { name, delay, at });
                     }
-                    .ok()
-                    .map(|delay| delay.delay);
-                    let at = jiff::Timestamp::now();
-                    let _ = replies.send(Event::Delay { name, delay, at });
-                }
-            }))
-            .await;
-            let _ = requeue.send(Command::Refresh(Data::Proxies));
+                }))
+                .await;
+                let _ = requeue.send(Command::Refresh(Data::Proxies));
+            };
+            // Once the worker leaves the core, the batch stops where it is: the tests waiting for
+            // a slot are never sent and those running are dropped, which frees their slots for
+            // tests of the current core. Their answers would be dropped anyway, and the window
+            // stopped showing them as being tested when it heard the core was replaced.
+            tokio::select! {
+                biased;
+                () = replies.replaced() => {}
+                () = batch => {}
+            }
         });
     }
 }

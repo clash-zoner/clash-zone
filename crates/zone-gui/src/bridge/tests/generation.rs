@@ -8,7 +8,7 @@ use zone_core::{AppPaths, CoreSettings, CoreState, ProfileStore, Settings};
 use super::{Answers, FakeCore, Window, free_port, start};
 use crate::{
     bridge::{Command, DelayTarget, Event, SettingsChange, stop::Lifecycle},
-    store::Store,
+    store::{DelayState, Store},
 };
 
 const ONE_PROXY: &str = r#"{"proxies":{"node":{"name":"node","type":"Direct"}}}"#;
@@ -195,5 +195,102 @@ async fn an_answer_from_the_old_core_during_a_switch_is_dropped() {
     assert_eq!(
         (finished.is_ok(), new.asked_for("/proxies"), store.delays),
         (true, true, HashMap::new())
+    );
+}
+
+/// A batch of delay tests whose core the worker left stops where it is, its waiting tests
+/// included: their answers would be dropped, and the tests of the current core get the ten
+/// slots at once instead of after them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_batch_of_a_replaced_core_stops_and_frees_its_slots() {
+    // Every delay test takes this long, whether or not the app still waits for it.
+    const HOLD: Duration = Duration::from_secs(4);
+    let core = FakeCore::start(ONE_PROXY, HOLD).await;
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    attached_to(&core).save(&paths.settings_file()).unwrap();
+    let (worker, mut window) = start(&paths).await;
+    let old: Vec<String> = (0..20).map(|index| format!("old{index:02}")).collect();
+    let new: Vec<String> = (0..3).map(|index| format!("new{index}")).collect();
+    let script = async {
+        let mut store = Store::default();
+        while let Some(event) = window.events.recv().await {
+            let attached = matches!(event, Event::Core(CoreState::Attached { .. }));
+            store.apply(event);
+            if attached {
+                break;
+            }
+        }
+        let test = |members: &Vec<String>| {
+            Command::TestDelay(DelayTarget::Group {
+                group: "pick".into(),
+                members: members.clone(),
+            })
+        };
+        store.mark_testing(old.clone());
+        window.commands.send(test(&old)).unwrap();
+        // Ten tests are sent and held; the other ten wait for a slot.
+        while core.most_delays_at_once() < 10 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        window.commands.send(Command::RestartCore).unwrap();
+        store.mark_testing(new.clone());
+        window.commands.send(test(&new)).unwrap();
+        let mut answered = Vec::new();
+        while answered.len() < new.len() {
+            let Some(event) = window.events.recv().await else {
+                break;
+            };
+            if let Event::Delay { name, .. } = &event {
+                answered.push(name.clone());
+            }
+            store.apply(event);
+        }
+        answered.sort();
+        (stopped(window, store).await, answered)
+    };
+    let (finished, (store, answered)) = tokio::join!(worker, script);
+    // The core is asked to restart once the generation has moved on.
+    let asked = core.asked();
+    let restart = asked.iter().position(|target| target == "/restart");
+    let mut tested_after: Vec<String> = asked
+        .iter()
+        .skip(restart.map_or(asked.len(), |restart| restart + 1))
+        .filter_map(|target| {
+            target
+                .split('?')
+                .next()?
+                .strip_prefix("/proxies/")?
+                .strip_suffix("/delay")
+                .map(str::to_owned)
+        })
+        .collect();
+    tested_after.sort();
+    let now = jiff::Timestamp::now();
+    assert_eq!(
+        (
+            finished.is_ok(),
+            tested_after,
+            // The new tests came while the core still held the ten old ones.
+            core.most_delays_at_once(),
+            answered,
+            old.iter()
+                .chain(&new)
+                .map(|name| (name.clone(), store.delay(name, now)))
+                .collect::<Vec<_>>(),
+        ),
+        (
+            true,
+            new.clone(),
+            13,
+            new.clone(),
+            old.iter()
+                .map(|name| (name.clone(), None))
+                .chain(
+                    new.iter()
+                        .map(|name| (name.clone(), Some(DelayState::Measured(42))))
+                )
+                .collect::<Vec<_>>(),
+        )
     );
 }

@@ -8,17 +8,18 @@
 //! A core handed another config counts as another core here: a profile activated, removed,
 //! updated or reloaded. Delay results are kept by node name, and the new config can have a node
 //! of the same name that is another node.
+//!
+//! A task with more to do than one answer, such as a batch of delay tests waiting for slots, can
+//! also stop as soon as its core is replaced rather than finish work no one will hear of.
 
-use std::sync::{Arc, Mutex, PoisonError};
-
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::{mpsc::UnboundedSender, watch};
 
 use super::protocol::Event;
 
 /// The worker's count of the cores it followed.
 #[derive(Debug)]
 pub(super) struct CoreGeneration {
-    current: Arc<Mutex<u64>>,
+    current: watch::Sender<u64>,
     events: UnboundedSender<Event>,
 }
 
@@ -26,7 +27,7 @@ pub(super) struct CoreGeneration {
 #[derive(Debug, Clone)]
 pub(super) struct CoreReplies {
     generation: u64,
-    current: Arc<Mutex<u64>>,
+    current: watch::Receiver<u64>,
     events: UnboundedSender<Event>,
 }
 
@@ -38,7 +39,7 @@ pub(super) struct Unheard;
 impl CoreGeneration {
     pub(super) fn new(events: UnboundedSender<Event>) -> Self {
         Self {
-            current: Arc::default(),
+            current: watch::Sender::new(0),
             events,
         }
     }
@@ -46,8 +47,8 @@ impl CoreGeneration {
     /// The way to the window for a task that talks to the current core.
     pub(super) fn replies(&self) -> CoreReplies {
         CoreReplies {
-            generation: *self.current.lock().unwrap_or_else(PoisonError::into_inner),
-            current: Arc::clone(&self.current),
+            generation: *self.current.borrow(),
+            current: self.current.subscribe(),
             events: self.events.clone(),
         }
     }
@@ -59,10 +60,12 @@ impl CoreGeneration {
     /// switches away from it or the core is handed another config, so nothing measured through a
     /// core it is leaving reaches the window.
     pub(super) fn advance(&self) {
-        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
-        *current = current.wrapping_add(1);
-        // Sent under the lock, so an event that passed its check before reaches the window first.
-        let _ = self.events.send(Event::CoreReplaced);
+        self.current.send_modify(|current| {
+            *current = current.wrapping_add(1);
+            // Sent under the lock, so an event that passed its check before reaches the window
+            // first.
+            let _ = self.events.send(Event::CoreReplaced);
+        });
     }
 }
 
@@ -75,12 +78,23 @@ impl CoreReplies {
     /// switch cannot come between the check and the two, so what `record` keeps elsewhere, such
     /// as a cache on disk, does not take in what an earlier core reported either.
     pub(super) fn record(&self, record: impl FnOnce() -> Vec<Event>) -> Result<(), Unheard> {
-        let current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        // The read lock on the count, which `advance` takes to write, is held until the end.
+        let current = self.current.borrow();
         match *current == self.generation {
             true => record()
                 .into_iter()
                 .try_for_each(|event| self.events.send(event).map_err(|_| Unheard)),
             false => Err(Unheard),
+        }
+    }
+
+    /// Done once the worker has moved on from this task's core, or is gone: nothing the task
+    /// finds from then on reaches the window, so it may stop.
+    pub(super) fn replaced(&self) -> impl Future<Output = ()> + Send + 'static {
+        let (generation, mut current) = (self.generation, self.current.clone());
+        async move {
+            // An error means the worker is gone, which ends the task as well.
+            let _ = current.wait_for(|current| *current != generation).await;
         }
     }
 }
