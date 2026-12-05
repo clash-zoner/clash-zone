@@ -26,9 +26,18 @@ impl ProxyAddress {
         Self::new(&Ipv4Addr::LOCALHOST.to_string(), port)
     }
 
-    /// The host as desktop settings and URLs take it: an IPv6 address without brackets.
+    /// The host as it is: an IPv6 address without brackets, which is how GNOME's `host` keys and
+    /// macOS's `networksetup` take it.
     pub fn host(&self) -> &str {
         &self.host
+    }
+
+    /// The host as the host part of a URL takes it: an IPv6 address in brackets.
+    pub fn url_host(&self) -> String {
+        match self.host.contains(':') {
+            true => format!("[{}]", self.host),
+            false => self.host.clone(),
+        }
     }
 
     pub fn port(&self) -> u16 {
@@ -44,11 +53,7 @@ impl ProxyAddress {
 /// `host:port`, with an IPv6 host in brackets.
 impl fmt::Display for ProxyAddress {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Self { host, port } = self;
-        match host.contains(':') {
-            true => write!(f, "[{host}]:{port}"),
-            false => write!(f, "{host}:{port}"),
-        }
+        write!(f, "{}:{}", self.url_host(), self.port)
     }
 }
 

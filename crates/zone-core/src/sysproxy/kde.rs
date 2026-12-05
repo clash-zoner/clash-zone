@@ -4,7 +4,8 @@
 //!
 //! - `ProxyType`: `0` none, `1` manual, `2` PAC script, `3` auto-detect, `4` environment variables.
 //! - `httpProxy`, `httpsProxy`, `socksProxy`: `scheme://host port`, with a space before the port,
-//!   which is the form KDE's own settings module writes (KIO also accepts `host:port`).
+//!   which is the form KDE's own settings module writes (KIO also accepts `host:port`). KIO reads
+//!   it as a URL, so an IPv6 host is written in brackets (`http://[fd00::1] 7890`).
 //! - `NoProxyFor`: the bypass list, comma-separated.
 //! - `ReversedException`: `true` turns `NoProxyFor` into the only hosts that use the proxy.
 //!
@@ -121,7 +122,8 @@ impl<R: CommandRunner> SystemProxy for KdeProxy<R> {
         proxy: &ManualProxy,
         _saved: SnapshotSaved<'_, KdeSnapshot>,
     ) -> Result<(), SysProxyError> {
-        let (host, port) = (proxy.address.host(), proxy.address.port());
+        // KIO reads `host port` as a URL, whose host an IPv6 address has to bracket.
+        let (host, port) = (proxy.address.url_host(), proxy.address.port());
         let writes = [
             ("httpProxy", format!("http://{host} {port}")),
             ("httpsProxy", format!("http://{host} {port}")),
@@ -232,6 +234,40 @@ mod tests {
                     notify(),
                 ],
             )
+        );
+    }
+
+    /// KIO reads `host port` as a URL, whose host an IPv6 address has to bracket.
+    #[tokio::test]
+    async fn an_ipv6_host_is_written_in_brackets() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::at(dir.path());
+        let runner = FakeRunner::new([]);
+        let backend = KdeProxy::new(runner.clone());
+        let proxy = ManualProxy {
+            address: ProxyAddress::new("fd00::1", 7890),
+            bypass: vec!["localhost".to_owned()],
+        };
+
+        enable_system_proxy(&paths, &backend, &proxy).await.unwrap();
+
+        assert_eq!(
+            runner.take_calls(),
+            vec![
+                read("httpProxy"),
+                read("httpsProxy"),
+                read("socksProxy"),
+                read("NoProxyFor"),
+                read("ReversedException"),
+                read("ProxyType"),
+                write("httpProxy", "http://[fd00::1] 7890"),
+                write("httpsProxy", "http://[fd00::1] 7890"),
+                write("socksProxy", "socks://[fd00::1] 7890"),
+                write("NoProxyFor", "localhost"),
+                write("ReversedException", "false"),
+                write("ProxyType", "1"),
+                notify(),
+            ]
         );
     }
 }

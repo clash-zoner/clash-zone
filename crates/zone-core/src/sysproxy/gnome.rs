@@ -298,4 +298,42 @@ mod tests {
             )
         );
     }
+
+    /// The `host` keys are machine names, so an IPv6 address goes in as it is, without brackets.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn an_ipv6_host_is_stored_without_brackets_on_a_keyfile() {
+        let config_home = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let paths = AppPaths::at(state.path());
+        let backend = GnomeProxy::new(isolated_gsettings(config_home.path()));
+        let proxy = ManualProxy {
+            address: ProxyAddress::new("fd00::1", 7890),
+            bypass: vec![],
+        };
+
+        enable_system_proxy(&paths, &backend, &proxy).await.unwrap();
+        let applied = backend.snapshot().await.unwrap();
+
+        let setting = |schema: &str, key: &str, value: &str| GnomeSetting {
+            schema: schema.to_owned(),
+            key: key.to_owned(),
+            value: value.to_owned(),
+        };
+        assert_eq!(
+            applied,
+            GnomeSnapshot {
+                settings: vec![
+                    setting(HTTP, "host", "'fd00::1'"),
+                    setting(HTTP, "port", "7890"),
+                    setting(HTTPS, "host", "'fd00::1'"),
+                    setting(HTTPS, "port", "7890"),
+                    setting(SOCKS, "host", "'fd00::1'"),
+                    setting(SOCKS, "port", "7890"),
+                    setting(PROXY, "ignore-hosts", "@as []"),
+                    setting(PROXY, "mode", "'manual'"),
+                ]
+            }
+        );
+    }
 }

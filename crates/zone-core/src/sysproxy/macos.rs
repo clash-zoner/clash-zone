@@ -558,6 +558,36 @@ mod tests {
         );
     }
 
+    /// `networksetup` takes the server as a bare host, so an IPv6 address has no brackets.
+    #[tokio::test]
+    async fn an_ipv6_host_is_passed_without_brackets() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::at(dir.path());
+        let runner = desktop();
+        let backend = MacosProxy::new(runner.clone());
+        let proxy = ManualProxy {
+            address: ProxyAddress::new("fd00::1", 7890),
+            bypass: vec![],
+        };
+
+        enable_system_proxy(&paths, &backend, &proxy).await.unwrap();
+
+        assert_eq!(
+            runner
+                .take_calls()
+                .into_iter()
+                .filter(|command| command
+                    .args
+                    .first()
+                    .is_some_and(|arg| arg == "-setwebproxy"))
+                .collect::<Vec<_>>(),
+            vec![
+                run(["-setwebproxy", "Wi-Fi", "fd00::1", "7890"]),
+                run(["-setwebproxy", "USB LAN", "fd00::1", "7890"]),
+            ]
+        );
+    }
+
     /// Wi-Fi with a corporate HTTPS proxy and a bypass list, and a USB LAN that never had a proxy.
     fn office() -> MacosSnapshot {
         let never_set = || off("", 0);

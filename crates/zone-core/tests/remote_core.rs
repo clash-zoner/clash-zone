@@ -16,7 +16,7 @@ use std::{path::Path, time::Duration};
 
 use mihomo_client::{Client, Endpoint};
 use zone_core::{
-    AttachEndpoint, ConfigDelivery, CoreSource, DesktopIntegration, ProxyAddress, Session, Switch,
+    AttachEndpoint, ConfigDelivery, CoreSource, DesktopIntegration, ProxyAddress, Session,
     SystemProxy as _, UnlockRoute,
 };
 
