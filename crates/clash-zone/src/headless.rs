@@ -29,28 +29,40 @@ pub async fn run(
         let wake = session
             .next_profile_update(SystemTime::now())
             .unwrap_or(IDLE);
-        tokio::select! {
-            Ok(()) = state.changed() => println!("core: {:?}", *state.borrow()),
-            Ok(event) = events.recv() => println!("event: {event:?}"),
-            Some(message) = instance.recv() => match message {
-                InstanceMessage::OpenUrl(link) => match DeepLink::parse(&link) {
-                    Some(DeepLink::InstallConfig { url, .. }) => {
-                        match session.import_profile(&url).await {
-                            Ok(profile) => println!("imported profile {}", profile.name),
-                            Err(error) => println!("import failed: {error}"),
+        // Wait for the next thing to do, and do it.
+        let turn = async {
+            tokio::select! {
+                Ok(()) = state.changed() => println!("core: {:?}", *state.borrow()),
+                Ok(event) = events.recv() => println!("event: {event:?}"),
+                Some(message) = instance.recv() => match message {
+                    InstanceMessage::OpenUrl(link) => match DeepLink::parse(&link) {
+                        Some(DeepLink::InstallConfig { url, .. }) => {
+                            match session.import_profile(&url).await {
+                                Ok(profile) => println!("imported profile {}", profile.name),
+                                Err(error) => println!("import failed: {error}"),
+                            }
                         }
+                        None => println!("ignored link {link}"),
+                    },
+                    InstanceMessage::Show | InstanceMessage::ToggleWindow => {
+                        println!("no window to show in headless mode");
                     }
-                    None => println!("ignored link {link}"),
                 },
-                InstanceMessage::Show | InstanceMessage::ToggleWindow => {
-                    println!("no window to show in headless mode");
+                () = tokio::time::sleep(wake) => {
+                    session.update_due_profiles(SystemTime::now()).await;
                 }
-            },
-            () = tokio::time::sleep(wake) => {
-                session.update_due_profiles(SystemTime::now()).await;
             }
+        };
+        // A signal does not wait for the turn, which may be a subscription fetch with a minute of
+        // timeouts per profile: the turn is dropped at its next await, as the window's worker
+        // drops its own. Files are written atomically and a dropped request changes nothing; the
+        // steps that must not stop half-way, starting the session and shutting it down, are not
+        // part of a turn.
+        tokio::select! {
+            biased;
             _ = interrupt.recv() => break,
             _ = terminate.recv() => break,
+            () = turn => {}
         }
     }
     println!("shutting down");
