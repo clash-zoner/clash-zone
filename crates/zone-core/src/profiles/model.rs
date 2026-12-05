@@ -93,6 +93,16 @@ pub enum ProfileSource {
     Local,
 }
 
+/// What a subscription is called when it is imported.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProfileName {
+    /// The name the response's `content-disposition` announces, else the URL's host.
+    Announced,
+    /// This name, whatever the response announces, such as the one a link to install the
+    /// subscription gives.
+    Given(String),
+}
+
 /// When a remote profile is refreshed on its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]

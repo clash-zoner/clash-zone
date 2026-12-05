@@ -122,7 +122,9 @@ impl Worker {
             Command::OpenLink(link) => {
                 self.send(Event::Window(WindowRequest::Show));
                 match DeepLink::parse(&link) {
-                    Some(DeepLink::InstallConfig { url, .. }) => Command::ImportProfile(url),
+                    Some(DeepLink::InstallConfig { url, name }) => {
+                        Command::ImportProfile { url, name }
+                    }
                     None => {
                         self.notice(Severity::Error, t!("notice.bad_link", link = link));
                         return;
@@ -178,8 +180,8 @@ impl Worker {
                 self.report(done);
                 self.after_profile_change().await;
             }
-            Command::ImportProfile(url) => {
-                let imported = session.import_profile(&url).await;
+            Command::ImportProfile { url, name } => {
+                let imported = session.import_profile(&url, name).await;
                 if let Some(profile) = self.report(imported) {
                     self.notice(
                         Severity::Success,

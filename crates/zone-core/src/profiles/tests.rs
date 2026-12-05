@@ -16,7 +16,7 @@ use super::{
     fixture_server::{FixtureServer, ok, respond},
     *,
 };
-use crate::{AppPaths, ProfileSettings};
+use crate::{AppPaths, DeepLink, ProfileSettings};
 
 const START: u64 = 1_700_000_000;
 const CONFIG: &str = "proxies:\n  - {name: hk, type: ss, server: 1.2.3.4, port: 443, cipher: aes-128-gcm, password: x}\n";
@@ -73,7 +73,12 @@ async fn import_reads_every_announced_header() {
     let url = server.url("sub?token=abc");
 
     let profile = store
-        .import_remote(&url, &settings(), FetchRoute::Direct)
+        .import_remote(
+            &url,
+            ProfileName::Announced,
+            &settings(),
+            FetchRoute::Direct,
+        )
         .await
         .unwrap();
 
@@ -115,7 +120,12 @@ async fn import_without_headers_falls_back_to_the_host_and_default_interval() {
     let url = server.url("sub");
 
     let profile = store
-        .import_remote(&url, &settings(), FetchRoute::Direct)
+        .import_remote(
+            &url,
+            ProfileName::Announced,
+            &settings(),
+            FetchRoute::Direct,
+        )
         .await
         .unwrap();
 
@@ -136,6 +146,56 @@ async fn import_without_headers_falls_back_to_the_host_and_default_interval() {
 }
 
 #[tokio::test]
+async fn a_link_that_names_the_subscription_names_the_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir, &Arc::new(AtomicU64::new(START)));
+    let server = FixtureServer::start(vec![ok(
+        &[(
+            "content-disposition",
+            "attachment; filename=\"provider.yaml\"",
+        )],
+        CONFIG,
+    )])
+    .await;
+    let url = server.url("sub");
+
+    let mut imported = Vec::new();
+    for link in [
+        format!("clash://install-config?url={url}&name=Home"),
+        format!("clash://install-config?url={url}"),
+    ] {
+        let Some(DeepLink::InstallConfig { url, name }) = DeepLink::parse(&link) else {
+            panic!("{link} is no install-config link");
+        };
+        imported.push(
+            store
+                .import_remote(&url, name, &settings(), FetchRoute::Direct)
+                .await
+                .unwrap(),
+        );
+    }
+
+    let profile = |imported: &Profile, name: &str| Profile {
+        id: imported.id.clone(),
+        name: name.into(),
+        updated_at: START,
+        web_page: None,
+        source: ProfileSource::Remote {
+            url: url.clone(),
+            update: UpdatePolicy::Every { minutes: 1440 },
+        },
+        usage: None,
+    };
+    assert_eq!(
+        store.list(),
+        vec![
+            profile(&imported[0], "Home"),
+            profile(&imported[1], "provider")
+        ]
+    );
+}
+
+#[tokio::test]
 async fn bodies_that_are_not_configs_are_rejected_and_nothing_is_stored() {
     let dir = tempfile::tempdir().unwrap();
     let store = open(&dir, &Arc::new(AtomicU64::new(START)));
@@ -151,7 +211,12 @@ async fn bodies_that_are_not_configs_are_rejected_and_nothing_is_stored() {
     for _ in 0..3 {
         verdicts.push(
             match store
-                .import_remote(&server.url("sub"), &settings(), FetchRoute::Direct)
+                .import_remote(
+                    &server.url("sub"),
+                    ProfileName::Announced,
+                    &settings(),
+                    FetchRoute::Direct,
+                )
                 .await
             {
                 Err(ProfileError::NotAConfig(_)) => "not a config",
@@ -195,7 +260,12 @@ async fn update_refreshes_usage_and_content_but_keeps_the_users_choices() {
     .await;
     let url = server.url("sub");
     let imported = store
-        .import_remote(&url, &settings(), FetchRoute::Direct)
+        .import_remote(
+            &url,
+            ProfileName::Announced,
+            &settings(),
+            FetchRoute::Direct,
+        )
         .await
         .unwrap();
     store.rename(&imported.id, "Mine").unwrap();
@@ -252,7 +322,12 @@ async fn a_failed_update_changes_nothing() {
     ])
     .await;
     let imported = store
-        .import_remote(&server.url("sub"), &settings(), FetchRoute::Direct)
+        .import_remote(
+            &server.url("sub"),
+            ProfileName::Announced,
+            &settings(),
+            FetchRoute::Direct,
+        )
         .await
         .unwrap();
 
@@ -288,6 +363,7 @@ async fn a_failed_direct_fetch_is_retried_through_the_mixed_port() {
     let profile = store
         .import_remote(
             &url,
+            ProfileName::Announced,
             &settings(),
             FetchRoute::ThenViaMixedPort(proxy.addr.port()),
         )
@@ -311,11 +387,21 @@ async fn download_errors_name_both_attempts_but_never_the_url() {
     let url = format!("http://127.0.0.1:{dead_end}/sub?token=secret-token");
 
     let direct = store
-        .import_remote(&url, &settings(), FetchRoute::Direct)
+        .import_remote(
+            &url,
+            ProfileName::Announced,
+            &settings(),
+            FetchRoute::Direct,
+        )
         .await
         .unwrap_err();
     let both = store
-        .import_remote(&url, &settings(), FetchRoute::ThenViaMixedPort(dead_end))
+        .import_remote(
+            &url,
+            ProfileName::Announced,
+            &settings(),
+            FetchRoute::ThenViaMixedPort(dead_end),
+        )
         .await
         .unwrap_err();
 
@@ -346,7 +432,7 @@ async fn only_http_urls_are_imported() {
     ] {
         verdicts.push(matches!(
             store
-                .import_remote(url, &settings(), FetchRoute::Direct)
+                .import_remote(url, ProfileName::Announced, &settings(), FetchRoute::Direct)
                 .await,
             Err(ProfileError::InvalidUrl)
         ));

@@ -21,6 +21,8 @@ use rust_i18n::t;
 use url::Url;
 
 use super::State;
+use zone_core::ProfileName;
+
 use crate::{app::AppView, bridge::Command};
 
 /// Why the last attempt to add a profile did not go through, shown under the import bar.
@@ -91,7 +93,10 @@ pub fn submit(view: &mut AppView, window: &mut Window, cx: &mut Context<AppView>
     let text = state.url.read(cx).value();
     match parse_link(&text) {
         Some(link) => {
-            view.commands.send(Command::ImportProfile(link));
+            view.commands.send(Command::ImportProfile {
+                url: link,
+                name: ProfileName::Announced,
+            });
             state.problem = None;
             state
                 .url

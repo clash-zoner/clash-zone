@@ -42,8 +42,8 @@ pub use overlay::{Insertions, Overlay, OverlayError, compose as compose_overlay}
 pub use paths::{APP_ID, AppPaths, BuildFlavor};
 pub use platform::{Platform, TunSupport};
 pub use profiles::{
-    FetchRoute, Profile, ProfileError, ProfileId, ProfileIndex, ProfileSource, ProfileStore,
-    SubscriptionUsage, UpdatePolicy,
+    FetchRoute, Profile, ProfileError, ProfileId, ProfileIndex, ProfileName, ProfileSource,
+    ProfileStore, SubscriptionUsage, UpdatePolicy,
 };
 pub use runtime::{
     RuntimeError, UNLOCK_GROUP, ValidationError, build as build_runtime_config, promote_last_good,

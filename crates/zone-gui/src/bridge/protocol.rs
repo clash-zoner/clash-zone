@@ -11,8 +11,8 @@ use mihomo_client::{
     RuleProvider, Traffic,
 };
 use zone_core::{
-    CoreState, IpInfo, Profile, ProfileId, RemoteBackup, Settings, Switch, UnlockCheckResult,
-    UnlockRoute, UnlockService, UpdatePolicy,
+    CoreState, IpInfo, Profile, ProfileId, ProfileName, RemoteBackup, Settings, Switch,
+    UnlockCheckResult, UnlockRoute, UnlockService, UpdatePolicy,
 };
 
 use super::change::SettingsChange;
@@ -68,7 +68,11 @@ pub enum Command {
     /// Clear the member a url-test or fallback group was fixed to, so it picks again by itself.
     Unfix(String),
     ActivateProfile(ProfileId),
-    ImportProfile(String),
+    /// Download a subscription and add it as a profile called `name`.
+    ImportProfile {
+        url: String,
+        name: ProfileName,
+    },
     AddLocalProfile {
         name: String,
         yaml: String,

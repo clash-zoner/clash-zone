@@ -8,7 +8,8 @@ use std::{
 use crate::{AppPaths, ProfileSettings, atomic::write_atomic};
 
 use super::{
-    FetchRoute, Profile, ProfileError, ProfileId, ProfileIndex, ProfileSource, UpdatePolicy,
+    FetchRoute, Profile, ProfileError, ProfileId, ProfileIndex, ProfileName, ProfileSource,
+    UpdatePolicy,
     fetch::{fetch_subscription, parse_url},
     validate::validate,
 };
@@ -98,15 +99,16 @@ impl ProfileStore {
         )
     }
 
-    /// Download a subscription and add it as a remote profile.
+    /// Download a subscription and add it as a remote profile called `name`.
     ///
-    /// The profile is named after the response's `content-disposition`, falling back to the URL's
-    /// host. Its update interval is the announced `profile-update-interval`, falling back to
-    /// `settings.default_update_minutes`, where zero means manual updates only.
+    /// [`ProfileName::Announced`] names it after the response's `content-disposition`, falling
+    /// back to the URL's host. Its update interval is the announced `profile-update-interval`,
+    /// falling back to `settings.default_update_minutes`, where zero means manual updates only.
     #[tracing::instrument(skip_all)]
     pub async fn import_remote(
         &self,
         url: &str,
+        name: ProfileName,
         settings: &ProfileSettings,
         route: FetchRoute,
     ) -> Result<Profile, ProfileError> {
@@ -122,9 +124,12 @@ impl ProfileStore {
         self.insert(
             Profile {
                 id: ProfileId::generate()?,
-                name: subscription
-                    .name
-                    .unwrap_or_else(|| url.host_str().unwrap_or_default().to_owned()),
+                name: match name {
+                    ProfileName::Announced => subscription
+                        .name
+                        .unwrap_or_else(|| url.host_str().unwrap_or_default().to_owned()),
+                    ProfileName::Given(name) => name,
+                },
                 updated_at: self.unix_seconds(),
                 web_page: subscription.web_page,
                 source: ProfileSource::Remote {

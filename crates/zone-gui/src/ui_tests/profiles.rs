@@ -7,7 +7,7 @@ use gpui_kit::{
     AppContext as _, ExternalPaths, FileDropEvent, PlatformInput, TestAppContext,
     test::TestWindowExt as _,
 };
-use zone_core::{Profile, ProfileId, ProfileSource, SubscriptionUsage, UpdatePolicy};
+use zone_core::{Profile, ProfileId, ProfileName, ProfileSource, SubscriptionUsage, UpdatePolicy};
 
 use super::Ui;
 use crate::bridge::{Command, EditTarget, Event};
@@ -164,13 +164,17 @@ fn a_link_is_imported_and_the_field_emptied(cx: &mut TestAppContext) {
         (by_button, by_enter, ui.try_find("profiles-error").is_some()),
         (
             (
-                vec![Command::ImportProfile(
-                    "https://sub.example.com/a?token=1".into()
-                )],
+                vec![Command::ImportProfile {
+                    url: "https://sub.example.com/a?token=1".into(),
+                    name: ProfileName::Announced,
+                }],
                 String::new()
             ),
             (
-                vec![Command::ImportProfile("http://203.0.113.7/b".into())],
+                vec![Command::ImportProfile {
+                    url: "http://203.0.113.7/b".into(),
+                    name: ProfileName::Announced,
+                }],
                 String::new()
             ),
             false

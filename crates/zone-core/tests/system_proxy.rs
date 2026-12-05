@@ -18,8 +18,8 @@ use mihomo_client::LogLevel;
 use zone_core::{
     AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, DesktopIntegration,
     DesktopProxy, DesktopSnapshot, FetchRoute, GnomeProxy, GnomeSetting, GnomeSnapshot,
-    ManualProxy, ProcessRunner, ProfileId, ProfileSettings, ProfileStore, Session, SessionError,
-    Settings, Switch, SystemProxy, SystemProxySettings, enable_system_proxy,
+    ManualProxy, ProcessRunner, ProfileId, ProfileName, ProfileSettings, ProfileStore, Session,
+    SessionError, Settings, Switch, SystemProxy, SystemProxySettings, enable_system_proxy,
 };
 
 use support::{attach_with, free_port, home, own_config_core, run_core};
@@ -267,7 +267,12 @@ async fn the_system_proxy_follows_the_core_when_an_update_of_the_active_profile_
     let (url, server) = subscription(body.clone()).await;
     let store = ProfileStore::open(paths.clone()).unwrap();
     let id = store
-        .import_remote(&url, &ProfileSettings::default(), FetchRoute::Direct)
+        .import_remote(
+            &url,
+            ProfileName::Announced,
+            &ProfileSettings::default(),
+            FetchRoute::Direct,
+        )
         .await
         .unwrap()
         .id;

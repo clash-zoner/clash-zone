@@ -36,8 +36,8 @@ pub async fn run(
                 Ok(event) = events.recv() => println!("event: {event:?}"),
                 Some(message) = instance.recv() => match message {
                     InstanceMessage::OpenUrl(link) => match DeepLink::parse(&link) {
-                        Some(DeepLink::InstallConfig { url, .. }) => {
-                            match session.import_profile(&url).await {
+                        Some(DeepLink::InstallConfig { url, name }) => {
+                            match session.import_profile(&url, name).await {
                                 Ok(profile) => println!("imported profile {}", profile.name),
                                 Err(error) => println!("import failed: {error}"),
                             }

@@ -13,10 +13,7 @@ mod system_proxy;
 mod tun;
 mod updates;
 
-use std::{
-    sync::Mutex,
-    time::{Duration, SystemTime},
-};
+use std::sync::Mutex;
 
 use mihomo_client::Client;
 use tokio::sync::{broadcast, watch};
@@ -25,7 +22,7 @@ use crate::{
     AppPaths,
     events::{CoreEvent, CoreState},
     overlay::OverlayError,
-    profiles::{Profile, ProfileError, ProfileId, ProfileStore},
+    profiles::{Profile, ProfileError, ProfileId, ProfileName, ProfileStore},
     runtime::{RuntimeError, ValidationError},
     settings::{ConfigDelivery, CoreSource, Settings, SettingsError},
     supervisor::{Supervisor, SupervisorError},
@@ -266,11 +263,16 @@ impl Session {
         }
     }
 
-    /// Import a subscription, falling back to the core's own proxy when a direct fetch fails.
-    pub async fn import_profile(&self, url: &str) -> Result<Profile, SessionError> {
+    /// Import a subscription called `name`, falling back to the core's own proxy when a direct
+    /// fetch fails.
+    pub async fn import_profile(
+        &self,
+        url: &str,
+        name: ProfileName,
+    ) -> Result<Profile, SessionError> {
         Ok(self
             .profiles
-            .import_remote(url, &self.settings.profiles, self.fetch_route().await)
+            .import_remote(url, name, &self.settings.profiles, self.fetch_route().await)
             .await?)
     }
 
@@ -334,40 +336,6 @@ impl Session {
             }
             false => Ok(()),
         }
-    }
-
-    /// The subscriptions [`Session::update_due_profiles`] fetches at `now`: those that are due and
-    /// not backing off from a recent failure.
-    pub fn due_profiles(&self, now: SystemTime) -> Vec<ProfileId> {
-        self.retries.ready(&self.profiles.index(), now)
-    }
-
-    /// Fetch every subscription that is due and not backing off from a recent failure.
-    pub async fn update_due_profiles(&mut self, now: SystemTime) -> Vec<CoreEvent> {
-        let mut happened = Vec::new();
-        for id in self.due_profiles(now) {
-            let event = match self.update_profile(&id).await {
-                Ok(_) => {
-                    self.retries.succeeded(&id);
-                    CoreEvent::ProfileUpdated { id }
-                }
-                Err(error) => {
-                    self.retries.failed(&id, now);
-                    CoreEvent::ProfileUpdateFailed {
-                        id,
-                        reason: error.to_string(),
-                    }
-                }
-            };
-            let _ = self.events.send(event.clone());
-            happened.push(event);
-        }
-        happened
-    }
-
-    /// How long until [`Session::update_due_profiles`] has something to do.
-    pub fn next_profile_update(&self, now: SystemTime) -> Option<Duration> {
-        self.retries.next_wakeup(&self.profiles.index(), now)
     }
 
     /// Restart the core: a managed process is replaced, an attached core restarts itself.

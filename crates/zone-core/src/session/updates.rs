@@ -1,14 +1,54 @@
-//! Backoff for scheduled profile updates that fail.
+//! Scheduled profile updates, and the backoff for those that fail.
 
 use std::{
     collections::HashMap,
     time::{Duration, SystemTime},
 };
 
-use crate::profiles::{ProfileId, ProfileIndex};
+use super::Session;
+use crate::{
+    events::CoreEvent,
+    profiles::{ProfileId, ProfileIndex},
+};
 
 const FIRST_RETRY: Duration = Duration::from_secs(5 * 60);
 const MAX_RETRY: Duration = Duration::from_secs(6 * 60 * 60);
+
+impl Session {
+    /// The subscriptions [`Session::update_due_profiles`] fetches at `now`: those that are due and
+    /// not backing off from a recent failure.
+    pub fn due_profiles(&self, now: SystemTime) -> Vec<ProfileId> {
+        self.retries.ready(&self.profiles.index(), now)
+    }
+
+    /// Fetch every subscription that is due and not backing off from a recent failure.
+    pub async fn update_due_profiles(&mut self, now: SystemTime) -> Vec<CoreEvent> {
+        let mut happened = Vec::new();
+        for id in self.due_profiles(now) {
+            let event = match self.update_profile(&id).await {
+                Ok(_) => {
+                    self.retries.succeeded(&id);
+                    CoreEvent::ProfileUpdated { id }
+                }
+                Err(error) => {
+                    self.retries.failed(&id, now);
+                    CoreEvent::ProfileUpdateFailed {
+                        id,
+                        reason: error.to_string(),
+                    }
+                }
+            };
+            let _ = self.events.send(event.clone());
+            happened.push(event);
+        }
+        happened
+    }
+
+    /// How long until [`Session::update_due_profiles`] has something to do.
+    pub fn next_profile_update(&self, now: SystemTime) -> Option<Duration> {
+        self.retries.next_wakeup(&self.profiles.index(), now)
+    }
+}
 
 /// Failed updates per profile, so a broken subscription is not refetched in a tight loop.
 #[derive(Debug, Default)]

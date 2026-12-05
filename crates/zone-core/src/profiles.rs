@@ -24,5 +24,7 @@ mod tests;
 
 pub use error::ProfileError;
 pub use fetch::FetchRoute;
-pub use model::{Profile, ProfileId, ProfileIndex, ProfileSource, SubscriptionUsage, UpdatePolicy};
+pub use model::{
+    Profile, ProfileId, ProfileIndex, ProfileName, ProfileSource, SubscriptionUsage, UpdatePolicy,
+};
 pub use store::ProfileStore;

@@ -2,11 +2,14 @@
 
 use url::Url;
 
+use crate::profiles::ProfileName;
+
 /// What a `clash://` or `clash-zone://` link asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeepLink {
-    /// `…://install-config?url=<subscription>&name=<optional display name>`
-    InstallConfig { url: String, name: Option<String> },
+    /// `…://install-config?url=<subscription>&name=<optional display name>`; without a name the
+    /// profile is called what the subscription announces.
+    InstallConfig { url: String, name: ProfileName },
 }
 
 impl DeepLink {
@@ -26,7 +29,7 @@ impl DeepLink {
                 })?;
                 Some(Self::InstallConfig {
                     url,
-                    name: query("name"),
+                    name: query("name").map_or(ProfileName::Announced, ProfileName::Given),
                 })
             }
             _ => None,
@@ -36,7 +39,7 @@ impl DeepLink {
 
 #[cfg(test)]
 mod tests {
-    use super::DeepLink;
+    use super::{DeepLink, ProfileName};
 
     #[test]
     fn install_config_links() {
@@ -53,11 +56,11 @@ mod tests {
             [
                 Some(DeepLink::InstallConfig {
                     url: "https://sub.example/a?token=1".into(),
-                    name: Some("Home".into()),
+                    name: ProfileName::Given("Home".into()),
                 }),
                 Some(DeepLink::InstallConfig {
                     url: "http://sub.example/b".into(),
-                    name: None,
+                    name: ProfileName::Announced,
                 }),
                 None,
                 None,
