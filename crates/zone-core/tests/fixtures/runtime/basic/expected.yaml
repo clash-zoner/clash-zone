@@ -34,4 +34,4 @@ rules:
   - MATCH,PROXY
   - GEOSITE,private,DIRECT
 listeners:
-  - { name: clash-zone-unlock, type: mixed, listen: 127.0.0.1, port: 7889, proxy: clash-zone-unlock }
+  - { name: clash-zone-unlock, type: mixed, listen: 127.0.0.1, port: 7889, proxy: clash-zone-unlock, users: [] }

@@ -147,7 +147,7 @@ proptest! {
             "{{name: {UNLOCK_GROUP}, type: select, include-all: true, hidden: true}}"
         )).unwrap();
         let listener: Value = serde_yaml_ng::from_str(&format!(
-            "{{name: {UNLOCK_GROUP}, type: mixed, listen: 127.0.0.1, port: {unlock_port}, proxy: {UNLOCK_GROUP}}}"
+            "{{name: {UNLOCK_GROUP}, type: mixed, listen: 127.0.0.1, port: {unlock_port}, proxy: {UNLOCK_GROUP}, users: []}}"
         )).unwrap();
         prop_assert_eq!(
             ["proxy-groups", "listeners"].map(|key| (

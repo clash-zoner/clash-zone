@@ -134,3 +134,52 @@ async fn a_chosen_node_takes_the_checks_whatever_the_mode_and_rules_say() {
         )
     );
 }
+
+/// A profile's `authentication` keeps guarding the user's own listeners, but not the app's unlock
+/// listener: its checks send no credentials, and would otherwise all fail at the core.
+#[tokio::test]
+async fn a_profiles_authentication_leaves_the_unlock_listener_open() {
+    let Some(binary) = std::env::var_os("MIHOMO_BIN").map(PathBuf::from) else {
+        eprintln!("MIHOMO_BIN is unset; skipping unlock route test");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(dir.path());
+    Settings {
+        core: CoreSettings {
+            source: CoreSource::Managed {
+                binary: Some(binary),
+            },
+            mixed_port: free_port(),
+            unlock_port: free_port(),
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+    let target = target().await;
+    let profile = "authentication:\n  - \"user:secret\"\n\
+         proxies:\n  - { name: open, type: direct }\n\
+         rules:\n  - MATCH,open\n";
+    let mut session = Session::start(paths, DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let id = session.profiles().add_local("Guarded", profile).unwrap().id;
+    session.activate_profile(&id).await.unwrap();
+    let port = |route| {
+        let session = &session;
+        async move { session.probe_address(route).await.unwrap().port() }
+    };
+    let (mixed, unlock) = (
+        port(UnlockRoute::CoreRouting).await,
+        port(UnlockRoute::ChosenNode).await,
+    );
+    session.client().select(UNLOCK_GROUP, "open").await.unwrap();
+    let statuses = (
+        status_through(mixed, target).await,
+        status_through(unlock, target).await,
+    );
+    session.shutdown().await;
+    assert_eq!(statuses, (407, 200));
+}

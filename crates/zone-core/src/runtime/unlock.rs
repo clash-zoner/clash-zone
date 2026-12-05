@@ -45,6 +45,10 @@ pub(super) fn route_checks(config: &Mapping, core: &CoreSettings) -> Result<Mapp
         ("listen", Value::from("127.0.0.1")),
         ("port", Value::from(core.unlock_port)),
         ("proxy", Value::from(UNLOCK_GROUP)),
+        // A listener without `users` takes the profile's global `authentication`, which the
+        // checks do not send; an empty list is mihomo's "no authentication" for this listener
+        // alone (`listener/inbound/auth.go`), and it only listens on 127.0.0.1.
+        ("users", Value::Sequence(Vec::new())),
     ]);
     let mut config = compose(
         config,
@@ -110,7 +114,7 @@ mod tests {
                      listeners:\n  \
                        - {name: own, type: socks, port: 1080}\n  \
                        - {name: clash-zone-unlock, type: mixed, listen: 127.0.0.1, port: 17889, \
-                          proxy: clash-zone-unlock}\n",
+                          proxy: clash-zone-unlock, users: []}\n",
                 ),
                 mapping(
                     "rules: ['MATCH,DIRECT']\n\
@@ -118,7 +122,7 @@ mod tests {
                        - {name: clash-zone-unlock, type: select, include-all: true, hidden: true}\n\
                      listeners:\n  \
                        - {name: clash-zone-unlock, type: mixed, listen: 127.0.0.1, port: 17889, \
-                          proxy: clash-zone-unlock}\n",
+                          proxy: clash-zone-unlock, users: []}\n",
                 ),
             ]
         );
