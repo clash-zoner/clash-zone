@@ -5,7 +5,7 @@
 //! reachable from here only if the core accepts LAN connections, and then at the address it
 //! binds, or at the host the app attached to when it binds every interface.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr};
 
 use url::Host;
 
@@ -16,8 +16,9 @@ use crate::settings::{AttachEndpoint, CoreSource};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Accepts {
     /// Connections from this machine only: `allow-lan` is off, or the listener is the app's own
-    /// unlock listener, which is always on `127.0.0.1`. A core attached at `localhost`,
-    /// `127.0.0.1` or `::1` is on this machine; at any other host it is taken to be on another.
+    /// unlock listener, which is always on `127.0.0.1`. A core attached at `localhost` or a
+    /// loopback address is on this machine, so `127.0.0.1` reaches it; at any other host it is
+    /// taken to be on another.
     ThisMachine,
     /// `allow-lan` is on and the listeners are on `bind_address`: an address, or `*` or empty
     /// for every interface.
@@ -56,8 +57,8 @@ pub(super) fn host(source: &CoreSource, accepts: &Accepts) -> Result<String, Ses
                 .and_then(url::Url::host)
                 .map(|host| match host {
                     Host::Domain(name) => (name.to_owned(), name.eq_ignore_ascii_case("localhost")),
-                    Host::Ipv4(address) => (address.to_string(), address == Ipv4Addr::LOCALHOST),
-                    Host::Ipv6(address) => (address.to_string(), address == Ipv6Addr::LOCALHOST),
+                    Host::Ipv4(address) => (address.to_string(), address.is_loopback()),
+                    Host::Ipv6(address) => (address.to_string(), address.is_loopback()),
                 });
             match (accepts, attached) {
                 (Accepts::ThisMachine, Some((_, true))) => Ok(loopback),
@@ -125,6 +126,8 @@ mod tests {
                 shown(&http("http://[::1]:9090"), &Accepts::ThisMachine),
                 shown(&http("http://192.168.1.20:9090"), &Accepts::ThisMachine),
                 shown(&http("http://127.0.0.2:9090"), &Accepts::ThisMachine),
+                shown(&http("http://[fd00::1]:9090"), &Accepts::ThisMachine),
+                shown(&http("http://nas.lan:9090"), &Accepts::ThisMachine),
                 shown(&http("http://nas.lan:9090"), &lan("*")),
                 shown(&http("http://192.168.1.20:9090"), &lan("")),
                 shown(&http("http://192.168.1.20:9090"), &lan("0.0.0.0")),
@@ -138,7 +141,9 @@ mod tests {
                 Ok("127.0.0.1".to_owned()),
                 Ok("127.0.0.1".to_owned()),
                 refused("192.168.1.20"),
-                refused("127.0.0.2"),
+                Ok("127.0.0.1".to_owned()),
+                refused("fd00::1"),
+                refused("nas.lan"),
                 Ok("nas.lan".to_owned()),
                 Ok("192.168.1.20".to_owned()),
                 Ok("192.168.1.20".to_owned()),

@@ -1,8 +1,7 @@
-//! A core attached over HTTP on another machine: where the system proxy and the checks connect to.
-//! `127.0.0.2` stands in for the other machine, since Linux routes it locally and a core bound to
-//! `127.0.0.1` does not answer there. The desktop is GNOME's backend on a throwaway keyfile, never
-//! the user's own settings; the tests need `MIHOMO_BIN`, set by the devshell, and are skipped
-//! without it.
+//! A core attached over HTTP at a loopback address other than `127.0.0.1`: where the system proxy
+//! and the checks connect to. The core binds `127.0.0.2` when it accepts the LAN and `127.0.0.1`
+//! when it does not. The desktop is GNOME's backend on a throwaway keyfile, never the user's own
+//! settings; the tests need `MIHOMO_BIN`, set by the devshell, and are skipped without it.
 #![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used)]
 
@@ -26,14 +25,14 @@ use support::{attach_with, free_port, home};
 
 /// Whether a core opens its listeners to the LAN.
 enum Lan {
-    /// `allow-lan: true`, on the address of the other machine.
+    /// `allow-lan: true`, on `bind-address: 127.0.0.2`.
     Allowed,
     /// `allow-lan: false`: the listeners are on `127.0.0.1` only.
     Refused,
 }
 
-/// A mihomo whose controller is at `127.0.0.2` and whose mixed listener follows `lan`, as one on
-/// another machine would be. Returns once its `/configs` shows the config, with the process, the
+/// A mihomo whose controller is at `127.0.0.2` and whose mixed listener follows `lan`.
+/// Returns once its `/configs` shows the config, with the process, the
 /// source that attaches to it and its mixed port.
 async fn remote_core(dir: &Path, lan: Lan) -> (tokio::process::Child, CoreSource, u16) {
     let binary = std::env::var_os("MIHOMO_BIN").unwrap();
@@ -107,10 +106,6 @@ async fn the_system_proxy_points_at_the_host_of_a_core_that_accepts_the_lan() {
             .probe_address(UnlockRoute::CoreRouting)
             .await
             .map_err(|error| error.to_string()),
-        session
-            .probe_address(UnlockRoute::ChosenNode)
-            .await
-            .map_err(|error| error.to_string()),
         tokio::net::TcpStream::connect((address.host(), address.port()))
             .await
             .is_ok(),
@@ -123,48 +118,34 @@ async fn the_system_proxy_points_at_the_host_of_a_core_that_accepts_the_lan() {
             pointed_at("127.0.0.2", port),
             Ok(address.clone()),
             Ok(address),
-            Err(
-                "the attached core at 127.0.0.2 does not accept connections from this machine"
-                    .to_owned()
-            ),
             true,
         )
     );
 }
 
 #[tokio::test]
-async fn the_system_proxy_stays_off_for_a_core_on_another_machine_that_refuses_the_lan() {
+async fn a_core_attached_at_a_loopback_address_is_reached_on_127_0_0_1_when_it_refuses_the_lan() {
     let Some((dir, paths)) = home() else { return };
-    let (mut process, source, _) = remote_core(dir.path(), Lan::Refused).await;
+    let (mut process, source, port) = remote_core(dir.path(), Lan::Refused).await;
     attach_with(&paths, source);
+    proxy_on(&paths);
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
-    let before = desktop.snapshot().await.unwrap();
-    let mut session = Session::start(paths.clone(), DesktopIntegration::Backend(desktop.clone()))
+    let session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
         .await
         .unwrap();
-    let refused = "the attached core at 127.0.0.2 does not accept connections from this machine";
-    let turned_on = session.set_system_proxy(Switch::On).await;
+    let address = ProxyAddress::loopback(port);
     let shown = (
-        turned_on.map_err(|error| error.to_string()),
+        desktop.snapshot().await.unwrap(),
         session
             .mixed_address()
             .await
             .map_err(|error| error.to_string()),
-        desktop.snapshot().await.unwrap(),
-        paths.sysproxy_restore_file().exists(),
-        session.system_proxy(),
+        tokio::net::TcpStream::connect((address.host(), address.port()))
+            .await
+            .is_ok(),
     );
     session.shutdown().await;
     process.kill().await.unwrap();
-    assert_eq!(
-        shown,
-        (
-            Err(refused.to_owned()),
-            Err(refused.to_owned()),
-            before,
-            false,
-            Switch::Off,
-        )
-    );
+    assert_eq!(shown, (pointed_at("127.0.0.1", port), Ok(address), true));
 }
