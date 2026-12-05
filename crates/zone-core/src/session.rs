@@ -391,11 +391,11 @@ impl Session {
     pub async fn save_settings(&mut self, next: Settings) -> Result<(), SessionError> {
         next.save(&self.paths.settings_file())?;
         let previous = std::mem::replace(&mut self.settings, next);
-        // Where the proxy points follows the bypass list and the mixed port the core serves,
-        // which another mixed port or core source can move.
+        // Where the proxy points follows the bypass list and what the core serves and who it
+        // accepts: any change of the core's settings can move that, such as LAN access closing
+        // the address this machine reached it at.
         let proxy_may_move = previous.system_proxy.bypass != self.settings.system_proxy.bypass
-            || previous.core.mixed_port != self.settings.core.mixed_port
-            || previous.core.source != self.settings.core.source;
+            || previous.core != self.settings.core;
         let changed = match (
             previous.core.source == self.settings.core.source,
             previous.core == self.settings.core,

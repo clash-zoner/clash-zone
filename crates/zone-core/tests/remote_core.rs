@@ -16,8 +16,8 @@ use std::{path::Path, time::Duration};
 
 use mihomo_client::{Client, Endpoint};
 use zone_core::{
-    AttachEndpoint, ConfigDelivery, CoreSource, DesktopIntegration, ProxyAddress, Session,
-    SystemProxy as _, UnlockRoute,
+    AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, DesktopIntegration, ProxyAddress,
+    Session, Settings, SystemProxy as _, UnlockRoute,
 };
 
 use desktop::{keyfile_desktop, pointed_at, proxy_on};
@@ -148,4 +148,67 @@ async fn a_core_attached_at_a_loopback_address_is_reached_on_127_0_0_1_when_it_r
     session.shutdown().await;
     process.kill().await.unwrap();
     assert_eq!(shown, (pointed_at("127.0.0.1", port), Ok(address), true));
+}
+
+#[tokio::test]
+async fn the_system_proxy_follows_a_core_that_stops_accepting_the_lan() {
+    let Some((dir, paths)) = home() else { return };
+    let (mut process, source, port) = remote_core(dir.path(), Lan::Allowed).await;
+    attach_with(&paths, source);
+    proxy_on(&paths);
+    let settings = Settings::load(&paths.settings_file()).unwrap();
+    Settings {
+        core: CoreSettings {
+            allow_lan: true,
+            ..settings.core.clone()
+        },
+        ..settings
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+    let config_home = tempfile::tempdir().unwrap();
+    let desktop = keyfile_desktop(config_home.path());
+    let mut session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
+        .await
+        .unwrap();
+    let before = desktop.snapshot().await.unwrap();
+    let turned_off = Settings {
+        core: CoreSettings {
+            allow_lan: false,
+            ..session.settings().core.clone()
+        },
+        ..session.settings().clone()
+    };
+    // No profile is active, so the attached core runs its own config and gets the change as a
+    // `PATCH /configs`, which closes the listener on `127.0.0.2`.
+    let saved = session.save_settings(turned_off).await;
+    let after = (
+        saved.map_err(|error| error.to_string()),
+        desktop.snapshot().await.unwrap(),
+        session
+            .mixed_address()
+            .await
+            .map_err(|error| error.to_string()),
+        tokio::net::TcpStream::connect(("127.0.0.2", port))
+            .await
+            .is_ok(),
+        tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .is_ok(),
+    );
+    session.shutdown().await;
+    process.kill().await.unwrap();
+    assert_eq!(
+        (before, after),
+        (
+            pointed_at("127.0.0.2", port),
+            (
+                Ok(()),
+                pointed_at("127.0.0.1", port),
+                Ok(ProxyAddress::loopback(port)),
+                false,
+                true,
+            )
+        )
+    );
 }

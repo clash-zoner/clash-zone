@@ -1,10 +1,11 @@
 //! The desktop's system proxy, kept pointed at the mixed port the core serves.
 //!
-//! That port ([`Session::mixed_port`]) moves with the core: with a new mixed port or core source,
-//! and when an attached core goes from its own config to a profile's or back. Wherever one of
-//! those happens, a proxy that is on is pointed again, or turned off when the core serves no mixed
-//! port, and the session records where it points so that a change that moves nothing writes
-//! nothing to the desktop.
+//! That port ([`Session::mixed_port`]) and the address it is reached at move with the core: with
+//! a new mixed port or core source, when LAN access turns on or off, and when an attached core
+//! goes from its own config to a profile's or back. After any change of the core's settings, and
+//! wherever one of the others happens, a proxy that is on is pointed again, or turned off when
+//! the core serves no mixed port or none this machine can reach, and the session records where
+//! it points so that a change that moves nothing writes nothing to the desktop.
 
 use super::{Session, SessionError, Switch};
 use crate::{
