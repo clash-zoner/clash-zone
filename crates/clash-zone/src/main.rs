@@ -8,10 +8,19 @@ use std::{net::Ipv4Addr, path::PathBuf, process::ExitCode};
 use cli::Invocation;
 use zone_core::{AppPaths, BuildFlavor, CoreSettings, Instance, Settings};
 
+/// The app's paths in `home`, or in the user's data directory without one.
+///
+/// A relative `home` is taken from the working directory here, once: mihomo resolves the paths
+/// it is given against its own `-d` home, so a relative controller socket would be one path to
+/// the core and another to the app, and its config reload takes absolute paths only.
 fn paths(home: Option<PathBuf>) -> Result<AppPaths, String> {
-    home.map(AppPaths::at)
-        .or_else(|| AppPaths::for_user(BuildFlavor::current()))
-        .ok_or_else(|| "no data directory; pass --home".to_owned())
+    match home {
+        Some(home) => std::path::absolute(&home)
+            .map(AppPaths::at)
+            .map_err(|error| format!("cannot resolve --home {}: {error}", home.display())),
+        None => AppPaths::for_user(BuildFlavor::current())
+            .ok_or_else(|| "no data directory; pass --home".to_owned()),
+    }
 }
 
 /// Give a debug build's first run in a home free ports for the core's two listeners instead of
@@ -110,6 +119,23 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_relative_home_is_taken_from_the_working_directory() {
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(
+            [
+                paths(Some("./zone".into())),
+                paths(Some("zone/../other".into())),
+                paths(Some("/tmp/zone".into())),
+            ],
+            [
+                Ok(AppPaths::at(here.join("zone"))),
+                Ok(AppPaths::at(here.join("zone/../other"))),
+                Ok(AppPaths::at("/tmp/zone")),
+            ]
+        );
+    }
 
     #[test]
     fn a_debug_builds_first_run_in_a_home_takes_free_ports_and_keeps_them() {
