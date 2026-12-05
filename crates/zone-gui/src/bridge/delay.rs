@@ -12,11 +12,17 @@
 //!   pick expires, about ten seconds later.
 //! - It also clears the member a url-test group was fixed to. A test here leaves it fixed: the
 //!   window unfixes a group with its own command.
+//!
+//! mihomo leaves the nodes of proxy providers out of `/proxies`, where `/proxies/{name}/delay`
+//! finds only static proxies and groups, so a provider's node is tested through the provider's
+//! own endpoint. Which provider owns a node is asked of the core being tested, once per test: the
+//! window loads providers only on the proxies page, and a config handed over since may have
+//! moved a node.
 
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use futures_util::future::join_all;
-use mihomo_client::DelayTest;
+use mihomo_client::{DelayTest, Vehicle};
 
 use super::{
     protocol::{Command, Data, DelayTarget, Event},
@@ -69,15 +75,33 @@ impl Worker {
                 None => None,
             };
             let test = DelayTest::new(url.as_deref().unwrap_or(DELAY_URL), DELAY_TIMEOUT);
+            // Node name to the provider it came from. mihomo lists every group as a `Compatible`
+            // provider too, whose members are in `/proxies`; without the list, every name is
+            // tested there.
+            let owners: HashMap<String, String> = client
+                .proxy_providers()
+                .await
+                .unwrap_or_default()
+                .into_values()
+                .filter(|provider| provider.vehicle != Vehicle::Compatible)
+                .flat_map(|provider| {
+                    provider
+                        .proxies
+                        .into_iter()
+                        .map(move |proxy| (proxy.name, provider.name.clone()))
+                })
+                .collect();
             join_all(names.into_iter().map(|name| {
-                let (client, test, replies, permits) = (&client, &test, &replies, &permits);
+                let (client, test, replies, permits, owners) =
+                    (&client, &test, &replies, &permits, &owners);
                 async move {
                     let _permit = permits.acquire().await;
-                    let delay = client
-                        .proxy_delay(&name, test)
-                        .await
-                        .ok()
-                        .map(|delay| delay.delay);
+                    let delay = match owners.get(&name) {
+                        Some(provider) => client.provider_proxy_delay(provider, &name, test).await,
+                        None => client.proxy_delay(&name, test).await,
+                    }
+                    .ok()
+                    .map(|delay| delay.delay);
                     let at = jiff::Timestamp::now();
                     let _ = replies.send(Event::Delay { name, delay, at });
                 }

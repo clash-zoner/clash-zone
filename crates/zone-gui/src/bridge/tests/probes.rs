@@ -1,6 +1,7 @@
 //! What the worker measures through the core: delay tests, unlock checks and exit-IP lookups.
 
 use std::{
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -8,10 +9,14 @@ use std::{
     time::Duration,
 };
 
-use tokio::{io::AsyncReadExt as _, net::TcpListener, task::JoinHandle};
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::TcpListener,
+    task::JoinHandle,
+};
 use zone_core::{
-    AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, CoreState, Settings,
-    UnlockCache, UnlockRoute, UnlockService,
+    AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, CoreState, ProfileStore,
+    Settings, UnlockCache, UnlockRoute, UnlockService,
 };
 
 use super::{Answers, FakeCore, free_port, start};
@@ -248,6 +253,98 @@ async fn delay_answers(
     }
     results.sort();
     results
+}
+
+/// A page on loopback that answers every request with 204, to test delays against.
+async fn generate_204() -> (String, JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/generate_204", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut request = [0; 1024];
+                let _ = stream.read(&mut request).await;
+                let _ = stream
+                    .write_all(
+                        b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    )
+                    .await;
+            });
+        }
+    });
+    (url, task)
+}
+
+/// mihomo leaves the nodes of a proxy provider out of `/proxies`, so `/proxies/{name}/delay`
+/// does not find them; the provider's own endpoint tests them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_provider_node_is_tested_through_its_provider() {
+    let Some(binary) = std::env::var_os("MIHOMO_BIN").map(PathBuf::from) else {
+        eprintln!("MIHOMO_BIN is unset; skipping");
+        return;
+    };
+    let (url, target) = generate_204().await;
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    Settings {
+        core: CoreSettings {
+            source: CoreSource::Managed {
+                binary: Some(binary),
+            },
+            mixed_port: free_port(),
+            unlock_port: free_port(),
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+    let profiles = ProfileStore::open(paths.clone()).unwrap();
+    let profile = profiles
+        .add_local(
+            "Providers",
+            &format!(
+                "proxies:\n  - {{ name: static-a, type: direct }}\n\
+                 proxy-providers:\n  sub:\n    type: inline\n    payload:\n      - {{ name: provided-a, type: direct }}\n\
+                 proxy-groups:\n  - {{ name: auto, type: url-test, proxies: [static-a], use: [sub], url: '{url}', interval: 3600 }}\n\
+                 rules:\n  - MATCH,DIRECT\n"
+            ),
+        )
+        .unwrap();
+    profiles.set_active(&profile.id).unwrap();
+    let (worker, mut window) = start(&paths).await;
+    let names = vec!["static-a".to_owned(), "provided-a".to_owned()];
+    let script = async {
+        window
+            .until(|event| matches!(event, Event::Core(CoreState::Running { .. })))
+            .await;
+        window
+            .commands
+            .send(Command::TestDelay(DelayTarget::Group {
+                group: "auto".into(),
+                members: names.clone(),
+            }))
+            .unwrap();
+        delay_answers(&mut window, &names).await
+    };
+    let (finished, results) = tokio::join!(worker, script);
+    target.abort();
+    assert_eq!(
+        (
+            finished.is_ok(),
+            results
+                .into_iter()
+                .map(|(name, delay)| (name, delay.is_some()))
+                .collect::<Vec<_>>()
+        ),
+        (
+            true,
+            vec![
+                ("provided-a".to_owned(), true),
+                ("static-a".to_owned(), true)
+            ]
+        )
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
