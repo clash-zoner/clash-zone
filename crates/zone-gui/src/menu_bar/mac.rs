@@ -2,7 +2,7 @@
 //! but has no status-item API, so the menu is built with AppKit directly; shortcuts go through
 //! `global-hotkey`, whose events arrive on that same run loop.
 //!
-//! Not built or run on Linux; written from scratch for this app; it is not built or run on Linux.
+//! Written from scratch for this app; it is not built or run on Linux.
 
 // The workspace denies unsafe code; AppKit has no safe binding for what this module needs:
 // - `define_class!`: subclassing `NSObject` (`unsafe(super)`), exporting `pick:` to the

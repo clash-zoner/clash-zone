@@ -36,10 +36,8 @@
 Build `zone-gui` controls from gpui-kit's components themed by `zone-gui/src/palette.rs`. Don't
 hand-roll a control the kit already has, and don't restyle one at a single call site.
 
-***REMOVED***
-***REMOVED***
-
-- Colors come from `cx.theme()`, never hex in a view. `zone-gui/src/palette.rs` maps the app's design tokens onto the kit:
+- Colors come from `cx.theme()`, never hex in a view. `zone-gui/src/palette.rs` maps the app's
+  design tokens onto the kit:
   `background` and `popover` = canvas, `muted` = surface-soft, `accent` = surface-card (also the
   hovered or highlighted row), `border` and `input` = hairline, `primary` = coral. Add a missing
   mapping there.

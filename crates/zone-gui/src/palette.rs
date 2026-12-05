@@ -4,7 +4,6 @@
 //! (also a hovered row), `border` and `input` the hairline, and `primary` the coral, or the
 //! user's chosen color. The sidebar's selected row, `sidebar_accent`, is the canvas: the sidebar
 //! lies on the soft surface, where a surface-card box would barely show in dark mode.
-
 use gpui_kit::{App, Hsla, component::Theme, rgb};
 
 /// The app's coral, and its pressed shade.

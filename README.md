@@ -101,10 +101,10 @@ Observed with mihomo 1.19.34:
 ## Memory
 
 `cargo xtask memcmp` sums memory over an app's process tree with the mihomo core left out. Every
-figure is the median of five runs of 20 one-second samples, with the release build on an Intel
-Lunar Lake GPU (Vulkan).
+figure is the median of five runs of 20 one-second samples, with the release build on a laptop
+SoC's integrated GPU (Vulkan).
 
-On the GNOME Wayland desktop, against the clash-verge-rev instance that was running there:
+On a GNOME Wayland desktop, against the clash-verge-rev instance that was running there:
 
 | | PSS | RSS | CPU | Wakeups |
 |---|---|---|---|---|
@@ -121,7 +121,7 @@ The conditions differ, so read it as an order of magnitude:
   instance, about two hours old, with a real subscription and its webview loaded.
 - Closing the window saves under 1 MB: GPUI keeps its GPU context while the app runs.
 
-The pages under load, driven by a virtual pointer in a headless sway on the same GPU, with a
+The pages under load, driven by a virtual pointer in a headless sway on that GPU, with a
 synthetic 300-node subscription active (two select groups, nodes on closed local ports):
 
 | | PSS | RSS | CPU | Wakeups |
@@ -144,8 +144,8 @@ and the stripped binary from 53.9 to 50.0 MB, of which 38.2 MB is code.
 
 GPUI's wgpu loads every installed Vulkan driver while it looks for an adapter. On NixOS, where
 Mesa installs them all, limiting the loader to the GPU's own driver (`VK_DRIVER_FILES` pointing at
-`intel_icd.x86_64.json`) saved 4–8 MB RSS in two runs. The app does not set it: the right file
-depends on the machine.
+the matching ICD) saved 4–8 MB RSS in two runs. The app does not set it: the right file depends on
+the machine.
 
 ## Known limits
 
