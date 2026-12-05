@@ -16,8 +16,8 @@ mod overlap;
 /// and let go again; `Err` names the first clash or the first port that is taken.
 ///
 /// `held` are the listeners of the config a running core has loaded, empty before a start. A
-/// reload closes and opens those ports itself, so a port and transport one of them holds is not
-/// bound here, where it would only find the core. The clash between two listeners of the new
+/// reload closes and opens those ports itself, so a port and transport one of them holds on an
+/// overlapping address is not bound here, where it would only find the core. The clash between two listeners of the new
 /// config is looked for first, held or not: no bind finds it, and the core only logs it.
 pub(crate) fn check(listeners: &[Listener], held: &[Listener]) -> Result<(), String> {
     overlap::conflict(listeners)?;
@@ -32,9 +32,11 @@ pub(crate) fn check(listeners: &[Listener], held: &[Listener]) -> Result<(), Str
             )),
             SocketAddr::V4(_) | SocketAddr::V6(_) => None,
         };
+        // Only a binding the running core holds is skipped: the same port and transport on an
+        // overlapping address. The same port on a disjoint address is a new binding.
         let free = |transport: &&Transport| {
             !held.iter().any(|holder| {
-                holder.address.port() == listener.address.port()
+                overlap::overlap(holder.address, listener.address)
                     && holder.transports.contains(transport)
             })
         };
@@ -108,6 +110,37 @@ mod tests {
                 Ok(()),
                 Err(format!(
                     "UDP port {udp_port} is not available (listener q on 127.0.0.1): {taken}"
+                )),
+            ]
+        );
+    }
+
+    /// The running core holds its listener on `127.0.0.1:port`, which a reload that keeps it there
+    /// may not bind. Moved to `127.0.0.2` on the same port, it is a new binding the core does not
+    /// hold, so it is checked, and another program there is named.
+    #[test]
+    fn a_held_port_exempts_only_the_addresses_the_core_holds() {
+        // Stands in for the running core on 127.0.0.1, and for another program on 127.0.0.2.
+        let core = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = core.local_addr().unwrap().port();
+        let _other = TcpListener::bind(("127.0.0.2", port)).unwrap();
+        let config = |listen: &str| {
+            listeners(&format!(
+                "listeners:\n  - {{ name: own, type: http, port: {port}, listen: {listen} }}\n"
+            ))
+            .unwrap()
+        };
+        let held = config("127.0.0.1");
+        let taken = TcpListener::bind(("127.0.0.2", port)).unwrap_err();
+        assert_eq!(
+            [
+                check(&config("127.0.0.1"), &held),
+                check(&config("127.0.0.2"), &held),
+            ],
+            [
+                Ok(()),
+                Err(format!(
+                    "port {port} is not available (listener own on 127.0.0.2): {taken}"
                 )),
             ]
         );

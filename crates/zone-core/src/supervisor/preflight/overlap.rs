@@ -8,7 +8,7 @@ use crate::runtime::{Listener, Transport};
 
 /// Whether sockets bound on `first` and `second` take the same connections: the same port, and
 /// either the same address or one of them every interface, which covers any address of its port.
-fn overlap(first: SocketAddr, second: SocketAddr) -> bool {
+pub(super) fn overlap(first: SocketAddr, second: SocketAddr) -> bool {
     first.port() == second.port()
         && (first.ip() == second.ip()
             || first.ip().is_unspecified()
