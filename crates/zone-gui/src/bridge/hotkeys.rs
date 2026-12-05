@@ -8,9 +8,7 @@
 use std::time::Duration;
 
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
-#[cfg(target_os = "linux")]
-use rust_i18n::t;
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::{UnboundedSender, error::SendError};
 use zone_core::HotkeySettings;
 
 use super::shortcuts::{Registered, Unbound};
@@ -26,30 +24,7 @@ pub(crate) enum Action {
 }
 
 impl Action {
-    const ALL: [Self; 2] = [Self::ToggleWindow, Self::ToggleSystemProxy];
-
-    /// The id the portal knows the shortcut by.
-    #[cfg(target_os = "linux")]
-    const fn id(self) -> &'static str {
-        match self {
-            Self::ToggleWindow => "toggle-window",
-            Self::ToggleSystemProxy => "toggle-system-proxy",
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    fn from_id(id: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|action| action.id() == id)
-    }
-
-    /// What the portal's consent dialog calls the shortcut.
-    #[cfg(target_os = "linux")]
-    fn description(self) -> String {
-        match self {
-            Self::ToggleWindow => t!("hotkey.toggle_window").into(),
-            Self::ToggleSystemProxy => t!("hotkey.toggle_system_proxy").into(),
-        }
-    }
+    pub(super) const ALL: [Self; 2] = [Self::ToggleWindow, Self::ToggleSystemProxy];
 
     /// The shortcuts `settings` set, with their accelerators.
     pub(crate) fn bound(settings: &HotkeySettings) -> Vec<(Self, String)> {
@@ -82,25 +57,6 @@ pub(super) enum Report {
     Unbound(Vec<Unbound>),
 }
 
-/// `Ctrl+Alt+P` in the portal's trigger syntax: `CTRL+ALT+p` (modifiers upper-case, `LOGO` for
-/// the Super key, keys as XKB names).
-#[cfg(target_os = "linux")]
-fn portal_trigger(accelerator: &str) -> String {
-    accelerator
-        .split('+')
-        .map(str::trim)
-        .map(|token| match token.to_ascii_uppercase().as_str() {
-            "CTRL" | "CONTROL" => "CTRL".to_owned(),
-            "ALT" | "OPTION" => "ALT".to_owned(),
-            "SHIFT" => "SHIFT".to_owned(),
-            "SUPER" | "META" | "CMD" | "COMMAND" | "LOGO" => "LOGO".to_owned(),
-            _ if token.chars().count() == 1 => token.to_ascii_lowercase(),
-            _ => token.to_owned(),
-        })
-        .collect::<Vec<_>>()
-        .join("+")
-}
-
 /// The registered shortcuts; dropping this releases them.
 pub(super) struct Hotkeys {
     /// Where presses, and shortcuts that could not be registered, are reported.
@@ -110,21 +66,13 @@ pub(super) struct Hotkeys {
 
 enum Registration {
     None,
-    /// A portal session for these shortcuts. Binding them again asks the user again, so it is
-    /// kept while they stay.
-    Portal(HotkeySettings, tokio::task::JoinHandle<()>),
+    /// The task that holds these shortcuts in a portal session (`bridge::portal`), which takes
+    /// each change of them. Binding them again asks the user again, so they are sent only when
+    /// they change. It closes its session and ends once this sender is gone.
+    Portal(HotkeySettings, UnboundedSender<Vec<(Action, String)>>),
     /// The thread that grabs the keys, which takes each change of the shortcuts. It ends, and
     /// releases its grabs, once this sender is gone.
     Grabs(std::sync::mpsc::Sender<Vec<(Action, String)>>),
-}
-
-impl Drop for Registration {
-    fn drop(&mut self) {
-        match self {
-            Self::Portal(_, task) => task.abort(),
-            Self::None | Self::Grabs(_) => {}
-        }
-    }
 }
 
 impl Hotkeys {
@@ -143,24 +91,30 @@ impl Hotkeys {
         let bound = Action::bound(settings);
         let wayland =
             std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty());
-        let next = match (&self.registration, wayland, cfg!(target_os = "linux")) {
+        let next = match (&mut self.registration, wayland, cfg!(target_os = "linux")) {
             (_, _, false) => return,
             (Registration::Portal(current, _), true, true) if current == settings => return,
+            (Registration::Portal(current, changes), true, true) => match changes.send(bound) {
+                Ok(()) => {
+                    current.clone_from(settings);
+                    return;
+                }
+                // Refused only once the task ended, which it does when there was no portal: it
+                // is tried again.
+                Err(SendError(bound)) => {
+                    Registration::Portal(settings.clone(), portal(bound, self.reports.clone()))
+                }
+            },
             (Registration::Grabs(changes), false, true) => {
                 // Refused only once the thread ended, which it does when there is no display.
                 let _ = changes.send(bound);
                 return;
             }
-            (
-                Registration::None | Registration::Portal(..) | Registration::Grabs(_),
-                true,
-                true,
-            ) => match bound.is_empty() {
+            (Registration::None | Registration::Grabs(_), true, true) => match bound.is_empty() {
                 true => Registration::None,
-                false => Registration::Portal(
-                    settings.clone(),
-                    tokio::spawn(portal(bound, self.reports.clone())),
-                ),
+                false => {
+                    Registration::Portal(settings.clone(), portal(bound, self.reports.clone()))
+                }
             },
             (Registration::None | Registration::Portal(..), false, true) => {
                 match bound.is_empty() {
@@ -173,46 +127,31 @@ impl Hotkeys {
     }
 }
 
+/// The task that holds the shortcuts in sessions of the desktop's GlobalShortcuts portal, starting
+/// with `bound`; it takes each change from the sender this returns.
 #[cfg(target_os = "linux")]
-async fn portal(bound: Vec<(Action, String)>, reports: UnboundedSender<Report>) {
-    use ashpd::desktop::{
-        CreateSessionOptions,
-        global_shortcuts::{BindShortcutsOptions, GlobalShortcuts, NewShortcut},
-    };
-    use futures_util::StreamExt as _;
-
-    let outcome: Result<(), ashpd::Error> = async {
-        let portal = GlobalShortcuts::new().await?;
-        let session = portal
-            .create_session(CreateSessionOptions::default())
-            .await?;
-        let shortcuts: Vec<NewShortcut> = bound
-            .iter()
-            .map(|(action, accelerator)| {
-                NewShortcut::new(action.id(), action.description())
-                    .preferred_trigger(portal_trigger(accelerator).as_str())
-            })
-            .collect();
-        portal
-            .bind_shortcuts(&session, &shortcuts, None, BindShortcutsOptions::default())
-            .await?
-            .response()?;
-        let mut activated = portal.receive_activated().await?;
-        while let Some(press) = activated.next().await {
-            if let Some(action) = Action::from_id(press.shortcut_id()) {
-                let _ = reports.send(Report::Pressed(action));
-            }
+fn portal(
+    bound: Vec<(Action, String)>,
+    reports: UnboundedSender<Report>,
+) -> UnboundedSender<Vec<(Action, String)>> {
+    let (changes, changed) = tokio::sync::mpsc::unbounded_channel();
+    let _ = changes.send(bound);
+    tokio::spawn(async move {
+        match ashpd::desktop::global_shortcuts::GlobalShortcuts::new().await {
+            Ok(portal) => super::portal::serve(portal, changed, reports).await,
+            Err(error) => tracing::warn!(%error, "global shortcuts are unavailable"),
         }
-        Ok(())
-    }
-    .await;
-    if let Err(error) = outcome {
-        tracing::warn!(%error, "global shortcuts are unavailable");
-    }
+    });
+    changes
 }
 
 #[cfg(not(target_os = "linux"))]
-async fn portal(_: Vec<(Action, String)>, _: UnboundedSender<Report>) {}
+fn portal(
+    _: Vec<(Action, String)>,
+    _: UnboundedSender<Report>,
+) -> UnboundedSender<Vec<(Action, String)>> {
+    tokio::sync::mpsc::unbounded_channel().0
+}
 
 /// X11 key grabs on a thread of their own, which blocks while it waits for presses. Every change
 /// goes through its one manager, whose grabs are its own.
@@ -268,15 +207,6 @@ mod tests {
 
     use super::*;
     use crate::bridge::shortcuts::Why;
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn portal_triggers() {
-        assert_eq!(
-            ["Ctrl+Alt+P", "super+shift+F5", "Control + Option + k"].map(portal_trigger),
-            ["CTRL+ALT+p", "LOGO+SHIFT+F5", "CTRL+ALT+k"].map(String::from)
-        );
-    }
 
     #[test]
     fn only_set_shortcuts_bind() {

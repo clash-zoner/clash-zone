@@ -11,6 +11,8 @@ mod handle;
 mod hotkeys;
 #[cfg(target_os = "macos")]
 pub(crate) use hotkeys::Action as Shortcut;
+#[cfg(target_os = "linux")]
+mod portal;
 mod protocol;
 mod replies;
 mod schedule;
