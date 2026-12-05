@@ -96,12 +96,14 @@ mod tests {
             )
         };
         let udp_port = port_of(udp.local_addr());
+        // The system's own words for a taken port: its errno differs between Linux and macOS.
+        let taken = UdpSocket::bind(("127.0.0.1", udp_port)).unwrap_err();
         assert_eq!(
             [verdict(port_of(tcp.local_addr())), verdict(udp_port)],
             [
                 Ok(()),
                 Err(format!(
-                    "UDP port {udp_port} is not available (listener q on 127.0.0.1): Address already in use (os error 98)"
+                    "UDP port {udp_port} is not available (listener q on 127.0.0.1): {taken}"
                 )),
             ]
         );
