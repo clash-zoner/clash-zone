@@ -274,6 +274,9 @@ impl Store {
     /// A proxy's delay at `now`: a test running, else the result of the last test this app ran,
     /// else the last entry of mihomo's history. A measurement older than [`DELAY_FRESH_FOR`]
     /// counts as none.
+    ///
+    /// mihomo leaves the nodes of proxy providers out of `/proxies`; the history of such a node
+    /// comes with its provider, so it is read there when `/proxies` has no proxy of that name.
     pub fn delay(&self, name: &str, now: Timestamp) -> Option<DelayState> {
         let fresh = |at: Timestamp| now.duration_since(at) < DELAY_FRESH_FOR;
         let tested = self.delays.get(name).and_then(|entry| match *entry {
@@ -284,6 +287,12 @@ impl Store {
         tested.or_else(|| {
             self.proxies
                 .get(name)
+                .or_else(|| {
+                    self.proxy_providers
+                        .values()
+                        .flat_map(|provider| &provider.proxies)
+                        .find(|proxy| proxy.name == name)
+                })
                 .and_then(|proxy| proxy.history.last())
                 // mihomo writes RFC 3339 with an offset (`2026-12-03T20:17:22.147477694+08:00`);
                 // an entry whose time does not parse has no known age, so it is not shown.
@@ -465,6 +474,34 @@ mod tests {
                     None,
                 ],
             )
+        );
+    }
+
+    /// mihomo leaves a provider's nodes out of `/proxies`: their history comes with the
+    /// provider. A name that is in both is read from `/proxies`.
+    #[test]
+    fn a_provider_node_has_the_history_its_provider_reported() {
+        let store = Store {
+            proxies: proxies(),
+            proxy_providers: BTreeMap::from([(
+                "sub".to_owned(),
+                ProxyProvider {
+                    name: "sub".into(),
+                    vehicle: mihomo_client::Vehicle::Http,
+                    test_url: None,
+                    updated_at: MEASURED.into(),
+                    proxies: vec![
+                        proxy("provided", ProxyKind::Vmess, &[], &[90]),
+                        proxy("node", ProxyKind::Vmess, &[], &[55]),
+                    ],
+                    subscription: None,
+                },
+            )]),
+            ..Store::default()
+        };
+        assert_eq!(
+            ["provided", "node"].map(|name| store.delay(name, measured())),
+            [Some(DelayState::Measured(90)), Some(DelayState::Failed)]
         );
     }
 

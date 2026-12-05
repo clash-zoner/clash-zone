@@ -18,6 +18,7 @@ fn opening_asks_for_home_data_and_the_sidebar_meter(cx: &mut TestAppContext) {
         vec![
             Command::Refresh(Data::Configs),
             Command::Refresh(Data::Proxies),
+            Command::Refresh(Data::ProxyProviders),
             Command::Watch(Feed::Memory, Switch::On),
             Command::Watch(Feed::Traffic, Switch::On),
         ]

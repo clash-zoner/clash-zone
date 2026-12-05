@@ -16,8 +16,8 @@
 //! mihomo leaves the nodes of proxy providers out of `/proxies`, where `/proxies/{name}/delay`
 //! finds only static proxies and groups, so a provider's node is tested through the provider's
 //! own endpoint. Which provider owns a node is asked of the core being tested, once per test: the
-//! window loads providers only on the proxies page, and a config handed over since may have
-//! moved a node.
+//! window loads providers only when the home or proxies page opens, and a config handed over
+//! since may have moved a node.
 
 use std::{collections::HashMap, sync::Arc, time::Duration};
 

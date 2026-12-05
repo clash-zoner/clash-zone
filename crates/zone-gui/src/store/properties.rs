@@ -1,10 +1,11 @@
 //! A delay result counts until [`DELAY_FRESH_FOR`] has passed, to the nanosecond, both this app's
-//! own and the last entry of mihomo's history, whatever offset mihomo wrote that entry's time in.
+//! own and the last entry of mihomo's history, whatever offset mihomo wrote that entry's time in,
+//! and whether `/proxies` or a provider reported that history.
 
 use std::collections::{BTreeMap, HashMap};
 
 use jiff::{SignedDuration, Timestamp, tz::Offset};
-use mihomo_client::{DelayRecord, Proxy, ProxyKind};
+use mihomo_client::{DelayRecord, Proxy, ProxyKind, ProxyProvider, Vehicle};
 use proptest::prelude::*;
 
 use super::{DELAY_FRESH_FOR, DelayEntry, DelayState, Store};
@@ -38,6 +39,14 @@ enum Own {
     Failed,
 }
 
+/// Where mihomo reports the node: a static proxy is in `/proxies`, a provider's node only with
+/// its provider.
+#[derive(Debug, Clone, Copy)]
+enum Listed {
+    Proxies,
+    Provider,
+}
+
 /// mihomo's proxy entry with one history record.
 fn node(time: String, delay: u16) -> Proxy {
     Proxy {
@@ -65,7 +74,7 @@ proptest! {
     })]
 
     /// The proxy shows its own result while that is fresh, else mihomo's last record while that
-    /// is fresh, else nothing.
+    /// is fresh, wherever mihomo listed the node, else nothing.
     #[test]
     fn a_delay_counts_until_thirty_minutes_pass(
         now in timestamp(),
@@ -74,16 +83,32 @@ proptest! {
             prop_oneof![(1..2000_u16).prop_map(Own::Measured), Just(Own::Failed)],
         )),
         history in proptest::option::of((age(), offset(), 0..2000_u16)),
+        listed in prop_oneof![Just(Listed::Proxies), Just(Listed::Provider)],
     ) {
         let fresh = |age: SignedDuration| age < DELAY_FRESH_FOR;
+        let reported = history.map(|(age, offset, delay)| {
+            node((now - age).display_with_offset(offset).to_string(), delay)
+        });
+        let (proxies, provided) = match listed {
+            Listed::Proxies => (reported, None),
+            Listed::Provider => (None, reported),
+        };
         let store = Store {
-            proxies: history
-                .iter()
-                .map(|(age, offset, delay)| {
-                    let time = (now - *age).display_with_offset(*offset).to_string();
-                    ("node".to_owned(), node(time, *delay))
-                })
+            proxies: proxies
+                .into_iter()
+                .map(|node| ("node".to_owned(), node))
                 .collect(),
+            proxy_providers: BTreeMap::from([(
+                "sub".to_owned(),
+                ProxyProvider {
+                    name: "sub".into(),
+                    vehicle: Vehicle::Http,
+                    test_url: None,
+                    updated_at: now.to_string(),
+                    proxies: provided.into_iter().collect(),
+                    subscription: None,
+                },
+            )]),
             delays: own
                 .iter()
                 .map(|(age, own)| {

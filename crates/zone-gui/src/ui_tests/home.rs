@@ -2,7 +2,10 @@ use std::{collections::BTreeMap, time::Duration};
 
 use gpui_kit::TestAppContext;
 use jiff::tz::TimeZone;
-use mihomo_client::{Configs, DelayRecord, LogLevel, Memory, Mode, Proxy, ProxyKind, Traffic, Tun};
+use mihomo_client::{
+    Configs, DelayRecord, LogLevel, Memory, Mode, Proxy, ProxyKind, ProxyProvider, Traffic, Tun,
+    Vehicle,
+};
 use zone_core::{
     CoreState, IpInfo, Profile, ProfileSource, Settings, SubscriptionUsage, Switch, UpdatePolicy,
 };
@@ -338,6 +341,40 @@ fn the_proxy_card_tests_the_selected_node(cx: &mut TestAppContext) {
             Some("Testing…".to_owned()),
             Some("85 ms".to_owned()),
         )
+    );
+}
+
+/// The node a group uses can come from a provider, which mihomo leaves out of `/proxies`: its
+/// history comes with the provider.
+#[gpui_kit::test]
+fn the_proxy_card_shows_the_delay_a_provider_reported_for_its_node(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.receive(running());
+    ui.receive(Event::Proxies(BTreeMap::from([
+        (
+            "GLOBAL".into(),
+            proxy("GLOBAL", ProxyKind::Selector, None, &["Auto"], &[]),
+        ),
+        (
+            "Auto".into(),
+            proxy("Auto", ProxyKind::UrlTest, Some("node"), &["node"], &[]),
+        ),
+    ])));
+    let before = label(&mut ui, "home-proxy-delay");
+    ui.receive(Event::ProxyProviders(BTreeMap::from([(
+        "sub".into(),
+        ProxyProvider {
+            name: "sub".into(),
+            vehicle: Vehicle::Http,
+            test_url: None,
+            updated_at: jiff::Timestamp::now().to_string(),
+            proxies: vec![proxy("node", ProxyKind::Shadowsocks, None, &[], &[95])],
+            subscription: None,
+        },
+    )])));
+    assert_eq!(
+        (before, label(&mut ui, "home-proxy-delay")),
+        (Some("—".to_owned()), Some("95 ms".to_owned()))
     );
 }
 

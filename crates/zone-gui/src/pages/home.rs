@@ -43,8 +43,9 @@ pub fn feeds(_store: &Store) -> Vec<Feed> {
 
 /// What to load when the page opens. The exit IP is not asked for here: the card looks it up
 /// itself once the core answers, because this has no store to see whether it is already known.
+/// The providers carry the delay history of the proxy card's node when a provider supplies it.
 pub fn on_enter(commands: &Commands) {
-    [Data::Configs, Data::Proxies]
+    [Data::Configs, Data::Proxies, Data::ProxyProviders]
         .into_iter()
         .for_each(|data: Data| commands.send(Command::Refresh(data)));
 }
