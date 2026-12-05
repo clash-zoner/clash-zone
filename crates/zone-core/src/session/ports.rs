@@ -30,7 +30,8 @@ impl Session {
             Err(error) => {
                 tracing::debug!(%error, "the core does not answer; taking the settings' mixed port");
                 // The configs the app hands a core leave `bind-address` at its default, every
-                // interface.
+                // interface, unless the profile or its overlay sets one; a core that does not
+                // answer cannot say.
                 let core = &self.settings.core;
                 Ok((core.mixed_port, Accepts::from_core(core.allow_lan, "*")))
             }
@@ -43,7 +44,8 @@ impl Session {
     }
 
     /// Where this machine reaches the core's mixed listener: `127.0.0.1` for a managed core and
-    /// one attached over a unix socket; for one attached over HTTP the host it is attached at
+    /// one attached over a unix socket, or the one address they bind when LAN access is on and
+    /// a profile or overlay set one; for one attached over HTTP the host it is attached at
     /// (or the address it binds), provided it accepts LAN connections or is on this machine.
     /// Fails with [`SessionError::CoreNotReachable`] for a core on another machine that does
     /// not, so that nothing is pointed at an unrelated local port.

@@ -1,9 +1,9 @@
 //! Which host of the core this machine reaches its listeners at.
 //!
-//! A managed core and one attached over a unix socket run on this machine, and the app's own
-//! listeners are on `127.0.0.1`. One attached over HTTP may run on another: its listeners are
-//! reachable from here only if the core accepts LAN connections, and then at the address it
-//! binds, or at the host the app attached to when it binds every interface.
+//! A managed core and one attached over a unix socket run on this machine: their listeners are on
+//! `127.0.0.1`, or with LAN access on at the address they bind. One attached over HTTP may run on
+//! another: its listeners are reachable from here only if the core accepts LAN connections, and
+//! then at the address it binds, or at the host the app attached to when it binds every interface.
 
 use std::net::{IpAddr, Ipv4Addr};
 
@@ -40,12 +40,22 @@ impl Accepts {
 /// from `accepts`, or [`SessionError::CoreNotReachable`] when this machine cannot connect to it.
 pub(super) fn host(source: &CoreSource, accepts: &Accepts) -> Result<String, SessionError> {
     let loopback = Ipv4Addr::LOCALHOST.to_string();
+    // The one address the listeners are bound to, when they accept the LAN on one: anything else
+    // (`*`, empty, an unspecified address, a name mihomo cannot bind) opens every interface.
+    let bound = match accepts {
+        Accepts::ThisMachine => None,
+        Accepts::Lan { bind_address } => bind_address
+            .parse::<IpAddr>()
+            .ok()
+            .filter(|address| !address.is_unspecified())
+            .map(|address| address.to_string()),
+    };
     match source {
         CoreSource::Managed { .. }
         | CoreSource::Attach {
             endpoint: AttachEndpoint::Unix { .. },
             ..
-        } => Ok(loopback),
+        } => Ok(bound.unwrap_or(loopback)),
         CoreSource::Attach {
             endpoint: AttachEndpoint::Http { url, .. },
             ..
@@ -62,11 +72,7 @@ pub(super) fn host(source: &CoreSource, accepts: &Accepts) -> Result<String, Ses
                 });
             match (accepts, attached) {
                 (Accepts::ThisMachine, Some((_, true))) => Ok(loopback),
-                (Accepts::Lan { bind_address }, Some((host, _))) => Ok(bind_address
-                    .parse::<IpAddr>()
-                    .ok()
-                    .filter(|address| !address.is_unspecified())
-                    .map_or(host, |address| address.to_string())),
+                (Accepts::Lan { .. }, Some((host, _))) => Ok(bound.unwrap_or(host)),
                 (Accepts::ThisMachine, Some((host, false))) => {
                     Err(SessionError::CoreNotReachable { host })
                 }
@@ -133,6 +139,11 @@ mod tests {
                 shown(&http("http://192.168.1.20:9090"), &lan("0.0.0.0")),
                 shown(&http("http://nas.lan:9090"), &lan("10.0.0.7")),
                 shown(&http("http://[fd00::1]:9090"), &lan("::")),
+                shown(&CoreSource::default(), &lan("127.0.0.2")),
+                shown(&socket, &lan("127.0.0.2")),
+                shown(&CoreSource::default(), &lan("*")),
+                shown(&CoreSource::default(), &lan("")),
+                shown(&socket, &lan("0.0.0.0")),
             ],
             [
                 Ok("127.0.0.1".to_owned()),
@@ -149,6 +160,11 @@ mod tests {
                 Ok("192.168.1.20".to_owned()),
                 Ok("10.0.0.7".to_owned()),
                 Ok("fd00::1".to_owned()),
+                Ok("127.0.0.2".to_owned()),
+                Ok("127.0.0.2".to_owned()),
+                Ok("127.0.0.1".to_owned()),
+                Ok("127.0.0.1".to_owned()),
+                Ok("127.0.0.1".to_owned()),
             ]
         );
     }
