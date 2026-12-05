@@ -16,7 +16,7 @@ use super::{
     fixture_server::{FixtureServer, ok, respond},
     *,
 };
-use crate::{AppPaths, DeepLink, ProfileSettings};
+use crate::{AppPaths, DeepLink, ProfileSettings, ProxyAddress};
 
 const START: u64 = 1_700_000_000;
 const CONFIG: &str = "proxies:\n  - {name: hk, type: ss, server: 1.2.3.4, port: 443, cipher: aes-128-gcm, password: x}\n";
@@ -365,7 +365,7 @@ async fn a_failed_direct_fetch_is_retried_through_the_mixed_port() {
             &url,
             ProfileName::Announced,
             &settings(),
-            FetchRoute::ThenViaMixedPort(proxy.addr.port()),
+            FetchRoute::ThenViaMixedPort(ProxyAddress::loopback(proxy.addr.port())),
         )
         .await
         .unwrap();
@@ -400,14 +400,14 @@ async fn download_errors_name_both_attempts_but_never_the_url() {
             &url,
             ProfileName::Announced,
             &settings(),
-            FetchRoute::ThenViaMixedPort(dead_end),
+            FetchRoute::ThenViaMixedPort(ProxyAddress::loopback(dead_end)),
         )
         .await
         .unwrap_err();
 
     assert!(matches!(direct, ProfileError::Request(_)), "{direct}");
     assert!(
-        matches!(both, ProfileError::FallbackFailed { port, .. } if port == dead_end),
+        matches!(both, ProfileError::FallbackFailed { ref proxy, .. } if *proxy == ProxyAddress::loopback(dead_end)),
         "{both}"
     );
     let messages = [direct.to_string(), both.to_string()];

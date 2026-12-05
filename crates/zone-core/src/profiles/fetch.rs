@@ -3,6 +3,8 @@ use std::time::Duration;
 use reqwest::{Client, Proxy, header::HeaderMap};
 use url::Url;
 
+use crate::ProxyAddress;
+
 use super::{ProfileError, SubscriptionUsage, headers, validate::validate};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -10,19 +12,19 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
 
 /// How to reach a subscription server.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FetchRoute {
     /// Connect directly, ignoring any proxy configured in the environment.
     Direct,
-    /// Connect directly; if that fails, retry through the app's own mixed port on `127.0.0.1`.
-    ThenViaMixedPort(u16),
+    /// Connect directly; if that fails, retry through the core's mixed listener at this address.
+    ThenViaMixedPort(ProxyAddress),
 }
 
 /// One attempt at reaching the server.
 #[derive(Debug, Clone, Copy)]
-enum Hop {
+enum Hop<'a> {
     Direct,
-    ViaMixedPort(u16),
+    ViaMixedPort(&'a ProxyAddress),
 }
 
 /// A downloaded, validated subscription and the metadata its response headers announced.
@@ -55,18 +57,18 @@ pub(super) async fn fetch_subscription(
 ) -> Result<Subscription, ProfileError> {
     let (response_headers, body) = match route {
         FetchRoute::Direct => download(url, user_agent, Hop::Direct).await?,
-        FetchRoute::ThenViaMixedPort(port) => match download(url, user_agent, Hop::Direct).await {
+        FetchRoute::ThenViaMixedPort(proxy) => match download(url, user_agent, Hop::Direct).await {
             Ok(response) => response,
             Err(direct) => {
                 tracing::warn!(
                     host = url.host_str().unwrap_or_default(),
-                    port,
-                    "direct download failed ({direct}); retrying through the local proxy"
+                    %proxy,
+                    "direct download failed ({direct}); retrying through the core's proxy"
                 );
-                download(url, user_agent, Hop::ViaMixedPort(port))
+                download(url, user_agent, Hop::ViaMixedPort(&proxy))
                     .await
                     .map_err(|proxied| ProfileError::FallbackFailed {
-                        port,
+                        proxy: proxy.clone(),
                         direct: direct.to_string(),
                         proxied: proxied.to_string(),
                     })?
@@ -102,7 +104,7 @@ pub(super) async fn fetch_subscription(
 async fn download(
     url: &Url,
     user_agent: &str,
-    hop: Hop,
+    hop: Hop<'_>,
 ) -> Result<(HeaderMap, Vec<u8>), ProfileError> {
     let request_error = |error: reqwest::Error| ProfileError::Request(error.without_url());
     let builder = Client::builder()
@@ -111,8 +113,8 @@ async fn download(
         .connect_timeout(CONNECT_TIMEOUT);
     let builder = match hop {
         Hop::Direct => builder.no_proxy(),
-        Hop::ViaMixedPort(port) => {
-            builder.proxy(Proxy::all(format!("http://127.0.0.1:{port}")).map_err(request_error)?)
+        Hop::ViaMixedPort(proxy) => {
+            builder.proxy(Proxy::all(proxy.http_url()).map_err(request_error)?)
         }
     };
     let mut response = builder

@@ -2,6 +2,8 @@ use std::io;
 
 use reqwest::StatusCode;
 
+use crate::ProxyAddress;
+
 use super::ProfileId;
 
 /// Why a profile operation failed.
@@ -32,11 +34,11 @@ pub enum ProfileError {
     #[error("the subscription server answered {0}")]
     Status(StatusCode),
     #[error(
-        "the subscription could not be downloaded ({direct}), and neither through the local \
-         proxy on port {port} ({proxied})"
+        "the subscription could not be downloaded ({direct}), and neither through the core's \
+         proxy at {proxy} ({proxied})"
     )]
     FallbackFailed {
-        port: u16,
+        proxy: ProxyAddress,
         direct: String,
         proxied: String,
     },

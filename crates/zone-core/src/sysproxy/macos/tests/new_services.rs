@@ -35,7 +35,7 @@ fn ethernet() -> MacosServiceSnapshot {
 
 fn proxy(port: u16) -> ManualProxy {
     ManualProxy {
-        port,
+        address: ProxyAddress::loopback(port),
         bypass: vec!["localhost".to_owned()],
     }
 }

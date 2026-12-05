@@ -35,7 +35,7 @@ async fn an_enable_and_disable_cycle_restores_every_kind_of_proxy() {
     let dir = tempfile::tempdir().unwrap();
     let paths = AppPaths::at(dir.path());
     let proxy = ManualProxy {
-        port: 7890,
+        address: ProxyAddress::loopback(7890),
         bypass: vec!["localhost".to_owned()],
     };
     let services = services();
@@ -52,7 +52,7 @@ async fn an_enable_and_disable_cycle_restores_every_kind_of_proxy() {
             outcomes.push((empty_server, restoration, backend.snapshot().await.unwrap()));
             // A `networksetup` that refuses an empty server leaves the core's behind, turned off.
             let back = |saved: &MacosProxyEntry| match (empty_server, saved.host.as_str()) {
-                (EmptyServer::Refused, "") => off(PROXY_HOST, proxy.port),
+                (EmptyServer::Refused, "") => off(proxy.address.host(), proxy.address.port()),
                 (EmptyServer::Stored, _) | (EmptyServer::Refused, _) => saved.clone(),
             };
             expected.push((

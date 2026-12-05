@@ -16,7 +16,7 @@ use reqwest::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::error_chain::error_chain;
+use crate::{ProxyAddress, error_chain::error_chain};
 
 const CLASH_ZONE_USER_AGENT: &str = concat!("clash-zone/", env!("CARGO_PKG_VERSION"));
 
@@ -139,13 +139,10 @@ impl IpInfoClient {
         }
     }
 
-    /// The standard providers, reached through the core's mixed port on `127.0.0.1`.
-    pub fn through_mixed_port(mixed_port: u16) -> Result<Self, IpInfoError> {
+    /// The standard providers, reached through the core's mixed listener at `address`.
+    pub fn through_mixed_port(address: &ProxyAddress) -> Result<Self, IpInfoError> {
         let http = Client::builder()
-            .proxy(
-                Proxy::all(format!("http://127.0.0.1:{mixed_port}"))
-                    .map_err(IpInfoError::Client)?,
-            )
+            .proxy(Proxy::all(address.http_url()).map_err(IpInfoError::Client)?)
             .connect_timeout(Duration::from_secs(5))
             .build()
             .map_err(IpInfoError::Client)?;
@@ -322,7 +319,7 @@ mod tests {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             listener.local_addr().unwrap().port()
         };
-        let error = IpInfoClient::through_mixed_port(free_port)
+        let error = IpInfoClient::through_mixed_port(&ProxyAddress::loopback(free_port))
             .unwrap()
             .lookup()
             .await

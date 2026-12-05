@@ -108,8 +108,11 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::fake_http::{FakeRequest, FakeResponse, FakeServer};
     use crate::unlock::probe::PROBE_HOST;
+    use crate::{
+        ProxyAddress,
+        fake_http::{FakeRequest, FakeResponse, FakeServer},
+    };
 
     /// Plays every service's pages as seen from Hong Kong; the Gemini host never answers in time.
     fn hong_kong(request: &FakeRequest) -> FakeResponse {
@@ -229,7 +232,7 @@ mod tests {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             listener.local_addr().unwrap().port()
         };
-        let runner = UnlockRunner::new(Probe::through_port(free_port).unwrap());
+        let runner = UnlockRunner::new(Probe::through(&ProxyAddress::loopback(free_port)).unwrap());
         let result = runner.run_one(Service::Netflix).await;
         assert!(
             matches!(&result.status, Status::Unavailable(reason) if !reason.is_empty()),

@@ -13,8 +13,8 @@ use std::{
 use mihomo_client::{Configs, LogLevel, Mode, Tun};
 use zone_core::{
     AttachEndpoint, ConfigDelivery, CoreEvent, CoreSettings, CoreSource, CoreState,
-    DesktopIntegration, Insertions, Overlay, ProfileStore, Session, SessionError, Settings, Switch,
-    TunSettings, TunStack, UnlockRoute,
+    DesktopIntegration, Insertions, Overlay, ProfileStore, ProxyAddress, Session, SessionError,
+    Settings, Switch, TunSettings, TunStack, UnlockRoute,
 };
 
 use support::{attach_with, free_port, home, own_config_core, run_core};
@@ -149,7 +149,7 @@ async fn mode_and_settings_changes_reach_the_core_and_persist() {
             mode,
             port,
             Settings::load(&paths.settings_file()).unwrap(),
-            matches!(proxy, Err(SessionError::NoDesktopProxy(port)) if port == moved.core.mixed_port),
+            matches!(proxy, Err(SessionError::NoDesktopProxy(address)) if address == ProxyAddress::loopback(moved.core.mixed_port)),
         ),
         (Mode::Global, moved.core.mixed_port, moved, true)
     );
@@ -632,7 +632,7 @@ async fn the_system_proxy_points_at_the_port_an_attached_core_runs_its_own_confi
             session.settings().core.mixed_port == listening
         ),
         (
-            Err(SessionError::NoDesktopProxy(listening).to_string()),
+            Err(SessionError::NoDesktopProxy(ProxyAddress::loopback(listening)).to_string()),
             false
         )
     );
@@ -741,8 +741,16 @@ async fn settings_only_a_profile_carries_fail_on_an_attached_core_that_runs_its_
 async fn check_ports(session: &Session) -> [u16; 3] {
     [
         session.mixed_port().await.unwrap(),
-        session.probe_port(UnlockRoute::CoreRouting).await.unwrap(),
-        session.probe_port(UnlockRoute::ChosenNode).await.unwrap(),
+        session
+            .probe_address(UnlockRoute::CoreRouting)
+            .await
+            .unwrap()
+            .port(),
+        session
+            .probe_address(UnlockRoute::ChosenNode)
+            .await
+            .unwrap()
+            .port(),
     ]
 }
 

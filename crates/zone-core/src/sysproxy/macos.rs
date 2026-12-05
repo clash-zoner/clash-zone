@@ -28,9 +28,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{
-    Command, CommandRunner, ManualProxy, PROXY_HOST, SnapshotSaved, SysProxyError, SystemProxy,
-};
+use super::{Command, CommandRunner, ManualProxy, SnapshotSaved, SysProxyError, SystemProxy};
 
 /// The three proxies `networksetup` configures per service.
 #[derive(Debug, Clone, Copy)]
@@ -244,8 +242,8 @@ impl<R: CommandRunner> SystemProxy for MacosProxy<R> {
     ) -> Result<(), SysProxyError> {
         let entry = MacosProxyEntry {
             enabled: true,
-            host: PROXY_HOST.to_owned(),
-            port: proxy.port,
+            host: proxy.address.host().to_owned(),
+            port: proxy.address.port(),
         };
         let saved = &saved.snapshot().services;
         let services = self
@@ -289,7 +287,7 @@ mod tests {
     use super::super::{
         Restoration, disable_system_proxy, enable_system_proxy, runner::fake::FakeRunner,
     };
-    use crate::paths::AppPaths;
+    use crate::{ProxyAddress, paths::AppPaths};
 
     use super::*;
 
@@ -500,7 +498,7 @@ mod tests {
         let runner = desktop();
         let backend = MacosProxy::new(runner.clone());
         let proxy = ManualProxy {
-            port: 7890,
+            address: ProxyAddress::loopback(7890),
             bypass: vec!["localhost".to_owned(), "127.0.0.0/8".to_owned()],
         };
 
@@ -589,7 +587,7 @@ mod tests {
         let paths = AppPaths::at(dir.path());
         let backend = MacosProxy::new(Networksetup::new(&office(), EmptyServer::Stored));
         let proxy = ManualProxy {
-            port: 7890,
+            address: ProxyAddress::loopback(7890),
             bypass: vec!["localhost".to_owned()],
         };
 
@@ -622,7 +620,7 @@ mod tests {
         let paths = AppPaths::at(dir.path());
         let backend = MacosProxy::new(Networksetup::new(&office(), EmptyServer::Refused));
         let proxy = ManualProxy {
-            port: 7890,
+            address: ProxyAddress::loopback(7890),
             bypass: vec![],
         };
 

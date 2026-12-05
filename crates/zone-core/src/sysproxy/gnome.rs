@@ -10,9 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{
-    Command, CommandRunner, ManualProxy, PROXY_HOST, SnapshotSaved, SysProxyError, SystemProxy,
-};
+use super::{Command, CommandRunner, ManualProxy, SnapshotSaved, SysProxyError, SystemProxy};
 
 const PROXY: &str = "org.gnome.system.proxy";
 const HTTP: &str = "org.gnome.system.proxy.http";
@@ -115,8 +113,8 @@ impl<R: CommandRunner> SystemProxy for GnomeProxy<R> {
         proxy: &ManualProxy,
         _saved: SnapshotSaved<'_, GnomeSnapshot>,
     ) -> Result<(), SysProxyError> {
-        let host = quote(PROXY_HOST);
-        let port = proxy.port.to_string();
+        let host = quote(proxy.address.host());
+        let port = proxy.address.port().to_string();
         let bypass = format!(
             "[{}]",
             proxy
@@ -155,7 +153,7 @@ impl<R: CommandRunner> SystemProxy for GnomeProxy<R> {
 #[cfg(test)]
 mod tests {
     use super::super::{disable_system_proxy, enable_system_proxy, runner::fake::FakeRunner};
-    use crate::paths::AppPaths;
+    use crate::{ProxyAddress, paths::AppPaths};
 
     use super::*;
 
@@ -169,7 +167,7 @@ mod tests {
 
     fn manual() -> ManualProxy {
         ManualProxy {
-            port: 7890,
+            address: ProxyAddress::loopback(7890),
             bypass: vec!["localhost".to_owned(), "it's".to_owned()],
         }
     }

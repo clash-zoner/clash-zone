@@ -20,6 +20,8 @@ use std::{future::Future, io, path::PathBuf};
 
 use serde::{Serialize, de::DeserializeOwned};
 
+use crate::ProxyAddress;
+
 pub use desktop::{DesktopProxy, DesktopSnapshot};
 pub use gnome::{GnomeProxy, GnomeSetting, GnomeSnapshot};
 pub use guard::{
@@ -29,15 +31,13 @@ pub use kde::{KdeEntry, KdeProxy, KdeSnapshot};
 pub use macos::{MacosProxy, MacosProxyEntry, MacosServiceSnapshot, MacosSnapshot};
 pub use runner::{Command, CommandRunner, ProcessRunner};
 
-/// The proxy host: the app's own mihomo core always listens on loopback.
-pub const PROXY_HOST: &str = "127.0.0.1";
-
 /// The manual proxy the desktop is pointed at while the system proxy is on.
 ///
-/// HTTP, HTTPS and SOCKS all go to [`PROXY_HOST`] on `port`, mihomo's mixed port.
+/// HTTP, HTTPS and SOCKS all go to `address`, the core's mixed listener: loopback for a core on
+/// this machine, the core's own host for one attached on another.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManualProxy {
-    pub port: u16,
+    pub address: ProxyAddress,
     /// Hosts, domains and networks that go direct, in the desktop's own bypass syntax.
     pub bypass: Vec<String>,
 }

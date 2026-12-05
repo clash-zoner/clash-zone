@@ -5,6 +5,7 @@
 #![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used)]
 
+mod desktop;
 mod support;
 
 use std::{
@@ -18,21 +19,14 @@ use mihomo_client::LogLevel;
 use zone_core::{
     AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, DesktopIntegration,
     DesktopProxy, DesktopSnapshot, FetchRoute, GnomeProxy, GnomeSetting, GnomeSnapshot,
-    ManualProxy, ProcessRunner, ProfileId, ProfileName, ProfileSettings, ProfileStore, Session,
-    SessionError, Settings, Switch, SystemProxy, SystemProxySettings, enable_system_proxy,
+    ManualProxy, ProcessRunner, ProfileId, ProfileName, ProfileSettings, ProfileStore,
+    ProxyAddress, Session, SessionError, Settings, Switch, SystemProxy, enable_system_proxy,
 };
 
+use desktop::{keyfile_desktop, proxy_on};
 use support::{attach_with, free_port, home, own_config_core, run_core};
 
 const PROFILE: &str = "proxies:\n  - { name: local, type: direct }\nrules:\n  - MATCH,DIRECT\n";
-
-/// GNOME's proxy backend on a keyfile under `config_home`.
-fn keyfile_desktop(config_home: &Path) -> DesktopProxy {
-    DesktopProxy::Gnome(GnomeProxy::new(ProcessRunner::with_env([
-        ("GSETTINGS_BACKEND", "keyfile".to_owned()),
-        ("XDG_CONFIG_HOME", config_home.display().to_string()),
-    ])))
-}
 
 /// [`keyfile_desktop`] through a `gsettings` in `bin` that refuses every call the shell condition
 /// `refuses` holds for, with the call's arguments in `$*`, as a desktop that fails part way
@@ -65,42 +59,9 @@ fn refusing_desktop(config_home: &Path, bin: &Path, refuses: &str) -> DesktopPro
     ])))
 }
 
-/// Turn the system proxy on in `paths`' settings, bypassing `localhost` only.
-fn proxy_on(paths: &AppPaths) {
-    let settings = Settings::load(&paths.settings_file()).unwrap();
-    Settings {
-        system_proxy: SystemProxySettings {
-            enable: true,
-            bypass: vec!["localhost".to_owned()],
-        },
-        ..settings
-    }
-    .save(&paths.settings_file())
-    .unwrap();
-}
-
-/// What the desktop holds while the proxy points at `port`, as [`proxy_on`] sets it up.
+/// What the desktop holds while the proxy points at `port` on this machine's loopback.
 fn pointed_at(port: u16) -> DesktopSnapshot {
-    let setting = |schema: &str, key: &str, value: String| GnomeSetting {
-        schema: format!("org.gnome.system.proxy{schema}"),
-        key: key.to_owned(),
-        value,
-    };
-    DesktopSnapshot::Gnome(GnomeSnapshot {
-        settings: [".http", ".https", ".socks"]
-            .into_iter()
-            .flat_map(|schema| {
-                [
-                    setting(schema, "host", "'127.0.0.1'".to_owned()),
-                    setting(schema, "port", port.to_string()),
-                ]
-            })
-            .chain([
-                setting("", "ignore-hosts", "['localhost']".to_owned()),
-                setting("", "mode", "'manual'".to_owned()),
-            ])
-            .collect(),
-    })
+    desktop::pointed_at("127.0.0.1", port)
 }
 
 #[tokio::test]
@@ -188,7 +149,7 @@ async fn the_desktop_gets_its_own_proxy_back_when_the_new_core_source_has_no_mix
         (managed, saved, attached),
         (
             (Switch::On, pointed_at(managed_port)),
-            Err("the core has no mixed port open, so the system proxy was turned off".to_owned()),
+            Err("the core serves no mixed port this machine can reach, so the system proxy was turned off".to_owned()),
             (Switch::Off, users_own, false),
         )
     );
@@ -758,7 +719,7 @@ async fn a_proxy_a_crash_left_on_is_restored_when_the_settings_or_profiles_do_no
         );
         // The run that crashed had turned the proxy on.
         let proxy = ManualProxy {
-            port: 7890,
+            address: ProxyAddress::loopback(7890),
             bypass: vec![],
         };
         enable_system_proxy(&paths, &desktop, &proxy).await.unwrap();

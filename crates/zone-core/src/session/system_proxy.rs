@@ -47,9 +47,10 @@ impl Session {
     /// Point a system proxy that is on at the core's mixed port and the settings' bypass list
     /// again, if either moved since it was set; nothing is written otherwise.
     ///
-    /// A core that now serves no mixed port leaves the desktop pointing at a port nothing may
-    /// listen on any more, such as that of a managed core an attached one replaced: the desktop
-    /// gets its own settings back, as when the user turns the proxy off, and the error says so.
+    /// A core that now serves no mixed port, or none this machine can reach, leaves the desktop
+    /// pointing at an address nothing may listen on any more, such as that of a managed core an
+    /// attached one replaced: the desktop gets its own settings back, as when the user turns the
+    /// proxy off, and the error says so.
     /// The settings keep the proxy on, so the next start points it at the core again, as after
     /// a desktop that refused to follow.
     pub(super) async fn repoint_system_proxy(&mut self) -> Result<(), SessionError> {
@@ -59,7 +60,7 @@ impl Session {
                     true => Ok(()),
                     false => self.point_desktop_at(proxy).await,
                 },
-                Err(SessionError::NoMixedPort) => {
+                Err(SessionError::NoMixedPort | SessionError::CoreNotReachable { .. }) => {
                     self.apply_system_proxy(Switch::Off).await?;
                     Err(SessionError::SystemProxyOff)
                 }
@@ -85,7 +86,7 @@ impl Session {
     /// settings' list.
     async fn manual_proxy(&self) -> Result<ManualProxy, SessionError> {
         Ok(ManualProxy {
-            port: self.mixed_port().await?,
+            address: self.mixed_address().await?,
             bypass: self.settings.system_proxy.bypass.clone(),
         })
     }
@@ -100,7 +101,7 @@ impl Session {
         let backend = self
             .desktop
             .as_ref()
-            .ok_or(SessionError::NoDesktopProxy(proxy.port))?;
+            .ok_or(SessionError::NoDesktopProxy(proxy.address.clone()))?;
         match enable_system_proxy(&self.paths, backend, &proxy).await {
             Ok(()) => {
                 self.system_proxy = Some(proxy);

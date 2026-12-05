@@ -169,6 +169,7 @@ mod tests {
     use serde::{Deserialize, Serialize};
 
     use super::*;
+    use crate::ProxyAddress;
 
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     struct FakeSnapshot(String);
@@ -225,7 +226,7 @@ mod tests {
                 handed: saved.snapshot().clone(),
             };
             self.seen_at_apply.lock().unwrap().push(seen);
-            *self.state.lock().unwrap() = format!("manual:{}", proxy.port);
+            *self.state.lock().unwrap() = format!("manual:{}", proxy.address.port());
             match self.fail_apply.load(Ordering::SeqCst) {
                 true => Err(SysProxyError::SnapshotMismatch),
                 false => Ok(()),
@@ -240,7 +241,7 @@ mod tests {
 
     fn proxy(port: u16) -> ManualProxy {
         ManualProxy {
-            port,
+            address: ProxyAddress::loopback(port),
             bypass: vec!["localhost".to_owned()],
         }
     }

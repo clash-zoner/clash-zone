@@ -1,0 +1,150 @@
+//! Which host of the core this machine reaches its listeners at.
+//!
+//! A managed core and one attached over a unix socket run on this machine, and the app's own
+//! listeners are on `127.0.0.1`. One attached over HTTP may run on another: its listeners are
+//! reachable from here only if the core accepts LAN connections, and then at the address it
+//! binds, or at the host the app attached to when it binds every interface.
+
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+use url::Host;
+
+use super::SessionError;
+use crate::settings::{AttachEndpoint, CoreSource};
+
+/// Who the core's listeners accept connections from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Accepts {
+    /// Connections from this machine only: `allow-lan` is off, or the listener is the app's own
+    /// unlock listener, which is always on `127.0.0.1`. A core attached at `localhost`,
+    /// `127.0.0.1` or `::1` is on this machine; at any other host it is taken to be on another.
+    ThisMachine,
+    /// `allow-lan` is on and the listeners are on `bind_address`: an address, or `*` or empty
+    /// for every interface.
+    Lan { bind_address: String },
+}
+
+impl Accepts {
+    pub(super) fn from_core(allow_lan: bool, bind_address: &str) -> Self {
+        match allow_lan {
+            true => Self::Lan {
+                bind_address: bind_address.to_owned(),
+            },
+            false => Self::ThisMachine,
+        }
+    }
+}
+
+/// The host to connect to for a listener of the core from `source` that accepts connections
+/// from `accepts`, or [`SessionError::CoreNotReachable`] when this machine cannot connect to it.
+pub(super) fn host(source: &CoreSource, accepts: &Accepts) -> Result<String, SessionError> {
+    let loopback = Ipv4Addr::LOCALHOST.to_string();
+    match source {
+        CoreSource::Managed { .. }
+        | CoreSource::Attach {
+            endpoint: AttachEndpoint::Unix { .. },
+            ..
+        } => Ok(loopback),
+        CoreSource::Attach {
+            endpoint: AttachEndpoint::Http { url, .. },
+            ..
+        } => {
+            // The host the app attached to, and whether it is this machine.
+            let parsed = url::Url::parse(url).ok();
+            let attached = parsed
+                .as_ref()
+                .and_then(url::Url::host)
+                .map(|host| match host {
+                    Host::Domain(name) => (name.to_owned(), name.eq_ignore_ascii_case("localhost")),
+                    Host::Ipv4(address) => (address.to_string(), address == Ipv4Addr::LOCALHOST),
+                    Host::Ipv6(address) => (address.to_string(), address == Ipv6Addr::LOCALHOST),
+                });
+            match (accepts, attached) {
+                (Accepts::ThisMachine, Some((_, true))) => Ok(loopback),
+                (Accepts::Lan { bind_address }, Some((host, _))) => Ok(bind_address
+                    .parse::<IpAddr>()
+                    .ok()
+                    .filter(|address| !address.is_unspecified())
+                    .map_or(host, |address| address.to_string())),
+                (Accepts::ThisMachine, Some((host, false))) => {
+                    Err(SessionError::CoreNotReachable { host })
+                }
+                (Accepts::ThisMachine | Accepts::Lan { .. }, None) => {
+                    Err(SessionError::CoreNotReachable { host: url.clone() })
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::{Accepts, host};
+    use crate::settings::{AttachEndpoint, ConfigDelivery, CoreSource};
+
+    fn http(url: &str) -> CoreSource {
+        CoreSource::Attach {
+            endpoint: AttachEndpoint::Http {
+                url: url.into(),
+                secret: None,
+            },
+            delivery: ConfigDelivery::Payload,
+        }
+    }
+
+    fn lan(bind_address: &str) -> Accepts {
+        Accepts::Lan {
+            bind_address: bind_address.into(),
+        }
+    }
+
+    #[test]
+    fn the_host_is_the_one_this_machine_reaches_the_listener_at() {
+        let socket = CoreSource::Attach {
+            endpoint: AttachEndpoint::Unix {
+                path: PathBuf::from("/run/mihomo.sock"),
+            },
+            delivery: ConfigDelivery::Payload,
+        };
+        let shown = |source: &CoreSource, accepts: &Accepts| {
+            host(source, accepts).map_err(|error| error.to_string())
+        };
+        let refused = |host: &str| {
+            Err(format!(
+                "the attached core at {host} does not accept connections from this machine"
+            ))
+        };
+        assert_eq!(
+            [
+                shown(&CoreSource::default(), &Accepts::ThisMachine),
+                shown(&socket, &Accepts::ThisMachine),
+                shown(&http("http://127.0.0.1:9090"), &Accepts::ThisMachine),
+                shown(&http("http://localhost:9090"), &Accepts::ThisMachine),
+                shown(&http("http://[::1]:9090"), &Accepts::ThisMachine),
+                shown(&http("http://192.168.1.20:9090"), &Accepts::ThisMachine),
+                shown(&http("http://127.0.0.2:9090"), &Accepts::ThisMachine),
+                shown(&http("http://nas.lan:9090"), &lan("*")),
+                shown(&http("http://192.168.1.20:9090"), &lan("")),
+                shown(&http("http://192.168.1.20:9090"), &lan("0.0.0.0")),
+                shown(&http("http://nas.lan:9090"), &lan("10.0.0.7")),
+                shown(&http("http://[fd00::1]:9090"), &lan("::")),
+            ],
+            [
+                Ok("127.0.0.1".to_owned()),
+                Ok("127.0.0.1".to_owned()),
+                Ok("127.0.0.1".to_owned()),
+                Ok("127.0.0.1".to_owned()),
+                Ok("127.0.0.1".to_owned()),
+                refused("192.168.1.20"),
+                refused("127.0.0.2"),
+                Ok("nas.lan".to_owned()),
+                Ok("192.168.1.20".to_owned()),
+                Ok("192.168.1.20".to_owned()),
+                Ok("10.0.0.7".to_owned()),
+                Ok("fd00::1".to_owned()),
+            ]
+        );
+    }
+}

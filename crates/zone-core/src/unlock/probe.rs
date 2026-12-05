@@ -8,6 +8,7 @@ use reqwest::{
 use url::Url;
 
 use super::UnlockError;
+use crate::ProxyAddress;
 
 /// A desktop browser's identity: the services serve their normal web pages only to browsers.
 const BROWSER_USER_AGENT: &str =
@@ -26,16 +27,15 @@ pub struct Probe {
 }
 
 impl Probe {
-    /// A probe that goes through the core's listener at `127.0.0.1:port`, the one a [`Route`]
-    /// names.
+    /// A probe that goes through the core's listener at `address`, the one a [`Route`] names.
     ///
     /// Requests follow up to five redirects, so a check sees the page a browser would end up on.
     ///
     /// [`Route`]: super::Route
-    pub fn through_port(port: u16) -> Result<Self, UnlockError> {
+    pub fn through(address: &ProxyAddress) -> Result<Self, UnlockError> {
         Ok(Self {
             client: Client::builder()
-                .proxy(Proxy::all(format!("http://127.0.0.1:{port}")).map_err(UnlockError::Client)?)
+                .proxy(Proxy::all(address.http_url()).map_err(UnlockError::Client)?)
                 .user_agent(BROWSER_USER_AGENT)
                 .default_headers(HeaderMap::from_iter([(
                     ACCEPT_LANGUAGE,

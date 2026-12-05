@@ -366,10 +366,12 @@ impl Worker {
             // worker's: the answer of a core replaced meanwhile describes another way out.
             Command::CheckUnlock { services, route } => self.check_unlock(services, route).await,
             Command::LookupIp => {
-                let port = session.mixed_port().await;
+                let address = session.mixed_address().await;
                 let replies = self.core.replies();
                 tokio::spawn(async move {
-                    let found = match port.map(IpInfoClient::through_mixed_port) {
+                    let found = match address
+                        .map(|address| IpInfoClient::through_mixed_port(&address))
+                    {
                         Ok(Ok(client)) => client.lookup().await.map_err(|error| error.to_string()),
                         Ok(Err(error)) => Err(error.to_string()),
                         Err(error) => Err(error.to_string()),

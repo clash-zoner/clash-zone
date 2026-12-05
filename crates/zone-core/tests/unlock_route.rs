@@ -92,8 +92,16 @@ async fn a_chosen_node_takes_the_checks_whatever_the_mode_and_rules_say() {
     let id = session.profiles().add_local("Local", &profile).unwrap().id;
     session.activate_profile(&id).await.unwrap();
     let (mixed, unlock) = (
-        session.probe_port(UnlockRoute::CoreRouting).await.unwrap(),
-        session.probe_port(UnlockRoute::ChosenNode).await.unwrap(),
+        session
+            .probe_address(UnlockRoute::CoreRouting)
+            .await
+            .unwrap()
+            .port(),
+        session
+            .probe_address(UnlockRoute::ChosenNode)
+            .await
+            .unwrap()
+            .port(),
     );
     let mut members = session.client().proxy(UNLOCK_GROUP).await.unwrap().all;
     members.sort();

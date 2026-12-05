@@ -18,6 +18,7 @@ mod overlay;
 mod paths;
 mod platform;
 mod profiles;
+mod proxy_address;
 mod runtime;
 mod session;
 mod settings;
@@ -45,6 +46,7 @@ pub use profiles::{
     FetchRoute, Profile, ProfileError, ProfileId, ProfileIndex, ProfileName, ProfileSource,
     ProfileStore, SubscriptionUsage, UpdatePolicy,
 };
+pub use proxy_address::ProxyAddress;
 pub use runtime::{
     RuntimeError, UNLOCK_GROUP, ValidationError, build as build_runtime_config, promote_last_good,
     restore_last_good, validate as validate_runtime_config, write as write_runtime_config,
@@ -60,8 +62,8 @@ pub use supervisor::{Ownership, Supervisor, SupervisorError};
 pub use sysproxy::{
     Command, CommandRunner, DesktopProxy, DesktopSnapshot, GnomeProxy, GnomeSetting, GnomeSnapshot,
     KdeEntry, KdeProxy, KdeSnapshot, MacosProxy, MacosProxyEntry, MacosServiceSnapshot,
-    MacosSnapshot, ManualProxy, PROXY_HOST, ProcessRunner, Restoration, SnapshotSaved,
-    SysProxyError, SystemProxy, disable_system_proxy, enable_system_proxy, recover_system_proxy,
+    MacosSnapshot, ManualProxy, ProcessRunner, Restoration, SnapshotSaved, SysProxyError,
+    SystemProxy, disable_system_proxy, enable_system_proxy, recover_system_proxy,
 };
 pub use unlock::{
     CheckResult as UnlockCheckResult, Probe as UnlockProbe, Route as UnlockRoute,

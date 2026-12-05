@@ -8,6 +8,7 @@ mod listening;
 mod mode;
 mod own_config;
 mod ports;
+mod reach;
 mod relaunch;
 mod system_proxy;
 mod tun;
@@ -19,7 +20,7 @@ use mihomo_client::Client;
 use tokio::sync::{broadcast, watch};
 
 use crate::{
-    AppPaths,
+    AppPaths, ProxyAddress,
     events::{CoreEvent, CoreState},
     overlay::OverlayError,
     profiles::{Profile, ProfileError, ProfileId, ProfileName, ProfileStore},
@@ -89,15 +90,21 @@ pub enum SessionError {
     NotListening(String),
     #[error(transparent)]
     SystemProxy(#[from] SysProxyError),
-    #[error("this desktop's proxy settings are not supported; point apps at 127.0.0.1:{0}")]
-    NoDesktopProxy(u16),
+    #[error("this desktop's proxy settings are not supported; point apps at {0}")]
+    NoDesktopProxy(ProxyAddress),
+    /// The attached core runs on another machine and does not accept connections from this one,
+    /// or the app has no address of it to connect to, so nothing here can use its listeners.
+    #[error("the attached core at {host} does not accept connections from this machine")]
+    CoreNotReachable { host: String },
     /// The core reports no mixed port open to point the system proxy, the checks or a profile
     /// fetch at: an attached core's own config opens none, or the listener did not open.
     #[error("the core has no mixed port open")]
     NoMixedPort,
-    /// The core the system proxy pointed at was replaced by one with no mixed port open, so the
-    /// desktop has its own proxy settings back.
-    #[error("the core has no mixed port open, so the system proxy was turned off")]
+    /// The core the system proxy pointed at was replaced by one with no mixed port open, or none
+    /// this machine can reach, so the desktop has its own proxy settings back.
+    #[error(
+        "the core serves no mixed port this machine can reach, so the system proxy was turned off"
+    )]
     SystemProxyOff,
     #[error(transparent)]
     Io(#[from] std::io::Error),

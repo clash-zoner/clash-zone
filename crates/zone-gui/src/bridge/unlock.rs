@@ -64,12 +64,12 @@ impl Worker {
             return;
         };
         let running = self.unlock_checks.start();
-        let port = session.probe_port(route).await;
+        let address = session.probe_address(route).await;
         let cache = self.paths.unlock_cache();
         let replies = self.core.replies();
         tokio::spawn(async move {
             let _running = running;
-            let checked = match port.map(UnlockProbe::through_port) {
+            let checked = match address.map(|address| UnlockProbe::through(&address)) {
                 Ok(Ok(probe)) => Ok(UnlockRunner::new(probe).run(&services).await),
                 Ok(Err(error)) => Err(error.to_string()),
                 Err(error) => Err(error.to_string()),

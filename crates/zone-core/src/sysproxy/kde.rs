@@ -18,9 +18,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{
-    Command, CommandRunner, ManualProxy, PROXY_HOST, SnapshotSaved, SysProxyError, SystemProxy,
-};
+use super::{Command, CommandRunner, ManualProxy, SnapshotSaved, SysProxyError, SystemProxy};
 
 /// Every key the backend owns, in the order a snapshot is read and written back: `ProxyType` is
 /// last so the proxy only switches on once everything it needs is in place.
@@ -123,11 +121,11 @@ impl<R: CommandRunner> SystemProxy for KdeProxy<R> {
         proxy: &ManualProxy,
         _saved: SnapshotSaved<'_, KdeSnapshot>,
     ) -> Result<(), SysProxyError> {
-        let port = proxy.port;
+        let (host, port) = (proxy.address.host(), proxy.address.port());
         let writes = [
-            ("httpProxy", format!("http://{PROXY_HOST} {port}")),
-            ("httpsProxy", format!("http://{PROXY_HOST} {port}")),
-            ("socksProxy", format!("socks://{PROXY_HOST} {port}")),
+            ("httpProxy", format!("http://{host} {port}")),
+            ("httpsProxy", format!("http://{host} {port}")),
+            ("socksProxy", format!("socks://{host} {port}")),
             ("NoProxyFor", proxy.bypass.join(",")),
             ("ReversedException", "false".to_owned()),
             ("ProxyType", "1".to_owned()),
@@ -158,7 +156,7 @@ impl<R: CommandRunner> SystemProxy for KdeProxy<R> {
 #[cfg(test)]
 mod tests {
     use super::super::{disable_system_proxy, enable_system_proxy, runner::fake::FakeRunner};
-    use crate::paths::AppPaths;
+    use crate::{ProxyAddress, paths::AppPaths};
 
     use super::*;
 
@@ -197,7 +195,7 @@ mod tests {
         ]);
         let backend = KdeProxy::new(runner.clone());
         let proxy = ManualProxy {
-            port: 7890,
+            address: ProxyAddress::loopback(7890),
             bypass: vec!["localhost".to_owned(), "10.0.0.0/8".to_owned()],
         };
 
