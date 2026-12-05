@@ -2,9 +2,11 @@
 //! lists, and the [`Binder`] that makes them.
 //!
 //! A control is refilled only when the setting it reads has changed, so an unrelated save does
-//! not undo a form that is still being filled in.
+//! not undo a form that is still being filled in. A text field that has the focus is refilled too,
+//! unless the user typed in it since it last committed or was filled: text it committed is only
+//! what the worker may yet put back, whereas text typed since is the user's own.
 
-use std::cell::RefCell;
+use std::{cell::RefCell, rc::Rc};
 
 use gpui_kit::{
     AnyElement, App, Context, Entity, Focusable as _, IntoElement, SharedString, Subscription,
@@ -203,18 +205,24 @@ impl<'a, 'b> Binder<'a, 'b> {
             }
             Kind::Block => Text::Block(self.cx.new(|cx| TextareaState::new(window, cx))),
         };
+        // The text the field last committed or was filled with: while the field still holds it,
+        // the user has not typed since, so a fill may replace it even though the field has the
+        // focus.
+        let synced = Rc::new(RefCell::new(String::new()));
         let handler = {
-            let text = text.clone();
+            let (text, synced) = (text.clone(), Rc::clone(&synced));
             move |view: &mut AppView,
                   event: &InputEvent,
                   window: &mut Window,
                   cx: &mut Context<AppView>| match (event, kind) {
                 (InputEvent::Blur, _)
                 | (InputEvent::PressEnter { .. }, Kind::Line | Kind::Secret) => {
-                    match commit(view, &text.value(cx), cx) {
-                        Ok(()) => {}
+                    let entered = text.value(cx);
+                    match commit(view, &entered, cx) {
+                        Ok(()) => *synced.borrow_mut() = entered,
                         Err(Invalid) => {
                             if let Some(saved) = read(&view.store.read(cx).settings) {
+                                *synced.borrow_mut() = saved.clone();
                                 text.set(saved, window, cx);
                             }
                         }
@@ -244,7 +252,9 @@ impl<'a, 'b> Binder<'a, 'b> {
         self.fills.push(Box::new(move |settings, window, cx| {
             let saved = read(settings);
             let changed = before.replace(Some(saved.clone())) != Some(saved.clone());
-            if let (Some(saved), true, false) = (saved, changed, filled.focused(window, cx)) {
+            let typing = filled.focused(window, cx) && *synced.borrow() != filled.value(cx);
+            if let (Some(saved), true, false) = (saved, changed, typing) {
+                *synced.borrow_mut() = saved.clone();
                 filled.set(saved, window, cx);
             }
         }));

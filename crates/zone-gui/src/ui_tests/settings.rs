@@ -8,7 +8,7 @@ use zone_core::{
     Switch, SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings, WebDavSettings,
 };
 
-use super::{Ui, save};
+use super::{SELECT_ALL, Ui, save};
 use crate::bridge::{Command, Data, Event};
 
 /// Draw a frame, then deliver the next one: the page refills its controls from the settings
@@ -295,6 +295,63 @@ fn an_invalid_port_is_put_back_and_nothing_is_saved(cx: &mut TestAppContext) {
             ui.find("settings-core-port").value().map(str::to_owned)
         ),
         (vec![], Some("7890".to_owned()))
+    );
+}
+
+/// What the page sent and what the port field shows after the worker refused a port typed into it
+/// and put the old settings back, then after the field lost the focus.
+#[gpui_kit::test]
+fn a_port_the_worker_refused_goes_back_while_the_field_has_the_focus(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    enter(&mut ui, "settings-core-port", "8080");
+    let sent = ui.sent();
+    ui.receive(Event::Settings(Box::default()));
+    ui.receive(Event::SaveAnswered);
+    frames(&mut ui);
+    let shown = ui.find("settings-core-port").value().map(str::to_owned);
+    ui.click("settings-user-agent");
+    let after_blur = ui.sent();
+    let port = |mixed_port: u16| Settings {
+        core: CoreSettings {
+            mixed_port,
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    };
+    assert_eq!(
+        (sent, shown, after_blur),
+        (
+            vec![save(port(7890), port(8080))],
+            Some("7890".to_owned()),
+            vec![]
+        )
+    );
+}
+
+/// What the port field shows when the worker reports another setting while the user types a port
+/// after a refused one was put back.
+#[gpui_kit::test]
+fn typing_after_a_refused_port_is_not_overwritten(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default());
+    enter(&mut ui, "settings-core-port", "8080");
+    ui.receive(Event::Settings(Box::default()));
+    ui.receive(Event::SaveAnswered);
+    frames(&mut ui);
+    ui.press(SELECT_ALL);
+    ui.input("90");
+    ui.receive(Event::Settings(Box::new(Settings {
+        core: CoreSettings {
+            mixed_port: 7899,
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    })));
+    frames(&mut ui);
+    assert_eq!(
+        ui.find("settings-core-port").value().map(str::to_owned),
+        Some("90".to_owned())
     );
 }
 
