@@ -17,8 +17,17 @@ use crate::{
 /// - `mixed-port`, `allow-lan`, `mode`, `log-level` and `ipv6` come straight from the settings.
 /// - `tun` merges the settings' keys over whatever else the profile configures there (`device`,
 ///   `mtu`, `strict-route`, ...). `enable` stays off where [`TunSupport::of`] says TUN is not
-///   available for this core, whatever the settings say.
-pub(super) fn enforced(core: &CoreSettings, paths: &AppPaths, platform: Platform) -> Overlay {
+///   available for this core, whatever the settings say. `dns-hijack` is the settings' list only
+///   while `config`, the profile with its overlay, enables `dns`: mihomo answers what the hijack
+///   catches from its DNS service, and without one it answers every intercepted query with
+///   SERVFAIL, which would break name resolution through TUN. With no DNS service the list is
+///   empty, so DNS packets travel through TUN as ordinary UDP and follow the rules.
+pub(super) fn enforced(
+    core: &CoreSettings,
+    paths: &AppPaths,
+    platform: Platform,
+    config: &Mapping,
+) -> Overlay {
     let tun = &core.tun;
     let controller = controller_keys(core, paths);
     let removed = controller
@@ -52,7 +61,18 @@ pub(super) fn enforced(core: &CoreSettings, paths: &AppPaths, platform: Platform
                     ),
                     (
                         "dns-hijack",
-                        Value::Sequence(tun.dns_hijack.iter().cloned().map(Value::from).collect()),
+                        Value::Sequence(
+                            match config
+                                .get("dns")
+                                .and_then(|dns| dns.get("enable"))
+                                .and_then(Value::as_bool)
+                            {
+                                Some(true) => {
+                                    tun.dns_hijack.iter().cloned().map(Value::from).collect()
+                                }
+                                Some(false) | None => Vec::new(),
+                            },
+                        ),
                     ),
                 ]
                 .into_iter()

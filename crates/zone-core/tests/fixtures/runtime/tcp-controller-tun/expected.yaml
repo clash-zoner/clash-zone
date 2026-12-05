@@ -14,9 +14,7 @@ tun:
   device: utun9
   strict-route: true
   mtu: 1400
-  dns-hijack:
-    - any:53
-    - tcp://any:53
+  dns-hijack: []
 proxies:
   - { name: a, type: ss, server: a.example.com, port: 8388, cipher: aes-128-gcm, password: pw }
 rules:

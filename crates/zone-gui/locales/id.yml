@@ -314,7 +314,7 @@ settings.tun.auto_route_hint: Atur rute yang mengarahkan lalu lintas ke perangka
 settings.tun.auto_detect: Deteksi antarmuka otomatis
 settings.tun.auto_detect_hint: Pilih antarmuka jaringan keluar secara otomatis.
 settings.tun.dns_hijack: Pembajakan DNS
-settings.tun.dns_hijack_hint: "Satu alamat per baris, misalnya any:53."
+settings.tun.dns_hijack_hint: "Satu alamat per baris, misalnya any:53. Hanya dipakai selama profil mengaktifkan DNS; jika tidak, tidak ada yang dibajak."
 settings.tun.tcp: Alamat pengontrol TCP
 settings.tun.tcp_hint: "Untuk dasbor eksternal, misalnya 127.0.0.1:9090. Kosongkan untuk mematikannya."
 settings.tun.secret: Kunci rahasia pengontrol TCP

@@ -314,7 +314,7 @@ settings.tun.auto_route_hint: مسیرهایی را که ترافیک را به 
 settings.tun.auto_detect: تشخیص خودکار رابط
 settings.tun.auto_detect_hint: رابط شبکه خروجی را خودکار انتخاب می‌کند.
 settings.tun.dns_hijack: ربایش DNS
-settings.tun.dns_hijack_hint: "هر خط یک آدرس، مانند any:53."
+settings.tun.dns_hijack_hint: "هر خط یک آدرس، مانند any:53. فقط تا زمانی اعمال می‌شود که پروفایل DNS را فعال کرده باشد؛ در غیر این صورت چیزی ربوده نمی‌شود."
 settings.tun.tcp: آدرس کنترلر TCP
 settings.tun.tcp_hint: "برای داشبوردهای خارجی، مانند 127.0.0.1:9090. برای خاموش کردن، خالی بگذارید."
 settings.tun.secret: رمز کنترلر TCP

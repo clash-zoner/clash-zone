@@ -1,0 +1,8 @@
+dns:
+  enable: true
+  nameserver:
+    - 10.0.0.53
+proxies:
+  - { name: a, type: ss, server: a.example.com, port: 8388, cipher: aes-128-gcm, password: pw }
+rules:
+  - MATCH,a

@@ -314,7 +314,7 @@ settings.tun.auto_route_hint: Die Routen einrichten, die den Verkehr in das TUN-
 settings.tun.auto_detect: Schnittstelle automatisch erkennen
 settings.tun.auto_detect_hint: Die ausgehende Netzwerkschnittstelle automatisch wählen.
 settings.tun.dns_hijack: DNS-Hijacking
-settings.tun.dns_hijack_hint: "Eine Adresse pro Zeile, z. B. any:53."
+settings.tun.dns_hijack_hint: "Eine Adresse pro Zeile, z. B. any:53. Gilt nur, solange das Profil DNS aktiviert; sonst wird nichts abgefangen."
 settings.tun.tcp: TCP-Controller-Adresse
 settings.tun.tcp_hint: "Für externe Dashboards, z. B. 127.0.0.1:9090. Leer lassen, um ihn abzuschalten."
 settings.tun.secret: TCP-Controller-Schlüssel

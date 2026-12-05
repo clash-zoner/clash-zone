@@ -314,7 +314,7 @@ settings.tun.auto_route_hint: Трафикны TUN җайланмасына юн
 settings.tun.auto_detect: Интерфейсны автоматик билгеләү
 settings.tun.auto_detect_hint: Чыгу челтәр интерфейсын үзе сайлый.
 settings.tun.dns_hijack: DNS-ны тотып алу
-settings.tun.dns_hijack_hint: "Һәр юлга бер адрес, мәсәлән, any:53."
+settings.tun.dns_hijack_hint: "Һәр юлга бер адрес, мәсәлән, any:53. Профиль DNS-ны кабызганда гына кулланыла; югыйсә бернәрсә дә тоттырылмый."
 settings.tun.tcp: TCP контроллер адресы
 settings.tun.tcp_hint: "Тышкы панельләр өчен, мәсәлән, 127.0.0.1:9090. Сүндерү өчен буш калдырыгыз."
 settings.tun.secret: TCP контроллер ачкычы

@@ -314,7 +314,7 @@ settings.tun.auto_route_hint: 通信を TUN デバイスに送るルートを設
 settings.tun.auto_detect: インターフェースを自動検出
 settings.tun.auto_detect_hint: 送信に使うネットワークインターフェースを自動で選びます。
 settings.tun.dns_hijack: DNS ハイジャック
-settings.tun.dns_hijack_hint: "1 行に 1 つのアドレスを入力します（例：any:53）。"
+settings.tun.dns_hijack_hint: "1 行に 1 つのアドレスを入力します（例：any:53）。プロファイルで DNS が有効なときのみ使われ、無効なときは何も横取りしません。"
 settings.tun.tcp: TCP コントローラーのアドレス
 settings.tun.tcp_hint: "外部ダッシュボード用です（例：127.0.0.1:9090）。空欄にするとオフになります。"
 settings.tun.secret: TCP コントローラーのシークレット

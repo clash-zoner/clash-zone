@@ -314,7 +314,7 @@ settings.tun.auto_route_hint: 自動設定將流量導入 TUN 裝置的路由。
 settings.tun.auto_detect: 自動偵測網路介面
 settings.tun.auto_detect_hint: 自動選擇對外的網路介面。
 settings.tun.dns_hijack: DNS 劫持
-settings.tun.dns_hijack_hint: "每行一個位址，例如 any:53。"
+settings.tun.dns_hijack_hint: "每行一個位址，例如 any:53。僅在設定檔啟用 DNS 時生效，否則不會劫持任何請求。"
 settings.tun.tcp: TCP 控制器位址
 settings.tun.tcp_hint: "供外部面板使用，例如 127.0.0.1:9090。留空即關閉。"
 settings.tun.secret: TCP 控制器金鑰

@@ -314,7 +314,7 @@ settings.tun.auto_route_hint: Trafiği TUN aygıtına gönderen yönlendirmeleri
 settings.tun.auto_detect: Arabirimi otomatik algıla
 settings.tun.auto_detect_hint: Giden ağ arabirimini kendisi seçer.
 settings.tun.dns_hijack: DNS ele geçirme
-settings.tun.dns_hijack_hint: "Her satıra bir adres, örneğin any:53."
+settings.tun.dns_hijack_hint: "Her satıra bir adres, örneğin any:53. Yalnızca profil DNS'i etkinleştirdiği sürece uygulanır; aksi halde hiçbir şey ele geçirilmez."
 settings.tun.tcp: TCP denetleyici adresi
 settings.tun.tcp_hint: "Harici paneller için, örneğin 127.0.0.1:9090. Kapatmak için boş bırakın."
 settings.tun.secret: TCP denetleyici gizli anahtarı

@@ -126,7 +126,7 @@ fn build_on(
     };
     let config = compose(profile, &without_ports)?;
     let config = compose(&config, overlay)?;
-    let config = compose(&config, &enforce::enforced(core, paths, platform))?;
+    let config = compose(&config, &enforce::enforced(core, paths, platform, &config))?;
     let config = unlock::route_checks(&config, core)?;
     serde_yaml_ng::to_string(&config).map_err(RuntimeError::Encode)
 }

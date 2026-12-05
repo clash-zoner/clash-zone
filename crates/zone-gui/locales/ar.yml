@@ -314,7 +314,7 @@ settings.tun.auto_route_hint: إعداد المسارات التي ترسل حر
 settings.tun.auto_detect: اكتشاف الواجهة تلقائيًا
 settings.tun.auto_detect_hint: اختيار واجهة الشبكة الصادرة تلقائيًا.
 settings.tun.dns_hijack: اختطاف DNS
-settings.tun.dns_hijack_hint: "عنوان واحد في كل سطر، مثل any:53."
+settings.tun.dns_hijack_hint: "عنوان واحد في كل سطر، مثل any:53. لا يُستخدم إلا ما دام الملف الشخصي يفعّل DNS؛ وإلا فلن يُعترض أي شيء."
 settings.tun.tcp: عنوان وحدة تحكم TCP
 settings.tun.tcp_hint: "للوحات التحكم الخارجية، مثل 127.0.0.1:9090. اتركه فارغًا لتعطيله."
 settings.tun.secret: المفتاح السري لوحدة تحكم TCP

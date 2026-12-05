@@ -314,7 +314,7 @@ settings.tun.auto_route_hint: 트래픽을 TUN 장치로 보내는 경로를 설
 settings.tun.auto_detect: 인터페이스 자동 감지
 settings.tun.auto_detect_hint: 나가는 네트워크 인터페이스를 자동으로 선택합니다.
 settings.tun.dns_hijack: DNS 하이재킹
-settings.tun.dns_hijack_hint: "한 줄에 주소 하나씩 입력합니다(예: any:53)."
+settings.tun.dns_hijack_hint: "한 줄에 주소 하나씩 입력합니다(예: any:53). 프로필에서 DNS를 켠 경우에만 적용되며, 꺼져 있으면 아무것도 가로채지 않습니다."
 settings.tun.tcp: TCP 컨트롤러 주소
 settings.tun.tcp_hint: "외부 대시보드용입니다(예: 127.0.0.1:9090). 비워 두면 꺼집니다."
 settings.tun.secret: TCP 컨트롤러 시크릿

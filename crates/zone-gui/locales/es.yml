@@ -314,7 +314,7 @@ settings.tun.auto_route_hint: Configurar las rutas que envían el tráfico al di
 settings.tun.auto_detect: Detectar interfaz automáticamente
 settings.tun.auto_detect_hint: Elegir automáticamente la interfaz de red de salida.
 settings.tun.dns_hijack: Secuestro de DNS
-settings.tun.dns_hijack_hint: "Una dirección por línea, por ejemplo any:53."
+settings.tun.dns_hijack_hint: "Una dirección por línea, por ejemplo any:53. Solo se usa mientras el perfil active DNS; si no, no se intercepta nada."
 settings.tun.tcp: Dirección TCP del controlador
 settings.tun.tcp_hint: "Para paneles externos, por ejemplo 127.0.0.1:9090. Dejar vacío para desactivarlo."
 settings.tun.secret: Clave del controlador TCP

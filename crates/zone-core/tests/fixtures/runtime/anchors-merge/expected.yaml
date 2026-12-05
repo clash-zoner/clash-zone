@@ -9,8 +9,7 @@ tun:
   stack: mixed
   auto-route: true
   auto-detect-interface: true
-  dns-hijack:
-    - any:53
+  dns-hijack: []
 proxies:
   - { name: hk-01, type: ss, server: hk.example.com, port: 8388, cipher: aes-128-gcm, password: pw1 }
   - { name: jp-01, type: ss, server: jp.example.com, port: 8388, cipher: aes-128-gcm, password: pw2 }

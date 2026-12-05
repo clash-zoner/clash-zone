@@ -314,7 +314,7 @@ settings.tun.auto_route_hint: Настроить маршруты, направ�
 settings.tun.auto_detect: Автоопределение интерфейса
 settings.tun.auto_detect_hint: Автоматически выбирать исходящий сетевой интерфейс.
 settings.tun.dns_hijack: Перехват DNS
-settings.tun.dns_hijack_hint: "По одному адресу в строке, например any:53."
+settings.tun.dns_hijack_hint: "По одному адресу в строке, например any:53. Действует, только пока профиль включает DNS; иначе ничего не перехватывается."
 settings.tun.tcp: TCP-адрес контроллера
 settings.tun.tcp_hint: "Для внешних панелей, например 127.0.0.1:9090. Оставьте пустым, чтобы отключить."
 settings.tun.secret: Секрет TCP-контроллера

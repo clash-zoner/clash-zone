@@ -173,8 +173,8 @@ settings.tun.dns_hijack:
   en: DNS hijack
   zh-CN: DNS 劫持
 settings.tun.dns_hijack_hint:
-  en: One address per line, such as any:53.
-  zh-CN: 每行一个地址，例如 any:53。
+  en: One address per line, such as any:53. Only used while the profile enables DNS; otherwise nothing is hijacked.
+  zh-CN: 每行一个地址，例如 any:53。仅在配置文件启用 DNS 时生效，否则不劫持任何请求。
 settings.tun.tcp:
   en: TCP controller address
   zh-CN: TCP 控制器地址

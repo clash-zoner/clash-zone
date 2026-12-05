@@ -280,11 +280,17 @@ proptest! {
         );
 
         // Whatever the profile or the overlay put in `tun`, the five keys the app sets win;
-        // `enable` only where this platform offers TUN for the core.
+        // `enable` only where this platform offers TUN for the core, and `dns-hijack` only where
+        // the config has a DNS service to answer what it catches.
+        let dns_enabled = built.get("dns").and_then(|dns| dns.get("enable")) == Some(&Value::from(true));
         let tun = serde_yaml_ng::to_value(TunSettings {
             enable: match TunSupport::of(&core.source, Platform::current()) {
                 TunSupport::Available => core.tun.enable,
                 TunSupport::AttachOnly => false,
+            },
+            dns_hijack: match dns_enabled {
+                true => core.tun.dns_hijack.clone(),
+                false => Vec::new(),
             },
             ..core.tun.clone()
         })
@@ -293,6 +299,27 @@ proptest! {
         prop_assert_eq!(
             tun.as_mapping().unwrap().keys().map(|key| (key.clone(), built_tun.get(key).cloned())).collect::<Vec<_>>(),
             tun.as_mapping().unwrap().iter().map(|(key, value)| (key.clone(), Some(value.clone()))).collect::<Vec<_>>(),
+        );
+    }
+
+    /// mihomo answers what the hijack catches from its DNS service, and without one every
+    /// intercepted query fails; so the hijack is on only while the config enables DNS.
+    #[test]
+    fn dns_hijack_is_on_only_while_the_config_enables_dns(
+        core in core_settings(),
+        dns in proptest::option::of(any::<bool>()),
+    ) {
+        let profile = Mapping::from_iter(
+            dns.map(|enable| (Value::from("dns"), Value::Mapping(Mapping::from_iter([(Value::from("enable"), Value::from(enable))]))))
+        );
+        let yaml = build(&serde_yaml_ng::to_string(&profile).unwrap(), &Overlay::default(), &core, &paths()).unwrap();
+        let built: Mapping = serde_yaml_ng::from_str(&yaml).unwrap();
+        prop_assert_eq!(
+            built["tun"]["dns-hijack"].clone(),
+            match dns {
+                Some(true) => serde_yaml_ng::to_value(&core.tun.dns_hijack).unwrap(),
+                Some(false) | None => Value::Sequence(Vec::new()),
+            }
         );
     }
 

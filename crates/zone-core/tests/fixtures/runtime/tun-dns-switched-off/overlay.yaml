@@ -1,0 +1,3 @@
+override:
+  dns:
+    enable: false
