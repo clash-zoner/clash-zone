@@ -7,9 +7,9 @@
 //! labels' style as a value, not from an element to animate.
 //!
 //! While the fold moves, the sidebar keeps what it shows unfolded and its edge cuts it off, so
-//! nothing in it is laid out again on the way. The words (the rows' labels, the traffic meter,
-//! the app's name) fade out in the first part of folding, before the edge reaches them, and in
-//! the last part of unfolding, once there is room for them. Folded and at rest, the sidebar draws
+//! nothing in it is laid out again on the way. The words (the rows' labels and the app's name)
+//! fade out in the first part of folding, before the edge reaches them, and in the last part of
+//! unfolding, once there is room for them. Folded and at rest, the sidebar draws
 //! its icons alone; it is then as wide as an icon row, whose icon stands where it stood unfolded,
 //! so that step moves nothing.
 //!

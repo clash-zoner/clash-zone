@@ -1,5 +1,4 @@
-//! Page navigation, with the traffic meter and the settings menu at its foot, and the button that
-//! folds it to icons.
+//! Page navigation, with the settings menu at its foot, and the button that folds it to icons.
 //!
 //! The layout is a setting (`ui.sidebar`), so the sidebar comes back as the user left it.
 //!
@@ -7,9 +6,8 @@
 //! label hidden when folded, and the folded row's tooltip. The rows are rendered one by one rather
 //! than through `SidebarMenu` or the kit's `Sidebar`, which name them by index: the ids stay
 //! `nav-<page>`. Settings is the gear in the bottom left corner, which opens a menu of the
-//! settings page's subpages ([`settings_menu`]). The meter has no kit sidebar part. The fold
-//! button is a kit `Button` in the title bar ([`toggle`]), as the kit's `SidebarToggleButton` has a
-//! fixed id and no tooltip.
+//! settings page's subpages ([`settings_menu`]). The fold button is a kit `Button` in the title bar
+//! ([`toggle`]), as the kit's `SidebarToggleButton` has a fixed id and no tooltip.
 
 mod fold;
 mod settings_menu;
@@ -17,11 +15,9 @@ mod settings_menu;
 use gpui_kit::{
     AnyElement, Context, IntoElement, Role, SharedString, StyleRefinement, Window,
     assets::IconName,
-    base::TestSupportExt as _,
     component::{
-        ActiveTheme as _, Sizable as _, StyledExt as _,
+        Sizable as _, StyledExt as _,
         button::{Button, ButtonVariants as _},
-        chart::AreaChart,
         scroll::ScrollableElement as _,
         sidebar::{SidebarItem as _, SidebarMenuItem},
     },
@@ -29,7 +25,6 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use mihomo_client::Traffic;
 use rust_i18n::t;
 use zone_core::SidebarLayout;
 
@@ -37,14 +32,7 @@ pub use self::{
     fold::{Fold, Frame, Moving, Reported},
     settings_menu::SettingsMenu,
 };
-use crate::{
-    app::{AppView, Page},
-    format,
-};
-
-/// The traffic graph's height, and how many samples it shows: the last minute.
-const GRAPH_HEIGHT: f32 = 40.;
-const GRAPH_SAMPLES: usize = 60;
+use crate::app::{AppView, Page};
 
 /// How wide the sidebar is, from the window's edge to the page's frame. Folded, it is as wide as
 /// an icon row with the padding on either side, so the icon stands where it does unfolded.
@@ -66,64 +54,6 @@ const fn icon(page: Page) -> IconName {
         Page::Unlock => IconName::ShieldCheck,
         Page::Settings => IconName::Settings,
     }
-}
-
-/// One rate of the meter, after a dot in its series' color, so the lines are the graph's legend.
-fn rate(text: String, color: gpui_kit::Hsla) -> impl IntoElement {
-    div()
-        .h_flex()
-        .items_center()
-        .gap_1p5()
-        .child(div().size(px(6.)).rounded_full().bg(color))
-        .child(text)
-}
-
-/// The rates of the last minute as a small graph, with the current ones under it.
-fn meter(traffic: &[Traffic], cx: &Context<AppView>) -> impl IntoElement {
-    let theme = cx.theme();
-    let latest = traffic.last().copied().unwrap_or_default();
-    let (up, down) = (format::rate(latest.up), format::rate(latest.down));
-    let graph = (traffic.len() > 1).then(|| {
-        div()
-            .id("sidebar-traffic-graph")
-            .test_support()
-            .accessibility_id("sidebar-traffic-graph")
-            .h(px(GRAPH_HEIGHT))
-            .w_full()
-            .child(
-                AreaChart::new(traffic.iter().copied().enumerate().collect::<Vec<_>>())
-                    .appear(false)
-                    .interactive(false)
-                    .grid(false)
-                    .x_axis(false)
-                    .x(|(index, _): &(usize, Traffic)| index.to_string())
-                    .y(|(_, sample): &(usize, Traffic)| sample.down as f64)
-                    .stroke(theme.primary)
-                    .fill(theme.primary.opacity(0.2))
-                    .linear()
-                    .y(|(_, sample): &(usize, Traffic)| sample.up as f64)
-                    .stroke(theme.success)
-                    .fill(theme.success.opacity(0.2))
-                    .linear(),
-            )
-    });
-    div()
-        .id("traffic-meter")
-        .test_support()
-        .accessibility_id("traffic-meter")
-        .aria_label(SharedString::from(format!("↑ {up} ↓ {down}")))
-        .v_flex()
-        .gap_1()
-        .p_2()
-        .rounded_lg()
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.background)
-        .text_xs()
-        .text_color(theme.muted_foreground)
-        .children(graph)
-        .child(rate(format!("↑ {up}"), theme.success))
-        .child(rate(format!("↓ {down}"), theme.primary))
 }
 
 /// The button that folds the sidebar to its icons and back. It stands in the title bar at the
@@ -159,12 +89,9 @@ pub fn sidebar(
     window: &mut Window,
     cx: &mut Context<AppView>,
 ) -> impl IntoElement {
-    let store = view.store.read(cx);
     // What the sidebar shows lags its layout while it folds ([`fold`]).
     let layout = frame.drawn();
     let words = StyleRefinement::default().opacity(frame.words());
-    let samples = store.traffic.len().saturating_sub(GRAPH_SAMPLES);
-    let recent: Vec<Traffic> = store.traffic.iter().skip(samples).copied().collect();
     // Settings is the gear at the foot, with its menu.
     let rows: Vec<AnyElement> = Page::ALL
         .into_iter()
@@ -186,8 +113,8 @@ pub fn sidebar(
         .collect();
     let menu = settings_menu::subpages(view, frame, window, cx);
     let gear = settings_menu::gear(view, frame, window, cx);
-    // The menu and the gear hold the bottom left corner; the pages and the meter above them
-    // scroll when the window is too short for all of it.
+    // The menu and the gear hold the bottom left corner; the pages above them scroll when the
+    // window is too short for all of it.
     let content = div()
         .v_flex()
         .w(px(width(layout)))
@@ -203,25 +130,12 @@ pub fn sidebar(
                     .size_full()
                     .child(
                         div()
+                            .id("navigation")
+                            // The kit's rows are tree items.
+                            .role(Role::Tree)
                             .v_flex()
-                            .min_h_full()
-                            .justify_between()
                             .gap_2()
-                            .child(
-                                div()
-                                    .id("navigation")
-                                    // The kit's rows are tree items.
-                                    .role(Role::Tree)
-                                    .v_flex()
-                                    .gap_2()
-                                    .children(rows),
-                            )
-                            .children(match layout {
-                                SidebarLayout::Expanded => {
-                                    Some(div().opacity(frame.words()).child(meter(&recent, cx)))
-                                }
-                                SidebarLayout::Collapsed => None,
-                            }),
+                            .children(rows),
                     )
                     .overflow_y_scrollbar(),
             ),

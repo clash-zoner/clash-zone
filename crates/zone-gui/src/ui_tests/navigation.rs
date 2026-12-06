@@ -9,7 +9,7 @@ use crate::{
 };
 
 #[gpui_kit::test]
-fn opening_asks_for_home_data_and_the_sidebar_meter(cx: &mut TestAppContext) {
+fn opening_asks_for_home_data_and_the_traffic_meter(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     let mut sent = ui.sent();
     sent.sort_by_key(|command| format!("{command:?}"));
@@ -50,10 +50,12 @@ fn the_sidebar_switches_pages_and_their_feeds(cx: &mut TestAppContext) {
     );
 }
 
+/// The title bar graphs the last minute's traffic beside its rates, and clicking the meter opens
+/// the home page, whose traffic card graphs it in full.
 #[gpui_kit::test]
-fn the_sidebar_graphs_the_traffic_under_its_rates(cx: &mut TestAppContext) {
+fn the_title_bar_graphs_the_traffic_and_opens_the_home_page_on_it(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    let first = ui.try_find("sidebar-traffic-graph").is_some();
+    let first = ui.try_find("traffic-graph").is_some();
     [(1024, 2048), (3072, 4096)]
         .into_iter()
         .for_each(|(up, down)| {
@@ -65,9 +67,17 @@ fn the_sidebar_graphs_the_traffic_under_its_rates(cx: &mut TestAppContext) {
             }));
         });
     let rates = ui.find("traffic-meter").label().map(str::to_owned);
+    let graphed = ui.try_find("traffic-graph").is_some();
+    ui.click("nav-rules");
+    ui.click("traffic-meter");
     assert_eq!(
-        (first, ui.try_find("sidebar-traffic-graph").is_some(), rates),
-        (false, true, Some("↑ 3.0 KB/s ↓ 4.0 KB/s".into()))
+        (first, graphed, rates, ui.read(|view, _| view.page)),
+        (
+            false,
+            true,
+            Some("↑ 3.0 KB/s ↓ 4.0 KB/s".into()),
+            Page::Home
+        )
     );
 }
 
@@ -95,10 +105,7 @@ fn the_sidebar_folds_to_its_icons_and_saves_that(cx: &mut TestAppContext) {
     ))));
     // The folded row's name and tooltip are the kit's `SidebarMenuItem`'s, on an element of its
     // own that tests cannot query.
-    let collapsed = (
-        ui.find("nav-home").bounds().size.width < wide,
-        ui.try_find("traffic-meter").is_some(),
-    );
+    let collapsed = ui.find("nav-home").bounds().size.width < wide;
     ui.click("sidebar-toggle");
     assert_eq!(
         (collapse, collapsed, ui.sent()),
@@ -107,7 +114,7 @@ fn the_sidebar_folds_to_its_icons_and_saves_that(cx: &mut TestAppContext) {
                 Settings::default(),
                 with_sidebar(SidebarLayout::Collapsed)
             )],
-            (true, false),
+            true,
             // The first save is not answered yet, so this one builds on it.
             vec![save(
                 with_sidebar(SidebarLayout::Collapsed),
@@ -255,8 +262,14 @@ fn the_core_state_is_top_right_the_fold_button_over_the_sidebar_edge_and_the_gea
     );
 }
 
-/// Folding keeps the sidebar's labels and meter while its edge moves over them, then draws its
-/// icons alone; unfolding draws them again at once, for the edge to uncover.
+/// Whether the sidebar draws its rows with their labels: a row with one is as wide as the unfolded
+/// sidebar, one without as its icon.
+fn labelled(ui: &mut Ui) -> bool {
+    ui.find("nav-home").bounds().size.width > px(100.)
+}
+
+/// Folding keeps the sidebar's rows with their labels while its edge moves over them, then draws
+/// its icons alone; unfolding draws the labels again at once, for the edge to uncover.
 #[gpui_kit::test]
 fn the_sidebar_folds_and_unfolds_under_its_moving_edge(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
@@ -265,11 +278,11 @@ fn the_sidebar_folds_and_unfolds_under_its_moving_edge(cx: &mut TestAppContext) 
     ui.receive(Event::Settings(Box::new(with_sidebar(
         SidebarLayout::Collapsed,
     ))));
-    let folding = ui.try_find("traffic-meter").is_some();
+    let folding = labelled(&mut ui);
     ui.advance(std::time::Duration::from_secs(1));
-    let folded = ui.try_find("traffic-meter").is_some();
+    let folded = labelled(&mut ui);
     ui.receive(Event::Settings(Box::default()));
-    let unfolding = ui.try_find("traffic-meter").is_some();
+    let unfolding = labelled(&mut ui);
     assert_eq!((folding, folded, unfolding), (true, false, true));
 }
 
@@ -281,7 +294,7 @@ fn a_sidebar_reported_folded_is_drawn_folded_at_once(cx: &mut TestAppContext) {
     ui.receive(Event::Settings(Box::new(with_sidebar(
         SidebarLayout::Collapsed,
     ))));
-    assert!(ui.try_find("traffic-meter").is_none());
+    assert!(!labelled(&mut ui));
 }
 
 /// Folded, the sidebar has no room for the settings menu: the gear opens the settings page, whose

@@ -1,5 +1,7 @@
-//! The title bar, with the button that folds the sidebar, and the screen shown when the core
-//! could not start.
+//! The title bar, with the button that folds the sidebar and the traffic meter, and the screen
+//! shown when the core could not start.
+
+mod meter;
 
 use gpui_kit::{
     AnyElement, Context, Hsla, IntoElement, MouseButton, SharedString,
@@ -97,6 +99,9 @@ pub fn title_bar(view: &AppView, frame: Frame, cx: &Context<AppView>) -> impl In
                         .h_flex()
                         .flex_1()
                         .min_w_0()
+                        // In a window too narrow for all of the bar, the chips here are cut off
+                        // rather than run under the meter and the core's state.
+                        .overflow_hidden()
                         .items_center()
                         .gap_3()
                         // Keeps the press from reaching the title bar, where it would start
@@ -108,7 +113,8 @@ pub fn title_bar(view: &AppView, frame: Frame, cx: &Context<AppView>) -> impl In
                         )
                         .children(proxy.map(|proxy| chip("title-system-proxy", proxy.into()))),
                 )
-                // The proxy mode and the core's state stand at the right, before any window controls.
+                // The traffic, the proxy mode and the core's state stand at the right, before any window
+                // controls.
                 .child(
                     div()
                         .h_flex()
@@ -117,6 +123,7 @@ pub fn title_bar(view: &AppView, frame: Frame, cx: &Context<AppView>) -> impl In
                         .ml_auto()
                         .mr_3()
                         .flex_shrink_0()
+                        .child(meter::meter(view, cx))
                         .children(mode.map(|mode| chip("title-mode", mode.into())))
                         .child(
                             div()
