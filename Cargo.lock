@@ -4421,6 +4421,8 @@ version = "0.1.0"
 dependencies = [
  "futures-util",
  "reqwest",
+ "rustls",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "tempfile",

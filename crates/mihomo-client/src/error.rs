@@ -16,6 +16,8 @@ pub enum Error {
     Api { status: u16, message: String },
     #[error("unsupported controller URL scheme: {0}")]
     Scheme(String),
+    #[error("controller TLS setup failed: {0}")]
+    Tls(#[from] rustls::Error),
     #[error("invalid controller URL: {0}")]
     Url(#[from] url::ParseError),
     #[error("invalid controller secret: {0}")]

@@ -8,7 +8,7 @@ use std::time::Duration;
 use futures_util::{Stream, StreamExt, stream::BoxStream};
 use serde::de::DeserializeOwned;
 use tokio_tungstenite::{
-    client_async, connect_async,
+    client_async, connect_async_tls_with_config,
     tungstenite::{
         Message, client::IntoClientRequest, http::HeaderValue, http::header::AUTHORIZATION,
     },
@@ -139,7 +139,8 @@ impl Client {
                     Ok(websocket.boxed())
                 }
                 Endpoint::Http { .. } => {
-                    let (websocket, _) = connect_async(request).await?;
+                    let (websocket, _) =
+                        connect_async_tls_with_config(request, None, false, self.tls()).await?;
                     Ok(websocket.boxed())
                 }
             }

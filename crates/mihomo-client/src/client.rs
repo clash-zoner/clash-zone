@@ -19,6 +19,8 @@ struct Inner {
     base: Url,
     /// How long a realtime stream may take to connect and upgrade.
     handshake: Duration,
+    /// The TLS config of an `https` controller's realtime streams.
+    tls: Option<Arc<rustls::ClientConfig>>,
 }
 
 /// How long a request may take before the client gives up.
@@ -67,13 +69,29 @@ impl Client {
     /// negotiate TLS and upgrade before it reports [`Error::HandshakeTimeout`] and retries.
     pub(crate) fn with_handshake_limit(endpoint: Endpoint, handshake: Duration) -> Result<Self> {
         let builder = reqwest::Client::builder().no_proxy();
-        let (http, base) = match &endpoint {
+        let (http, base, tls) = match &endpoint {
             Endpoint::Unix(path) => (
                 builder.unix_socket(path.clone()).build()?,
                 Url::parse("http://localhost/")?,
+                None,
             ),
             Endpoint::Http { base, .. } => match base.scheme() {
-                "http" | "https" => (builder.build()?, base.clone()),
+                "http" => (builder.build()?, base.clone(), None),
+                // The trust reqwest gives the REST calls, for the streams too: the platform's
+                // verifier, which takes the certificates the system trusts, with the crypto
+                // provider the process installed or else aws-lc-rs, as reqwest picks it.
+                "https" => {
+                    let provider = rustls::crypto::CryptoProvider::get_default()
+                        .cloned()
+                        .unwrap_or_else(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()));
+                    let verifier = rustls_platform_verifier::Verifier::new(Arc::clone(&provider))?;
+                    let tls = rustls::ClientConfig::builder_with_provider(provider)
+                        .with_safe_default_protocol_versions()?
+                        .dangerous()
+                        .with_custom_certificate_verifier(Arc::new(verifier))
+                        .with_no_client_auth();
+                    (builder.build()?, base.clone(), Some(Arc::new(tls)))
+                }
                 other => return Err(Error::Scheme(other.to_owned())),
             },
         };
@@ -83,8 +101,18 @@ impl Client {
                 http,
                 base,
                 handshake,
+                tls,
             }),
         })
+    }
+
+    /// How a realtime stream negotiates TLS: with the trust the REST calls have, for an `https`
+    /// controller.
+    pub(crate) fn tls(&self) -> Option<tokio_tungstenite::Connector> {
+        self.inner
+            .tls
+            .as_ref()
+            .map(|config| tokio_tungstenite::Connector::Rustls(Arc::clone(config)))
     }
 
     pub(crate) fn handshake_limit(&self) -> Duration {
