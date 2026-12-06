@@ -8,12 +8,16 @@
 //! functions in [`guard`] are the only way to apply a proxy, because only they can hand out the
 //! [`SnapshotSaved`] proof that `apply` demands. The proof holds the snapshot that was saved, and
 //! `apply` changes nothing that snapshot does not hold, so a restore puts back all it changed.
+//!
+//! One app home at a time holds the desktop's proxy ([`ProxyOwner`]): the session takes it before
+//! it saves the desktop's settings and lets it go once they are back.
 
 mod desktop;
 mod gnome;
 mod guard;
 mod kde;
 mod macos;
+mod owner;
 mod runner;
 
 use std::{future::Future, io, path::PathBuf};
@@ -29,6 +33,8 @@ pub use guard::{
 };
 pub use kde::{KdeEntry, KdeProxy, KdeSnapshot};
 pub use macos::{MacosAutoProxy, MacosProxy, MacosProxyEntry, MacosServiceSnapshot, MacosSnapshot};
+pub(crate) use owner::Claim;
+pub use owner::ProxyOwner;
 pub use runner::{Command, CommandRunner, ProcessRunner};
 
 /// The manual proxy the desktop is pointed at while the system proxy is on.
@@ -137,4 +143,7 @@ pub enum SysProxyError {
     Encode(#[source] serde_json::Error),
     #[error("the saved proxy state belongs to a different desktop than this one")]
     SnapshotMismatch,
+    /// Another app home holds the desktop's proxy (`owner.rs`): only one may at a time.
+    #[error("the system proxy is held by clash-zone running from {}: turn it off there first", home.display())]
+    HeldByAnotherHome { home: PathBuf },
 }

@@ -14,8 +14,8 @@ use tokio::{
 };
 use zone_core::{
     AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, DesktopIntegration,
-    DesktopProxy, GnomeProxy, ProcessRunner, ProfileStore, Settings, Switch, SystemProxy as _,
-    SystemProxySettings,
+    DesktopProxy, GnomeProxy, ProcessRunner, ProfileStore, ProxyOwner, Settings, Switch,
+    SystemProxy as _, SystemProxySettings,
 };
 
 use super::{attached::own_config_core, free_port, start_with};
@@ -157,8 +157,14 @@ async fn refused_re_point(binary: &Path, change: Change) -> (Option<Switch>, Opt
         .unwrap();
     let desktop = refusing_desktop(config_home.path(), bin.path(), refused);
     let users_own = desktop.snapshot().await.unwrap();
-    let (worker, mut window) =
-        start_with(&paths, DesktopIntegration::Backend(desktop.clone())).await;
+    let (worker, mut window) = start_with(
+        &paths,
+        DesktopIntegration::Backend {
+            proxy: desktop.clone(),
+            owner: ProxyOwner::at(config_home.path().join("desktop-proxy.owner")),
+        },
+    )
+    .await;
     let script = async {
         let mut store = Store::default();
         // What the window shows once the session has started.

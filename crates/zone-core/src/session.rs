@@ -31,8 +31,8 @@ use crate::{
     settings::{ConfigDelivery, CoreSource, Settings, SettingsError},
     supervisor::{Supervisor, SupervisorError},
     sysproxy::{
-        DesktopProxy, ManualProxy, Restoration, SysProxyError, disable_system_proxy,
-        recover_system_proxy,
+        Claim, DesktopProxy, ManualProxy, ProxyOwner, Restoration, SysProxyError,
+        disable_system_proxy, recover_system_proxy,
     },
 };
 
@@ -45,7 +45,11 @@ pub enum DesktopIntegration {
     Disabled,
     /// This backend in place of the one this machine's desktop calls for: for callers that run
     /// the desktop's tools their own way, such as tests that point GNOME's at a throwaway keyfile.
-    Backend(DesktopProxy),
+    /// `owner` is the file the homes that change that desktop share, in place of the user's.
+    Backend {
+        proxy: DesktopProxy,
+        owner: ProxyOwner,
+    },
 }
 
 /// On or off, for the system proxy.
@@ -130,9 +134,11 @@ pub struct Session {
     settings: Settings,
     profiles: ProfileStore,
     supervisor: Supervisor,
-    desktop: Option<DesktopProxy>,
+    desktop: Option<system_proxy::Desktop>,
     /// Where the desktop's proxy points while this session has it on.
     system_proxy: Option<ManualProxy>,
+    /// The desktop's proxy, held while this home has it on, or its settings to put back.
+    proxy_claim: Option<Claim>,
     events: broadcast::Sender<CoreEvent>,
     /// Holds the notices sent while starting, when nobody could subscribe yet, for the first
     /// [`Session::subscribe`].
@@ -149,22 +155,43 @@ impl Session {
     /// load and the start fails.
     pub async fn start(paths: AppPaths, desktop: DesktopIntegration) -> Result<Self, SessionError> {
         let backend = match desktop {
-            DesktopIntegration::Detect => DesktopProxy::detect(),
+            DesktopIntegration::Detect => DesktopProxy::detect()
+                .zip(ProxyOwner::for_user())
+                .map(|(proxy, owner)| system_proxy::Desktop { proxy, owner }),
             DesktopIntegration::Disabled => None,
-            DesktopIntegration::Backend(backend) => Some(backend),
+            DesktopIntegration::Backend { proxy, owner } => {
+                Some(system_proxy::Desktop { proxy, owner })
+            }
         };
         Self::boot(paths, backend).await
     }
 
     #[tracing::instrument(skip_all, fields(home = %paths.home().display()), err)]
-    async fn boot(paths: AppPaths, desktop: Option<DesktopProxy>) -> Result<Self, SessionError> {
+    async fn boot(
+        paths: AppPaths,
+        desktop: Option<system_proxy::Desktop>,
+    ) -> Result<Self, SessionError> {
         let (events, startup_events) = broadcast::channel(64);
-        if let Some(backend) = &desktop
-            && let Restoration::Restored = recover_system_proxy(&paths, backend).await?
+        // Put back under the desktop's claim, and not while another home holds the proxy: that
+        // one took it over, and the desktop is its now.
+        if let Some(desktop) = &desktop
+            && paths.sysproxy_restore_file().exists()
         {
-            let _ = events.send(CoreEvent::Notice {
-                message: "Restored the system proxy left on by an earlier run.".into(),
-            });
+            match desktop.claim(&paths).await {
+                Ok(claim) => {
+                    let restored = recover_system_proxy(&paths, &desktop.proxy).await;
+                    claim.release();
+                    if let Restoration::Restored = restored? {
+                        let _ = events.send(CoreEvent::Notice {
+                            message: "Restored the system proxy left on by an earlier run.".into(),
+                        });
+                    }
+                }
+                Err(SessionError::SystemProxy(error @ SysProxyError::HeldByAnotherHome { .. })) => {
+                    tracing::warn!(%error, "not restoring the system proxy an earlier run left on");
+                }
+                Err(error) => return Err(error),
+            }
         }
         paths.create_private_dirs()?;
         crate::backup::finish_interrupted_restore(&paths)?;
@@ -187,6 +214,7 @@ impl Session {
             supervisor,
             desktop,
             system_proxy: None,
+            proxy_claim: None,
             events,
             startup_events: Mutex::new(Some(startup_events)),
             retries: updates::Retries::default(),
@@ -487,10 +515,11 @@ impl Session {
     /// take the restore by now. Without the file nothing is touched, as at the start's crash
     /// recovery, which runs the same restore.
     pub async fn shutdown(self) {
-        if let Some(backend) = &self.desktop
-            && let Err(error) = disable_system_proxy(&self.paths, backend).await
-        {
-            tracing::warn!(%error, "could not restore the system proxy");
+        if let (Some(desktop), Some(claim)) = (&self.desktop, self.proxy_claim) {
+            match disable_system_proxy(&self.paths, &desktop.proxy).await {
+                Ok(_) => claim.release(),
+                Err(error) => tracing::warn!(%error, "could not restore the system proxy"),
+            }
         }
         self.supervisor.shutdown().await;
     }

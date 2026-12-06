@@ -16,11 +16,11 @@ use std::{path::Path, time::Duration};
 
 use mihomo_client::{Client, Endpoint};
 use zone_core::{
-    AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, DesktopIntegration, ProxyAddress,
-    Session, Settings, SystemProxy as _, UnlockRoute,
+    AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, ProxyAddress, Session, Settings,
+    SystemProxy as _, UnlockRoute,
 };
 
-use desktop::{keyfile_desktop, pointed_at, proxy_on};
+use desktop::{keyfile_desktop, on_desktop, pointed_at, proxy_on};
 use support::{attach_with, free_port, home};
 
 /// Whether a core opens its listeners to the LAN.
@@ -92,7 +92,7 @@ async fn the_system_proxy_points_at_the_host_of_a_core_that_accepts_the_lan() {
     proxy_on(&paths);
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
-    let session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
+    let session = Session::start(paths, on_desktop(&desktop, config_home.path()))
         .await
         .unwrap();
     let address = ProxyAddress::new("127.0.0.2", port);
@@ -131,7 +131,7 @@ async fn a_core_attached_at_a_loopback_address_is_reached_on_127_0_0_1_when_it_r
     proxy_on(&paths);
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
-    let session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
+    let session = Session::start(paths, on_desktop(&desktop, config_home.path()))
         .await
         .unwrap();
     let address = ProxyAddress::loopback(port);
@@ -168,7 +168,7 @@ async fn the_system_proxy_follows_a_core_that_stops_accepting_the_lan() {
     .unwrap();
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
-    let mut session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
+    let mut session = Session::start(paths, on_desktop(&desktop, config_home.path()))
         .await
         .unwrap();
     let before = desktop.snapshot().await.unwrap();

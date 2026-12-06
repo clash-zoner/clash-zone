@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use zone_core::{
-    AppPaths, DesktopProxy, DesktopSnapshot, GnomeProxy, GnomeSetting, GnomeSnapshot,
-    ProcessRunner, Settings, SystemProxySettings,
+    AppPaths, DesktopIntegration, DesktopProxy, DesktopSnapshot, GnomeProxy, GnomeSetting,
+    GnomeSnapshot, ProcessRunner, ProxyOwner, Settings, SystemProxySettings,
 };
 
 /// GNOME's proxy backend on a keyfile under `config_home`.
@@ -14,6 +14,15 @@ pub fn keyfile_desktop(config_home: &Path) -> DesktopProxy {
         ("GSETTINGS_BACKEND", "keyfile".to_owned()),
         ("XDG_CONFIG_HOME", config_home.display().to_string()),
     ])))
+}
+
+/// A session on `desktop`, under `config_home` like its keyfile: the homes that change it share an
+/// owner file there, never the user's own.
+pub fn on_desktop(desktop: &DesktopProxy, config_home: &Path) -> DesktopIntegration {
+    DesktopIntegration::Backend {
+        proxy: desktop.clone(),
+        owner: ProxyOwner::at(config_home.join("desktop-proxy.owner")),
+    }
 }
 
 /// Turn the system proxy on in `paths`' settings, bypassing `localhost` only.

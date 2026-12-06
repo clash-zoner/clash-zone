@@ -154,6 +154,8 @@ the machine.
   window and the shortcuts still work.
 - The KDE system-proxy backend and everything macOS-specific are tested only against recorded
   command output, not on a real KDE or macOS desktop.
+- One app home at a time holds the system proxy: another one, run with `--home` or as a
+  development build, is refused until the first turns it off or quits.
 - On macOS the system proxy is not turned on while a network service has a proxy with a
   username and password: `networksetup` does not show them, so they could not be put back.
 - The macOS bundle is not signed with a Developer ID or notarized. That needs the maintainer's

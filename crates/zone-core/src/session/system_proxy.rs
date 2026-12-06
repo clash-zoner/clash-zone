@@ -9,9 +9,35 @@
 
 use super::{Session, SessionError, Switch};
 use crate::{
+    AppPaths,
     events::CoreEvent,
-    sysproxy::{ManualProxy, disable_system_proxy, enable_system_proxy},
+    sysproxy::{
+        Claim, DesktopProxy, ManualProxy, ProxyOwner, disable_system_proxy, enable_system_proxy,
+        recover_system_proxy,
+    },
 };
+
+/// The desktop whose proxy the session may change, and the file its homes share to change it one
+/// at a time (`sysproxy::owner`).
+#[derive(Debug)]
+pub(super) struct Desktop {
+    pub(super) proxy: DesktopProxy,
+    pub(super) owner: ProxyOwner,
+}
+
+impl Desktop {
+    /// Take the desktop's proxy for `paths`' home, or refuse while another running home has it.
+    /// The settings a home killed while it held the proxy left for its restore file go back
+    /// first: saved now, its core's dead address would pass for the desktop's own.
+    pub(super) async fn claim(&self, paths: &AppPaths) -> Result<Claim, SessionError> {
+        let (mut claim, left_by) = self.owner.claim(paths.home())?;
+        if let Some(home) = left_by {
+            recover_system_proxy(&AppPaths::at(home), &self.proxy).await?;
+        }
+        claim.hold(paths.home())?;
+        Ok(claim)
+    }
+}
 
 impl Session {
     pub fn system_proxy(&self) -> Switch {
@@ -35,9 +61,17 @@ impl Session {
                 let proxy = self.manual_proxy().await?;
                 self.point_desktop_at(proxy).await
             }
+            // Only a home that holds the desktop's proxy puts the desktop back: without the claim, a
+            // restore file of its own is one another home took over, or one it could not take.
             Switch::Off => {
-                if let Some(backend) = &self.desktop {
-                    disable_system_proxy(&self.paths, backend).await?;
+                if let (Some(desktop), Some(claim)) = (&self.desktop, self.proxy_claim.take()) {
+                    match disable_system_proxy(&self.paths, &desktop.proxy).await {
+                        Ok(_) => claim.release(),
+                        Err(error) => {
+                            self.proxy_claim = Some(claim);
+                            return Err(error.into());
+                        }
+                    }
                 }
                 self.system_proxy = None;
                 Ok(())
@@ -99,19 +133,28 @@ impl Session {
     /// has none of this app's, and the session says so. A restore file still there means the
     /// desktop was not put back, or never changed, so it may still carry the proxy that was on.
     async fn point_desktop_at(&mut self, proxy: ManualProxy) -> Result<(), SessionError> {
-        let backend = self
+        let desktop = self
             .desktop
             .as_ref()
             .ok_or(SessionError::NoDesktopProxy(proxy.address.clone()))?;
-        match enable_system_proxy(&self.paths, backend, &proxy).await {
+        // Held from before the desktop's settings are saved until they are put back.
+        let claim = match self.proxy_claim.take() {
+            Some(claim) => claim,
+            None => desktop.claim(&self.paths).await?,
+        };
+        match enable_system_proxy(&self.paths, &desktop.proxy, &proxy).await {
             Ok(()) => {
                 self.system_proxy = Some(proxy);
+                self.proxy_claim = Some(claim);
                 Ok(())
             }
             Err(error) => {
                 match self.paths.sysproxy_restore_file().exists() {
-                    true => {}
-                    false => self.system_proxy = None,
+                    true => self.proxy_claim = Some(claim),
+                    false => {
+                        self.system_proxy = None;
+                        claim.release();
+                    }
                 }
                 Err(error.into())
             }

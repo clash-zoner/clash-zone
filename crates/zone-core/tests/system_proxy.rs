@@ -17,14 +17,13 @@ use std::{
 
 use mihomo_client::LogLevel;
 use zone_core::{
-    AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, Critical,
-    DesktopIntegration, DesktopProxy, DesktopSnapshot, FetchRoute, GnomeProxy, GnomeSetting,
-    GnomeSnapshot, ManualProxy, ProcessRunner, ProfileId, ProfileName, ProfileSettings,
-    ProfileStore, ProxyAddress, Session, SessionError, Settings, Switch, SystemProxy,
-    enable_system_proxy,
+    AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, Critical, DesktopProxy,
+    DesktopSnapshot, FetchRoute, GnomeProxy, GnomeSetting, GnomeSnapshot, ManualProxy,
+    ProcessRunner, ProfileId, ProfileName, ProfileSettings, ProfileStore, ProxyAddress, Session,
+    SessionError, Settings, Switch, SystemProxy, enable_system_proxy,
 };
 
-use desktop::{keyfile_desktop, proxy_on};
+use desktop::{keyfile_desktop, on_desktop, proxy_on};
 use support::{attach_with, free_port, home, own_config_core, run_core};
 
 const PROFILE: &str = "proxies:\n  - { name: local, type: direct }\nrules:\n  - MATCH,DIRECT\n";
@@ -71,7 +70,7 @@ async fn the_system_proxy_follows_a_new_core_source_to_the_port_it_serves() {
     proxy_on(&paths);
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
-    let mut session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
+    let mut session = Session::start(paths, on_desktop(&desktop, config_home.path()))
         .await
         .unwrap();
     let managed = desktop.snapshot().await.unwrap();
@@ -108,7 +107,7 @@ async fn the_desktop_gets_its_own_proxy_back_when_the_new_core_source_has_no_mix
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
     let users_own = desktop.snapshot().await.unwrap();
-    let mut session = Session::start(paths.clone(), DesktopIntegration::Backend(desktop.clone()))
+    let mut session = Session::start(paths.clone(), on_desktop(&desktop, config_home.path()))
         .await
         .unwrap();
     let managed = (session.system_proxy(), desktop.snapshot().await.unwrap());
@@ -164,7 +163,7 @@ async fn the_system_proxy_follows_an_attached_core_onto_the_first_profile_it_run
     proxy_on(&paths);
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
-    let mut session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
+    let mut session = Session::start(paths, on_desktop(&desktop, config_home.path()))
         .await
         .unwrap();
     let own_port = core.configs().await.unwrap().mixed_port;
@@ -242,7 +241,7 @@ async fn the_system_proxy_follows_the_core_when_an_update_of_the_active_profile_
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
     // The active profile does not reach the core, which keeps its own config and port.
-    let mut session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
+    let mut session = Session::start(paths, on_desktop(&desktop, config_home.path()))
         .await
         .unwrap();
     let own_port = core.configs().await.unwrap().mixed_port;
@@ -291,7 +290,7 @@ async fn the_system_proxy_follows_the_core_when_a_reload_after_an_edit_moves_it(
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
     // The active profile does not reach the core, which keeps its own config and port.
-    let mut session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
+    let mut session = Session::start(paths, on_desktop(&desktop, config_home.path()))
         .await
         .unwrap();
     let own_port = core.configs().await.unwrap().mixed_port;
@@ -344,7 +343,7 @@ async fn after_a_first_config_that_partly_opened(
     }
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
-    let mut session = Session::start(paths.clone(), DesktopIntegration::Backend(desktop.clone()))
+    let mut session = Session::start(paths.clone(), on_desktop(&desktop, config_home.path()))
         .await
         .unwrap();
     let own_port = core.configs().await.unwrap().mixed_port;
@@ -502,7 +501,7 @@ async fn restart_on_a_profile<T>(
     proxy_on(&paths);
     let config_home = tempfile::tempdir().unwrap();
     let desktop = keyfile_desktop(config_home.path());
-    let mut session = Session::start(paths, DesktopIntegration::Backend(desktop.clone()))
+    let mut session = Session::start(paths, on_desktop(&desktop, config_home.path()))
         .await
         .unwrap();
     let own_port = core.configs().await.unwrap().mixed_port;
@@ -598,7 +597,7 @@ async fn a_re_point_the_desktop_refuses_reports_the_proxy_as_the_desktop_has_it(
         bin.path(),
         &format!("case \"$*\" in *\" port {refused}\") true;; *) false;; esac"),
     );
-    let mut session = Session::start(paths.clone(), DesktopIntegration::Backend(desktop.clone()))
+    let mut session = Session::start(paths.clone(), on_desktop(&desktop, config_home.path()))
         .await
         .unwrap();
     let first = session.settings().core.mixed_port;
@@ -656,7 +655,7 @@ async fn quitting_restores_what_a_first_enable_left_when_its_rollback_failed() {
             broken.display()
         ),
     );
-    let session = Session::start(paths.clone(), DesktopIntegration::Backend(desktop.clone()))
+    let session = Session::start(paths.clone(), on_desktop(&desktop, config_home.path()))
         .await
         .unwrap();
     let started = (
@@ -726,8 +725,7 @@ async fn a_proxy_a_crash_left_on_is_restored_when_the_settings_or_profiles_do_no
         enable_system_proxy(&paths, &desktop, &proxy).await.unwrap();
         breakage(&paths);
         let failed =
-            match Session::start(paths.clone(), DesktopIntegration::Backend(desktop.clone())).await
-            {
+            match Session::start(paths.clone(), on_desktop(&desktop, config_home.path())).await {
                 Ok(session) => {
                     session.shutdown().await;
                     "nothing"
@@ -745,5 +743,99 @@ async fn a_proxy_a_crash_left_on_is_restored_when_the_settings_or_profiles_do_no
     assert_eq!(
         outcomes,
         ["settings", "profiles"].map(|failed| (failed, users_own.clone(), false))
+    );
+}
+
+/// Two homes on one desktop: the second is refused while the first holds the proxy, takes it
+/// once the first is done, and the desktop gets its own settings back after both quit, not the
+/// first one's address the second would have saved as the desktop's own.
+#[tokio::test]
+async fn one_home_at_a_time_holds_the_desktops_proxy() {
+    let (Some((_first_dir, first)), Some((_second_dir, second))) = (home(), home()) else {
+        return;
+    };
+    [&first, &second].into_iter().for_each(proxy_on);
+    let config_home = tempfile::tempdir().unwrap();
+    let desktop = keyfile_desktop(config_home.path());
+    let users_own = desktop.snapshot().await.unwrap();
+    let start =
+        |paths: &AppPaths| Session::start(paths.clone(), on_desktop(&desktop, config_home.path()));
+    let holder = start(&first).await.unwrap();
+    let mut refused = start(&second).await.unwrap();
+    let while_held = (
+        refused.system_proxy(),
+        refused
+            .set_system_proxy(Switch::On)
+            .await
+            .map_err(|error| error.to_string()),
+        desktop.snapshot().await.unwrap(),
+    );
+    holder.shutdown().await;
+    let taken_over = refused
+        .set_system_proxy(Switch::On)
+        .await
+        .map(|()| refused.system_proxy())
+        .map_err(|error| error.to_string());
+    let second_port = refused.settings().core.mixed_port;
+    let while_second_holds = desktop.snapshot().await.unwrap();
+    refused.shutdown().await;
+    assert_eq!(
+        (
+            while_held,
+            taken_over,
+            while_second_holds,
+            desktop.snapshot().await.unwrap()
+        ),
+        (
+            (
+                Switch::Off,
+                Err(format!(
+                    "the system proxy is held by clash-zone running from {}: turn it off there \
+                     first",
+                    first.home().display()
+                )),
+                pointed_at(
+                    Settings::load(&first.settings_file())
+                        .unwrap()
+                        .core
+                        .mixed_port
+                ),
+            ),
+            Ok(Switch::On),
+            pointed_at(second_port),
+            users_own
+        )
+    );
+}
+
+/// A home killed with the proxy on leaves the desktop pointing at its core and its restore file
+/// behind. The next home to take the proxy puts that back first, so quitting it gives the desktop
+/// its own settings, not the dead core's address.
+#[tokio::test]
+async fn the_next_home_puts_back_what_a_killed_one_left() {
+    let (Some((_first_dir, first)), Some((_second_dir, second))) = (home(), home()) else {
+        return;
+    };
+    [&first, &second].into_iter().for_each(proxy_on);
+    let config_home = tempfile::tempdir().unwrap();
+    let desktop = keyfile_desktop(config_home.path());
+    let users_own = desktop.snapshot().await.unwrap();
+    let start =
+        |paths: &AppPaths| Session::start(paths.clone(), on_desktop(&desktop, config_home.path()));
+    // Dropped without a shutdown, as a kill leaves it: its lock goes with it, nothing is put back.
+    drop(start(&first).await.unwrap());
+    let left = desktop.snapshot().await.unwrap();
+    let next = start(&second).await.unwrap();
+    let next_port = next.settings().core.mixed_port;
+    let while_next_holds = desktop.snapshot().await.unwrap();
+    next.shutdown().await;
+    assert_eq!(
+        (
+            left == users_own,
+            first.sysproxy_restore_file().exists(),
+            while_next_holds,
+            desktop.snapshot().await.unwrap()
+        ),
+        (false, false, pointed_at(next_port), users_own)
     );
 }
