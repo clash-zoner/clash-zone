@@ -566,7 +566,8 @@ async fn a_restarted_attached_core_that_cannot_have_the_profile_is_followed_on_i
     };
     assert_eq!(
         (
-            restarted.map_err(|error| error.starts_with("mihomo rejected the new config")),
+            // Refused by the core as it took it: the app does not check what an attached core takes.
+            restarted.map_err(|error| error.starts_with("the core did not accept the change")),
             port,
             after,
             reloaded

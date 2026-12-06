@@ -50,8 +50,9 @@ pub(super) async fn validate(
 
 /// Hand `yaml` to the running core the way its source expects.
 ///
-/// It is validated first with the local mihomo, which an attached core may also have. After the
-/// reload the core has to show the inbound ports the new config opened or moved, and TUN on where
+/// A managed core's config is validated first with its mihomo. An attached core checks a config
+/// against its own files as it takes it, and refuses one it cannot run: checked here, a path in its
+/// home would be outside the app's. After the reload the core has to show the inbound ports the new config opened or moved, and TUN on where
 /// the config turned it on ([`listening::opened`]); a reload that left one closed fails like a
 /// refused one.
 ///

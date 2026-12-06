@@ -521,10 +521,11 @@ async fn an_attached_core_keeps_its_config_file_when_mihomo_rejects_a_profile() 
         .await
         .unwrap();
     let broken = session.profiles().add_local("Broken", BROKEN).unwrap();
+    // Refused by the core as it reloads: the app does not check a config an attached core takes.
     let outcome = session.activate_profile(&broken.id).await;
     assert_eq!(
         (
-            matches!(outcome, Err(SessionError::Validation(_))),
+            matches!(outcome, Err(SessionError::Core(_))),
             std::fs::read_to_string(&config).unwrap(),
         ),
         (true, SEED.to_owned())
@@ -787,4 +788,38 @@ async fn checks_go_through_the_port_the_core_serves() {
             ],
         )
     );
+}
+
+/// A profile whose provider file is in the attached core's own home: the core checks the path
+/// against its own files as it reloads, and the app does not check it against its own home first,
+/// where it would be refused as outside it.
+#[tokio::test]
+async fn an_attached_core_checks_a_profiles_paths_against_its_own_home() {
+    let Some((_dir, paths)) = home() else { return };
+    let service = tempfile::tempdir().unwrap();
+    let (mut process, source, core) = own_config_core(service.path()).await;
+    attach_with(&paths, source);
+    let nodes = service.path().join("service").join("nodes.yaml");
+    std::fs::write(&nodes, "proxies:\n  - { name: from-file, type: direct }\n").unwrap();
+    let profile = format!(
+        "proxy-providers:\n  file:\n    type: file\n    path: {}\n\
+         proxies:\n  - {{ name: local, type: direct }}\nrules:\n  - MATCH,DIRECT\n",
+        nodes.display()
+    );
+    let mut session = Session::start(paths, DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let id = session.profiles().add_local("Files", &profile).unwrap().id;
+    let activated = session
+        .activate_profile(&id)
+        .await
+        .map_err(|error| error.to_string());
+    let has_file_provider = core
+        .proxy_providers()
+        .await
+        .map(|providers| providers.contains_key("file"))
+        .unwrap_or(false);
+    session.shutdown().await;
+    process.kill().await.unwrap();
+    assert_eq!((activated, has_file_provider), (Ok(()), true));
 }

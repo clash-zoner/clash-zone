@@ -156,7 +156,9 @@ impl Supervisor {
         let (_, state) = watch::channel(CoreState::Attached { version });
         Ok(Self {
             client,
-            binary: locate_binary(None),
+            // An attached core checks a config against its own files as it reloads, and refuses one
+            // it cannot run; checked here, a path in its home would be outside the app's.
+            binary: None,
             state,
             commands: None,
             output: OutputRing::default(),
@@ -193,8 +195,8 @@ impl Supervisor {
             .unwrap_or_else(PoisonError::into_inner) = None;
     }
 
-    /// The mihomo binary used to validate configs: the one a managed core runs, or a local one
-    /// when attached (none if mihomo is not installed).
+    /// The mihomo binary used to validate configs: the one a managed core runs. None when attached,
+    /// since the core checks a config against its own files as it reloads it.
     pub fn binary(&self) -> Option<&Path> {
         self.binary.as_deref()
     }

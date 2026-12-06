@@ -16,9 +16,9 @@ impl Session {
     /// core go back even when the file cannot be written; that error is returned then, ahead of
     /// one from starting the previous core again.
     ///
-    /// The config the new core is to run is built and checked with `mihomo -t` first, using the
-    /// binary the new source runs, or for an attached core the local one, while the old core still
-    /// runs: a config the new source would refuse leaves the old core untouched. Then the old core
+    /// The config a new managed core is to run is built and checked with `mihomo -t` first, using
+    /// the binary it runs, while the old core still runs: a config it would refuse leaves the old
+    /// core untouched. An attached core checks the config against its own files as it takes it. Then the old core
     /// stops, since two managed cores would fight over the ports and the socket, and the new one
     /// starts and takes the config. If it does not start or does not take the config, it is
     /// stopped and the previous core runs again on the config it ran: a managed one starts on the
@@ -33,15 +33,18 @@ impl Session {
             ),
             (CoreSource::Attach { .. }, None) => None,
         };
-        let binary = supervisor::locate_binary(match &self.settings.core.source {
-            CoreSource::Managed { binary } => binary.as_deref(),
+        // An attached core checks the config against its own files as it takes it: a path in its
+        // home would be outside the app's, where a check here would run.
+        let binary = match &self.settings.core.source {
+            CoreSource::Managed { binary } => supervisor::locate_binary(binary.as_deref()),
             CoreSource::Attach { .. } => None,
-        });
+        };
         let checked = match (wanted.transpose(), binary) {
             (Ok(Some(yaml)), Some(binary)) => compose::validate(&self.paths, &binary, &yaml)
                 .await
                 .map(|()| Some(yaml)),
-            // Without a binary there is nothing to check with; the launch reports a missing one.
+            // Without a binary there is nothing to check with: an attached core checks it itself,
+            // and the launch of a managed one reports a missing one.
             (Ok(yaml), None) | (Ok(yaml @ None), Some(_)) => Ok(yaml),
             (Err(error), _) => Err(error),
         };
