@@ -186,7 +186,9 @@ struct ResourceType {
 
 /// Turn a `207 Multi-Status` body into the archives it lists, sorted by name.
 ///
-/// Collections, including the listed one, are skipped. XML namespace prefixes do not matter, and
+/// Collections, including the listed one, are skipped, and so is every file that is not a `.zip`:
+/// the scheduler takes the newest file listed for the last backup, and Settings offers each one
+/// to restore. XML namespace prefixes do not matter, and
 /// a property a server reports in a failed `propstat` counts as not reported.
 fn parse_listing(xml: &str) -> Result<Vec<RemoteBackup>, BackupError> {
     let multistatus: Multistatus = quick_xml::de::from_str(xml)?;
@@ -209,8 +211,14 @@ fn parse_listing(xml: &str) -> Result<Vec<RemoteBackup>, BackupError> {
                 (false, false) => path.rsplit('/').next().map(percent_decode_str)?,
                 (true, _) | (_, true) => return None,
             };
+            // A zip archive is the one kind a restore reads; the collection may hold other files.
+            let name = Some(name.decode_utf8().ok()?.into_owned()).filter(|name| {
+                std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+            })?;
             Some(RemoteBackup {
-                name: name.decode_utf8().ok()?.into_owned(),
+                name,
                 size: response.propstats.iter().find_map(|stat| {
                     stat.prop
                         .getcontentlength
@@ -298,6 +306,39 @@ mod tests {
                 size: Some(7),
                 modified: None,
             }]
+        );
+    }
+
+    /// A collection shared with other files: only zip archives, the one kind a restore reads, are
+    /// backups, so a note edited every day neither postpones a scheduled backup nor shows as one.
+    #[test]
+    fn only_zip_archives_in_the_collection_are_backups() {
+        let entry = |name: &str| {
+            format!(
+                "<response><href>/dav/{name}</href><propstat><prop>\
+                 <getlastmodified>Sun, 06 Dec 2026 08:00:00 GMT</getlastmodified>\
+                 </prop></propstat></response>"
+            )
+        };
+        let xml = format!(
+            r#"<multistatus xmlns="DAV:">{}</multistatus>"#,
+            [
+                "notes.txt",
+                "clash-zone-1.zip",
+                "photos.tar",
+                "OLD.ZIP",
+                "zip"
+            ]
+            .map(entry)
+            .concat()
+        );
+        assert_eq!(
+            parse_listing(&xml)
+                .unwrap()
+                .into_iter()
+                .map(|backup| backup.name)
+                .collect::<Vec<_>>(),
+            ["OLD.ZIP", "clash-zone-1.zip"]
         );
     }
 
