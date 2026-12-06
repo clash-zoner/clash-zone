@@ -165,3 +165,7 @@ the machine.
   controller serves with, which the app has no copy of. Attach over a unix socket or plain HTTP
   to deliver profiles.
 - There is no in-app updater; the package manager updates the app.
+- Start at login runs the app through the first link to it on `PATH`, such as a Nix profile's
+  `bin/clash-zone`, so it follows upgrades. A build started from the store with no such link
+  (`nix run`, a `result` link) is started by its store path, and a garbage collection removes it:
+  the entry is pointed at the running build again at the next start.
