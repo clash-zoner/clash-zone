@@ -4,6 +4,7 @@
 //! `127.0.0.1`, or with LAN access on at the address they bind. One attached over HTTP may run on
 //! another: its listeners are reachable from here only if the core accepts LAN connections, and
 //! then at the address it binds, or at the host the app attached to when it binds every interface.
+//! A loopback address it binds is reachable only when the app attached to it on this machine.
 
 use std::net::{IpAddr, Ipv4Addr};
 
@@ -47,15 +48,14 @@ pub(super) fn host(source: &CoreSource, accepts: &Accepts) -> Result<String, Ses
         Accepts::Lan { bind_address } => bind_address
             .parse::<IpAddr>()
             .ok()
-            .filter(|address| !address.is_unspecified())
-            .map(|address| address.to_string()),
+            .filter(|address| !address.is_unspecified()),
     };
     match source {
         CoreSource::Managed { .. }
         | CoreSource::Attach {
             endpoint: AttachEndpoint::Unix { .. },
             ..
-        } => Ok(bound.unwrap_or(loopback)),
+        } => Ok(bound.map_or(loopback, |address| address.to_string())),
         CoreSource::Attach {
             endpoint: AttachEndpoint::Http { url, .. },
             ..
@@ -70,13 +70,19 @@ pub(super) fn host(source: &CoreSource, accepts: &Accepts) -> Result<String, Ses
                     Host::Ipv4(address) => (address.to_string(), address.is_loopback()),
                     Host::Ipv6(address) => (address.to_string(), address.is_loopback()),
                 });
-            match (accepts, attached) {
-                (Accepts::ThisMachine, Some((_, true))) => Ok(loopback),
-                (Accepts::Lan { .. }, Some((host, _))) => Ok(bound.unwrap_or(host)),
-                (Accepts::ThisMachine, Some((host, false))) => {
+            // A loopback address the listeners are bound to is the core's own machine: this one
+            // only when the app attached to the core here.
+            let bound = bound.map(|address| (address.to_string(), address.is_loopback()));
+            match (accepts, attached, bound) {
+                (Accepts::ThisMachine, Some((_, true)), _) => Ok(loopback),
+                (Accepts::Lan { .. }, Some((host, false)), Some((_, true)))
+                | (Accepts::ThisMachine, Some((host, false)), _) => {
                     Err(SessionError::CoreNotReachable { host })
                 }
-                (Accepts::ThisMachine | Accepts::Lan { .. }, None) => {
+                (Accepts::Lan { .. }, Some((_, true)), Some((address, _)))
+                | (Accepts::Lan { .. }, Some((_, false)), Some((address, false))) => Ok(address),
+                (Accepts::Lan { .. }, Some((host, _)), None) => Ok(host),
+                (Accepts::ThisMachine | Accepts::Lan { .. }, None, _) => {
                     Err(SessionError::CoreNotReachable { host: url.clone() })
                 }
             }
@@ -144,6 +150,9 @@ mod tests {
                 shown(&CoreSource::default(), &lan("*")),
                 shown(&CoreSource::default(), &lan("")),
                 shown(&socket, &lan("0.0.0.0")),
+                shown(&http("http://192.168.1.20:9090"), &lan("127.0.0.1")),
+                shown(&http("http://nas.lan:9090"), &lan("::1")),
+                shown(&http("http://127.0.0.1:9090"), &lan("127.0.0.2")),
             ],
             [
                 Ok("127.0.0.1".to_owned()),
@@ -165,6 +174,9 @@ mod tests {
                 Ok("127.0.0.1".to_owned()),
                 Ok("127.0.0.1".to_owned()),
                 Ok("127.0.0.1".to_owned()),
+                refused("192.168.1.20"),
+                refused("nas.lan"),
+                Ok("127.0.0.2".to_owned()),
             ]
         );
     }
