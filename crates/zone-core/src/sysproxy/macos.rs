@@ -16,6 +16,9 @@
 //! - `-listallnetworkservices` prints a notice line starting with "An asterisk", then one service
 //!   per line; a leading `*` marks a disabled service.
 //! - `-getwebproxy` and its siblings print `Enabled: Yes|No`, `Server: <host>` and `Port: <n>`.
+//!   They also print `Authenticated Proxy Enabled: 1` for a proxy with a username and password,
+//!   which are not shown and which `-set…proxy` without them clears: such a proxy is refused
+//!   before anything changes. Without that line a proxy is taken to have none.
 //! - `-getproxybypassdomains` prints one domain per line, or a sentence starting "There aren't
 //!   any" when the list is empty; `-setproxybypassdomains <service> Empty` clears it.
 //! - `-getautoproxyurl` prints `URL: <url>`, or `URL: (null)` when none was set, and
@@ -53,6 +56,15 @@ impl Protocol {
             Self::Web => "webproxy",
             Self::SecureWeb => "securewebproxy",
             Self::Socks => "socksfirewallproxy",
+        }
+    }
+
+    /// What the System Settings call it.
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Web => "web",
+            Self::SecureWeb => "secure web",
+            Self::Socks => "SOCKS",
         }
     }
 }
@@ -167,6 +179,14 @@ impl<R: CommandRunner> MacosProxy<R> {
             command: command.to_string(),
             output: output.clone(),
         };
+        // Its username and password could not be put back: the password is in the keychain, and
+        // `-set…proxy` without them clears them. Refused here, before anything is saved or set.
+        if fields.get("Authenticated Proxy Enabled") == Some(&"1") {
+            return Err(SysProxyError::AuthenticatedProxy {
+                service: service.to_owned(),
+                proxy: protocol.name(),
+            });
+        }
         Ok(MacosProxyEntry {
             enabled: match fields.get("Enabled").copied() {
                 Some("Yes") => true,

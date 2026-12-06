@@ -111,6 +111,16 @@ pub enum SysProxyError {
     Timeout { command: String },
     #[error("cannot understand the output of `{command}`: {output:?}")]
     Parse { command: String, output: String },
+    /// A macOS proxy with a username and password, which `networksetup` does not show and so
+    /// cannot put back.
+    #[error(
+        "the {proxy} proxy of network service {service} has a username and password, which the \
+         app could not put back"
+    )]
+    AuthenticatedProxy {
+        service: String,
+        proxy: &'static str,
+    },
     #[error("cannot read or write the saved proxy state {path}: {source}")]
     Store {
         path: PathBuf,

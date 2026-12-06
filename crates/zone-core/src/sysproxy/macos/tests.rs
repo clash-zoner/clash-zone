@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex},
 };
 
@@ -28,6 +28,8 @@ struct Networksetup {
     proxies: Arc<Mutex<BTreeMap<(String, String), MacosProxyEntry>>>,
     bypass: Arc<Mutex<BTreeMap<String, Vec<String>>>>,
     auto: Arc<Mutex<BTreeMap<String, MacosAutoProxy>>>,
+    /// The proxies set up with a username and password, which `-set…proxy` without them clears.
+    authenticated: Arc<Mutex<BTreeSet<(String, String)>>>,
     empty_server: EmptyServer,
 }
 
@@ -56,8 +58,15 @@ impl Networksetup {
             proxies: Arc::new(Mutex::new(proxies.collect())),
             bypass: Arc::new(Mutex::new(bypass.collect())),
             auto: Arc::new(Mutex::new(auto.collect())),
+            authenticated: Arc::default(),
             empty_server,
         }
+    }
+
+    /// Gives `service`'s `protocol` proxy a username and password, as the System Settings do.
+    fn authenticate(&self, service: &str, protocol: Protocol) {
+        let key = (service.to_owned(), protocol.option().to_owned());
+        self.authenticated.lock().unwrap().insert(key);
     }
 }
 
@@ -71,6 +80,7 @@ impl CommandRunner for Networksetup {
         let mut proxies = self.proxies.lock().unwrap();
         let mut bypass = self.bypass.lock().unwrap();
         let mut auto = self.auto.lock().unwrap();
+        let mut authenticated = self.authenticated.lock().unwrap();
         let args: Vec<&str> = command.args.iter().map(String::as_str).collect();
         let key = |verb: &str, service: &str| {
             let option = verb.trim_start_matches("-get").trim_start_matches("-set");
@@ -152,9 +162,10 @@ impl CommandRunner for Networksetup {
                         true => "Yes",
                         false => "No",
                     };
+                    let authenticated = u8::from(authenticated.contains(&key(get, service)));
                     format!(
                         "Enabled: {enabled}\nServer: {}\nPort: {}\n\
-                         Authenticated Proxy Enabled: 0\n",
+                         Authenticated Proxy Enabled: {authenticated}\n",
                         entry.host, entry.port
                     )
                 })
@@ -176,6 +187,7 @@ impl CommandRunner for Networksetup {
                         host: host.to_owned(),
                         port: port.parse().map_err(|_| failed("bad port"))?,
                     };
+                    authenticated.remove(&key(set, service));
                     proxies.insert(key(set, service), entry);
                     Ok(String::new())
                 }
@@ -538,6 +550,46 @@ async fn a_snapshot_saved_without_the_automatic_proxy_restores_the_rest() {
             auto(&office()),
             Restoration::Restored,
             office()
+        )
+    );
+}
+
+/// A proxy set up with a username and password cannot be put back: `networksetup` shows only that
+/// it has them. Enabling refuses before anything is saved or changed, and the proxy keeps them.
+#[tokio::test]
+async fn an_authenticated_proxy_is_refused_and_left_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(dir.path());
+    let networksetup = Networksetup::new(&office(), EmptyServer::Stored);
+    networksetup.authenticate("Wi-Fi", Protocol::SecureWeb);
+    let backend = MacosProxy::new(networksetup.clone());
+    let proxy = ManualProxy {
+        address: ProxyAddress::loopback(7890),
+        bypass: vec![],
+    };
+
+    let enabled = enable_system_proxy(&paths, &backend, &proxy)
+        .await
+        .map_err(|error| error.to_string());
+    if enabled.is_ok() {
+        disable_system_proxy(&paths, &backend).await.unwrap();
+    }
+    let secure_web = networksetup
+        .run(&run(["-getsecurewebproxy", "Wi-Fi"]))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        (enabled, paths.sysproxy_restore_file().exists(), secure_web),
+        (
+            Err(
+                "the secure web proxy of network service Wi-Fi has a username and password, \
+                 which the app could not put back"
+                    .to_owned()
+            ),
+            false,
+            "Enabled: Yes\nServer: proxy.corp\nPort: 3128\nAuthenticated Proxy Enabled: 1\n"
+                .to_owned()
         )
     );
 }

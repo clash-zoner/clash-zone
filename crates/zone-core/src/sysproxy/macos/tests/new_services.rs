@@ -161,3 +161,40 @@ async fn a_service_enabled_between_saving_and_applying_keeps_its_settings() {
         ]
     );
 }
+
+/// A service enabled while the proxy is on, whose proxy has a username and password: the re-point
+/// refuses before it saves or sets anything, so the saved state and that proxy stay as they were.
+#[tokio::test]
+async fn a_service_enabled_with_an_authenticated_proxy_is_refused_when_re_pointing() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(dir.path());
+    let networksetup = Networksetup::new(&office(), EmptyServer::Stored);
+    let backend = MacosProxy::new(networksetup.clone());
+
+    enable_system_proxy(&paths, &backend, &proxy(7890))
+        .await
+        .unwrap();
+    networksetup.enable(&ethernet());
+    networksetup.authenticate("Ethernet", Protocol::Web);
+    let re_pointed = enable_system_proxy(&paths, &backend, &proxy(7891))
+        .await
+        .map_err(|error| error.to_string());
+    let web = networksetup
+        .run(&run(["-getwebproxy", "Ethernet"]))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        (re_pointed, saved(&paths), web),
+        (
+            Err(
+                "the web proxy of network service Ethernet has a username and password, which \
+                 the app could not put back"
+                    .to_owned()
+            ),
+            office(),
+            "Enabled: Yes\nServer: proxy.home\nPort: 8080\nAuthenticated Proxy Enabled: 1\n"
+                .to_owned()
+        )
+    );
+}
