@@ -27,8 +27,8 @@ pub(crate) fn write_atomic(path: &Path, contents: &[u8]) -> io::Result<()> {
 
 /// Replace `path` with `contents` so readers see either the old or the new file, never a torn one.
 ///
-/// Writes a sibling temporary file, syncs it, then renames it over `path`; parent directories
-/// are created as needed. `readers` decides who may read the result.
+/// Writes a sibling temporary file, syncs it, renames it over `path` and syncs the directory, so
+/// the new file survives a power loss once this returns; parent directories are created as needed. `readers` decides who may read the result.
 pub(crate) fn write_atomic_for(path: &Path, contents: &[u8], readers: Readers) -> io::Result<()> {
     let parent = path
         .parent()
@@ -72,7 +72,11 @@ pub(crate) fn write_atomic_for(path: &Path, contents: &[u8], readers: Readers) -
         }
         file.write_all(contents)?;
         file.sync_all()?;
-        fs::rename(&staging, path)
+        fs::rename(&staging, path)?;
+        // The rename is an entry in the directory: until the directory is synced too, a power loss
+        // can bring back the old file, or none, after this returned. Callers rely on it having
+        // lasted, such as the system proxy's restore file before the desktop is changed.
+        fs::File::open(parent)?.sync_all()
     })();
     // A failed write must not leave its staging file behind: names are unique now, so nothing
     // else would ever reuse or replace it.
