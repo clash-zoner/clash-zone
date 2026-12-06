@@ -326,3 +326,59 @@ async fn attaches_without_owning_the_core() {
     assert_eq!(direct.version().await.unwrap().version, version);
     process.kill().await.unwrap();
 }
+
+/// A core an earlier run of the app left behind when it was killed outright, still on the app's
+/// controller socket and ports: the next start stops it and runs its own.
+#[tokio::test]
+async fn stops_the_core_a_killed_app_left_behind() {
+    use nix::{sys::signal, unistd::Pid};
+
+    let Some(binary) = mihomo() else { return };
+    let fixture = fixture(binary.clone());
+    let socket = fixture.paths.controller_socket();
+    std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+    // Started in the background of a shell that exits at once, so it is nobody's child here.
+    let spawned = std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg(r#""$0" -d "$1" -f "$2" -ext-ctl-unix "$3" >/dev/null 2>&1 & echo $!"#)
+        .arg(&binary)
+        .arg(fixture.paths.core_home())
+        .arg(fixture.paths.runtime_config())
+        .arg(&socket)
+        .output()
+        .unwrap();
+    let left_behind = Pid::from_raw(
+        String::from_utf8_lossy(&spawned.stdout)
+            .trim()
+            .parse()
+            .unwrap(),
+    );
+    let client = Client::new(Endpoint::Unix(socket)).unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while client
+            .configs()
+            .await
+            .ok()
+            .map(|configs| configs.mixed_port)
+            != Some(fixture.core.mixed_port)
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let launched = Supervisor::launch(&fixture.paths, &fixture.core).await;
+    let outcome = (
+        launched
+            .as_ref()
+            .map(|supervisor| matches!(*supervisor.state().borrow(), CoreState::Running { .. }))
+            .map_err(ToString::to_string),
+        signal::kill(left_behind, None).is_ok(),
+    );
+    // Whatever the outcome, nothing outlives the test.
+    let _ = signal::kill(left_behind, signal::Signal::SIGKILL);
+    if let Ok(supervisor) = launched {
+        supervisor.shutdown().await;
+    }
+    assert_eq!(outcome, (Ok(true), false));
+}

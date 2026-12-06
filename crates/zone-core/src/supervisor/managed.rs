@@ -13,7 +13,7 @@ use tokio::{
     sync::{mpsc, oneshot, watch},
 };
 
-use super::{output::OutputRing, preflight};
+use super::{orphan, output::OutputRing, preflight};
 use crate::{
     events::CoreState,
     runtime::{self, ListenerKey},
@@ -30,7 +30,7 @@ const STABLE_AFTER: Duration = Duration::from_secs(30);
 /// including a controller request still in flight.
 pub(super) const READY_WITHIN: Duration = Duration::from_secs(10);
 /// How long a core may take to exit after SIGTERM before it is killed.
-const STOP_GRACE: Duration = Duration::from_secs(3);
+pub(super) const STOP_GRACE: Duration = Duration::from_secs(3);
 /// The shell that starts the core with [`PRIVATE_UMASK`]; POSIX systems all have it at this path.
 const SHELL: &str = "/bin/sh";
 /// Run as `sh -c PRIVATE_UMASK <core> <args>…`: set a private umask, then replace the shell with
@@ -66,6 +66,9 @@ pub(crate) async fn run(
     state: watch::Sender<CoreState>,
     output: OutputRing,
 ) {
+    // Before the first start only: a restart follows a core this run stopped, and a relaunch one
+    // the session stopped before it launched this supervisor.
+    orphan::stop_left_behind(&launch.socket).await;
     let mut attempt = 0;
     loop {
         state.send_replace(CoreState::Starting);

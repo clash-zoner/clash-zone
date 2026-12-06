@@ -6,6 +6,7 @@
 
 mod attached;
 mod managed;
+mod orphan;
 mod output;
 pub(crate) mod preflight;
 

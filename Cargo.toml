@@ -22,7 +22,7 @@ gpui-kit = "=0.11.0"
 ksni = "0.3"
 httpdate = "1.0"
 libc = "0.2"
-nix = { version = "0.31", default-features = false, features = ["fs", "signal", "user"] }
+nix = { version = "0.31", default-features = false, features = ["fs", "signal", "socket", "user"] }
 # AppKit bindings for the macOS status item; versions match what GPUI already locks.
 objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [

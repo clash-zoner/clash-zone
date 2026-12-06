@@ -44,7 +44,7 @@ CONSTANTS
     AbandonKillsCore,
                     \* an abandoned runtime ends within ABANDON_GRACE (bridge.rs:211) and drops
                     \* the task that owns the core, spawned kill_on_drop
-                    \* (zone-core src/supervisor/managed.rs:210)
+                    \* (zone-core src/supervisor/managed.rs:201)
     MaxSignals,     \* SIGTERMs and SIGINTs the OS may deliver
     MaxEdits,       \* settings changes the user makes
     MaxSlow,        \* slow commands sent (an upload to WebDAV, handle.rs:379-385)
@@ -152,7 +152,7 @@ RegisterSignals ==
     /\ UNCHANGED <<sig, core, proxy, snapshot, wantProxy, disk, lc, queue, events, windowVars>>
 
 \* start_session: Critical::enter, then Session::start spawns the core (worker.rs:99-101,
-\* zone-core src/supervisor/managed.rs:197-211) and waits for it to be ready.
+\* zone-core src/supervisor/managed.rs:188-202) and waits for it to be ready.
 StartEnter ==
     /\ Alive
     /\ wpc = "start" /\ crit = "free" /\ TurnMayRun
