@@ -329,7 +329,7 @@ settings.backup.schedule_hint:
   en: Upload a backup to the server by itself while the app runs.
   zh-CN: 应用运行时自动向服务器上传备份。
 settings.backup.schedule_off:
-  en: Off
+  en: "Off"
   zh-CN: 关闭
 settings.backup.schedule_daily:
   en: Daily
