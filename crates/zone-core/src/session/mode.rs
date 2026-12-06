@@ -21,6 +21,16 @@ impl Session {
     /// is put back and starts on again. An attached core that runs a config of its own keeps the
     /// mode until it restarts, and its config file is left as it is.
     pub async fn set_mode(&mut self, mode: Mode) -> Result<(), SessionError> {
+        // Another member of a shared directory delivering meanwhile would reload the core on the
+        // mode in its file after the switch, while this one writes the new mode into the file: the
+        // switch and the file it is kept in go together, from before the core is switched.
+        let _members = match &self.settings.core.source {
+            CoreSource::Attach {
+                delivery: ConfigDelivery::SharedDir { path },
+                ..
+            } => Some(shared_dir::lock(path).await?),
+            CoreSource::Managed { .. } | CoreSource::Attach { .. } => None,
+        };
         self.client()
             .patch_configs(&ConfigPatch {
                 mode: Some(mode),
@@ -41,8 +51,6 @@ impl Session {
                     // group may have delivered since. Its group reads it too, as every config
                     // delivered there.
                     ConfigDelivery::SharedDir { path } => {
-                        // Read and written back with no other member's delivery in between.
-                        let _members = shared_dir::lock(path).await?;
                         let file = path.join("config.yaml");
                         let config = runtime::with_mode(&std::fs::read_to_string(&file)?, mode)?;
                         Ok(write_atomic_for(
@@ -54,5 +62,102 @@ impl Session {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use mihomo_client::Mode;
+
+    use super::super::{DesktopIntegration, Session, shared_dir};
+    use crate::{
+        AppPaths,
+        fake_http::{FakeResponse, FakeServer},
+        settings::{AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, Settings},
+    };
+
+    /// A mode change while another member of the shared directory delivers: the core is switched
+    /// only once that delivery is done, so its reload cannot undo the switch while `config.yaml`
+    /// keeps the new mode.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_mode_change_waits_for_another_members_delivery() {
+        let server = FakeServer::start(|request| {
+            match (request.method.as_str(), request.target.split('?').next()) {
+                ("GET", Some("/version")) => FakeResponse::new(200, r#"{"version":"fake"}"#),
+                ("GET", Some("/configs")) => FakeResponse::new(
+                    200,
+                    r#"{"mixed-port":7890,"mode":"rule","log-level":"info"}"#,
+                ),
+                ("PATCH", Some("/configs")) => FakeResponse::new(204, ""),
+                ("PUT", Some("/configs")) => FakeResponse::new(204, ""),
+                (_, _) => FakeResponse::new(404, ""),
+            }
+        })
+        .await;
+        let dir = tempfile::tempdir().unwrap();
+        let shared = dir.path().join("shared");
+        std::fs::create_dir(&shared).unwrap();
+        std::fs::write(shared.join("config.yaml"), "mode: rule\n").unwrap();
+        let paths = AppPaths::at(dir.path().join("home"));
+        Settings {
+            core: CoreSettings {
+                source: CoreSource::Attach {
+                    endpoint: AttachEndpoint::Http {
+                        url: server.url(""),
+                        secret: None,
+                    },
+                    delivery: ConfigDelivery::SharedDir {
+                        path: shared.clone(),
+                    },
+                },
+                ..CoreSettings::default()
+            },
+            ..Settings::default()
+        }
+        .save(&paths.settings_file())
+        .unwrap();
+        let mut session = Session::start(paths, DesktopIntegration::Disabled)
+            .await
+            .unwrap();
+        // This member handed the service a config before: a mode change rewrites the file.
+        let profile = session
+            .profiles()
+            .add_local(
+                "P",
+                "proxies:\n  - { name: node, type: direct }\nrules:\n  - MATCH,node\n",
+            )
+            .unwrap()
+            .id;
+        session.activate_profile(&profile).await.unwrap();
+        let patched = || {
+            server
+                .requests()
+                .iter()
+                .any(|request| request.method == "PATCH")
+        };
+        let delivering = shared_dir::lock(&shared).await.unwrap();
+        let changing = session.set_mode(Mode::Global);
+        tokio::pin!(changing);
+        let waited = tokio::time::timeout(Duration::from_millis(300), &mut changing).await;
+        let (finished_meanwhile, patched_meanwhile) = (waited.is_ok(), patched());
+        drop(delivering);
+        let changed = match waited {
+            Ok(changed) => changed,
+            Err(_) => changing.await,
+        }
+        .map_err(|error| error.to_string());
+        let file = std::fs::read_to_string(shared.join("config.yaml")).unwrap();
+        assert_eq!(
+            (
+                finished_meanwhile,
+                patched_meanwhile,
+                changed,
+                patched(),
+                file.contains("mode: global")
+            ),
+            (false, false, Ok(()), true, true)
+        );
     }
 }

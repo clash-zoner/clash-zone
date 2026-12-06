@@ -5,7 +5,8 @@
 //! writes its own, waits for the service to reload and, if that fails, puts the file before it
 //! back: two of them overlapping, one could reload the other's config and take it for its own, or
 //! put the file before them both back over the config the other handed the service. So each
-//! holds this lock from the first read to the last write.
+//! holds this lock from the first read to the last write, and a mode change from before it
+//! switches the core to after it wrote the mode into the file.
 
 use std::{
     fs::{File, OpenOptions, Permissions},
