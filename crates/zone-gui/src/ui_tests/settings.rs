@@ -19,15 +19,22 @@ fn prepare(ui: &mut Ui) {
     ui.act(|window, _| window.activate_window());
 }
 
-/// Open the settings page with `settings` as the worker reported them, after the core's state as
-/// the worker does, and forget what opening it asked for.
-fn open(ui: &mut Ui, settings: &Settings) {
+/// Open `subpage` of the settings page through the sidebar's settings menu, with `settings` as the
+/// worker reported them, after the core's state as the worker does, and forget what opening it
+/// asked for.
+fn open(ui: &mut Ui, settings: &Settings, subpage: &str) {
     prepare(ui);
     ui.receive(Event::Core(CoreState::Stopped));
     ui.receive(Event::Settings(Box::new(settings.clone())));
     ui.click("nav-settings");
-    ui.frames();
+    show(ui, subpage);
     ui.sent();
+}
+
+/// Show another subpage of the open settings page, from the settings menu.
+fn show(ui: &mut Ui, subpage: &str) {
+    ui.click(&format!("nav-settings-{subpage}"));
+    ui.frames();
 }
 
 /// A save the page sent, given back to it as the worker does once it has applied it.
@@ -65,11 +72,11 @@ fn enter(ui: &mut Ui, field: &str, text: &str) {
     ui.press("enter");
 }
 
-/// Edit a several-line field and leave it for another, which commits it: Enter and Tab are text
-/// in such a field.
-fn leave(ui: &mut Ui, field: &str, text: &str) {
+/// Edit a several-line field and leave it by clicking `to`, which commits it: Enter and Tab are
+/// text in such a field.
+fn leave(ui: &mut Ui, field: &str, text: &str, to: &str) {
     ui.retype(field, text);
-    ui.click("settings-user-agent");
+    ui.click(to);
 }
 
 /// A save of the WebDAV server, which the page follows by looking at what the server holds.
@@ -85,6 +92,7 @@ fn opening_asks_for_the_backups_and_the_login_entry(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     ui.sent();
     ui.click("nav-settings");
+    ui.click("nav-settings-core");
     let mut sent = ui.sent();
     sent.sort_by_key(|command| format!("{command:?}"));
     assert_eq!(
@@ -112,27 +120,24 @@ fn the_controls_show_the_settings_the_worker_reported(cx: &mut TestAppContext) {
         },
         ..Settings::default()
     };
-    open(&mut ui, &settings);
-    let shown = [
-        "settings-core-port",
-        "settings-core-unlock-port",
-        "settings-user-agent",
-    ]
-    .map(|id| ui.find(id).value().map(str::to_owned));
+    open(&mut ui, &settings, "core");
+    let ports = ["settings-core-port", "settings-core-unlock-port"]
+        .map(|id| ui.find(id).value().map(str::to_owned));
+    show(&mut ui, "data");
+    let user_agent = ui.find("settings-user-agent").value().map(str::to_owned);
     assert_eq!(
-        shown,
-        [
-            Some("7899".to_owned()),
-            Some("17889".to_owned()),
+        (ports, user_agent),
+        (
+            [Some("7899".to_owned()), Some("17889".to_owned())],
             Some("clash-verge".to_owned())
-        ]
+        )
     );
 }
 
 #[gpui_kit::test]
 fn the_core_controls_save_the_settings(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "core");
     enter(&mut ui, "settings-core-port", "8080");
     let port = saved(&mut ui);
     enter(&mut ui, "settings-core-unlock-port", "8079");
@@ -170,7 +175,7 @@ fn the_core_controls_save_the_settings(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_change_made_before_the_worker_answers_the_last_keeps_it(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "core");
     ui.click("settings-core-allow-lan");
     ui.click("settings-core-ipv6");
     let settings = |allow_lan: bool, ipv6: bool| Settings {
@@ -193,7 +198,7 @@ fn a_change_made_before_the_worker_answers_the_last_keeps_it(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn a_switch_shows_what_was_sent_so_a_second_click_turns_it_back(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "core");
     ui.click("settings-core-allow-lan");
     ui.frames();
     let shown = ui.find("settings-core-allow-lan").checked();
@@ -220,7 +225,7 @@ fn a_switch_shows_what_was_sent_so_a_second_click_turns_it_back(cx: &mut TestApp
 #[gpui_kit::test]
 fn changes_build_on_what_the_worker_put_back_once_it_answered_them_all(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "core");
     let settings = |allow_lan: bool, ipv6: bool, log_level: LogLevel| Settings {
         core: CoreSettings {
             allow_lan,
@@ -275,7 +280,7 @@ fn changes_build_on_what_the_worker_put_back_once_it_answered_them_all(cx: &mut 
 #[gpui_kit::test]
 fn an_invalid_port_is_put_back_and_nothing_is_saved(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "core");
     enter(&mut ui, "settings-core-port", "http");
     let sent = ui.sent();
     assert_eq!(
@@ -292,14 +297,14 @@ fn an_invalid_port_is_put_back_and_nothing_is_saved(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_port_the_worker_refused_goes_back_while_the_field_has_the_focus(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "core");
     enter(&mut ui, "settings-core-port", "8080");
     let sent = ui.sent();
     ui.receive(Event::Settings(Box::default()));
     ui.receive(Event::SaveAnswered);
     ui.frames();
     let shown = ui.find("settings-core-port").value().map(str::to_owned);
-    ui.click("settings-user-agent");
+    ui.click("settings-core-unlock-port");
     let after_blur = ui.sent();
     let port = |mixed_port: u16| Settings {
         core: CoreSettings {
@@ -323,7 +328,7 @@ fn a_port_the_worker_refused_goes_back_while_the_field_has_the_focus(cx: &mut Te
 #[gpui_kit::test]
 fn typing_after_a_refused_port_is_not_overwritten(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "core");
     enter(&mut ui, "settings-core-port", "8080");
     ui.receive(Event::Settings(Box::default()));
     ui.receive(Event::SaveAnswered);
@@ -347,7 +352,7 @@ fn typing_after_a_refused_port_is_not_overwritten(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_managed_binary_is_typed_or_picked(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "core");
     enter(&mut ui, "settings-core-binary", "/opt/mihomo/mihomo");
     let typed = saved(&mut ui);
     ui.click("settings-core-browse");
@@ -373,7 +378,7 @@ fn the_managed_binary_is_typed_or_picked(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_attached_core_is_saved_once_its_endpoint_is_complete(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "core");
     choose(&mut ui, "settings-core-source", &["down"]);
     let unfinished = ui.sent();
     enter(&mut ui, "settings-core-socket", "/run/mihomo/mihomo.sock");
@@ -410,7 +415,7 @@ fn an_attached_core_is_saved_once_its_endpoint_is_complete(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn the_tun_and_controller_controls_save_the_settings(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "core");
     ui.click("settings-tun-enable");
     let enabled = saved(&mut ui);
     choose(&mut ui, "settings-tun-stack", &["up"]);
@@ -419,6 +424,7 @@ fn the_tun_and_controller_controls_save_the_settings(cx: &mut TestAppContext) {
         &mut ui,
         "settings-tun-dns-hijack",
         "any:53\n\n tcp://1.1.1.1:53 ",
+        "settings-tun-tcp",
     );
     let hijack = saved(&mut ui);
     enter(&mut ui, "settings-tun-tcp", "127.0.0.1:9090");
@@ -470,7 +476,7 @@ fn the_tun_and_controller_controls_save_the_settings(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_core_actions_send_their_commands(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "core");
     let sent = [
         "settings-restart-core",
         "settings-flush-dns",
@@ -493,7 +499,7 @@ fn the_core_actions_send_their_commands(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_system_proxy_switch_sends_the_switch_and_the_bypass_list_saves(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "core");
     ui.receive(Event::SystemProxy(Switch::Off));
     ui.click("settings-system-proxy");
     let on = ui.sent();
@@ -504,6 +510,8 @@ fn the_system_proxy_switch_sends_the_switch_and_the_bypass_list_saves(cx: &mut T
         &mut ui,
         "settings-network-bypass",
         "localhost\n10.0.0.0/8\n",
+        // Leaving the subpage unmounts the field, which commits it as leaving it for another does.
+        "nav-settings-about",
     );
     let bypass = saved(&mut ui);
     assert_eq!(
@@ -525,7 +533,7 @@ fn the_system_proxy_switch_sends_the_switch_and_the_bypass_list_saves(cx: &mut T
 #[gpui_kit::test]
 fn the_subscription_controls_save_the_settings(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "data");
     enter(&mut ui, "settings-user-agent", "clash-verge/v2");
     let user_agent = saved(&mut ui);
     enter(&mut ui, "settings-update-minutes", "90");
@@ -561,7 +569,7 @@ fn the_font_select_goes_back_to_the_default_font(cx: &mut TestAppContext) {
         },
         ..Settings::default()
     };
-    open(&mut ui, &custom);
+    open(&mut ui, &custom, "general");
     // The test platform lists no installed fonts, so "Default" is the select's one row; picking
     // an installed family cannot be driven here. A saved family it does not list leaves no row
     // selected, so the cursor moves onto "Default" first.
@@ -572,7 +580,7 @@ fn the_font_select_goes_back_to_the_default_font(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_theme_and_language_selects_save_the_settings(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "general");
     choose(&mut ui, "settings-theme", &["down", "down"]);
     let theme = saved(&mut ui);
     choose(&mut ui, "settings-language", &["down", "down"]);
@@ -607,7 +615,7 @@ fn the_accent_resets_and_closing_to_the_tray_switches(cx: &mut TestAppContext) {
         },
         ..Settings::default()
     };
-    open(&mut ui, &customized);
+    open(&mut ui, &customized, "general");
     ui.click("settings-accent-reset");
     let reset = saved(&mut ui);
     ui.click("settings-close-to-tray");
@@ -637,7 +645,7 @@ fn dragging_the_accent_saves_once_it_stands_still(cx: &mut TestAppContext) {
         },
         ..Settings::default()
     };
-    open(&mut ui, &customized);
+    open(&mut ui, &customized, "general");
     ui.click("settings-accent");
     // The picker's second tab holds its sliders; the kit numbers its tabs.
     ui.act(|window, cx| window.within("mode").click(1_usize, cx));
@@ -676,7 +684,7 @@ fn dragging_the_accent_saves_once_it_stands_still(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_autostart_switch_is_left_out_while_there_is_no_entry_to_switch(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "general");
     let before_reported = ui.try_find("settings-autostart").is_some();
     ui.receive(Event::Autostart(Some(Switch::Off)));
     let reported = ui.try_find("settings-autostart").is_some();
@@ -691,7 +699,7 @@ fn the_autostart_switch_is_left_out_while_there_is_no_entry_to_switch(cx: &mut T
 #[gpui_kit::test]
 fn the_autostart_switch_sends_the_switch(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "general");
     ui.receive(Event::Autostart(Some(Switch::Off)));
     ui.click("settings-autostart");
     let on = ui.sent();
@@ -712,7 +720,7 @@ fn the_autostart_switch_sends_the_switch(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_webdav_server_and_schedule_save_the_settings(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "data");
     enter(
         &mut ui,
         "settings-backup-url",
@@ -750,7 +758,7 @@ fn the_webdav_server_and_schedule_save_the_settings(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_backup_actions_send_their_commands_once_confirmed(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "data");
     ui.receive(Event::Backups(vec![RemoteBackup {
         name: "clash-zone-1.zip".into(),
         size: Some(2048),
@@ -810,7 +818,7 @@ fn the_backup_actions_send_their_commands_once_confirmed(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn the_about_card_shows_the_versions(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "about");
     ui.receive(Event::Core(zone_core::CoreState::Running {
         version: "1.19.34".into(),
     }));
@@ -890,7 +898,7 @@ fn a_settings_file_the_worker_could_not_read_is_saved_over(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn shortcuts_save_set_and_cleared_and_reject_a_dangling_plus(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "general");
     enter(&mut ui, "settings-shortcut-window", "Ctrl+Alt+P");
     let set = saved(&mut ui);
     enter(&mut ui, "settings-shortcut-system-proxy", "Ctrl++X");
@@ -918,7 +926,7 @@ fn shortcuts_save_set_and_cleared_and_reject_a_dangling_plus(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn the_exit_ip_switch_saves_the_setting(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
-    open(&mut ui, &Settings::default());
+    open(&mut ui, &Settings::default(), "core");
     ui.click("settings-exit-ip");
     let off = saved(&mut ui);
     assert_eq!(

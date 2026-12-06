@@ -1,5 +1,7 @@
-//! Settings: core, network, subscriptions, appearance, start at login, backup and about, as
-//! cards on one scrolling page.
+//! Settings: core, TUN, network, subscriptions, backup, appearance, start at login, shortcuts and
+//! about, grouped into subpages. The page shows one subpage at a time, the one picked in the
+//! sidebar's settings menu ([`Subpage`]). The controls of every section live as long as the
+//! page's state, so a subpage picked again shows them as they were left.
 //!
 //! The page keeps no copy of the settings. Every control is filled from the settings a change
 //! builds on ([`Store::settings_to_change`]): the last ones sent while the worker has not answered,
@@ -15,6 +17,7 @@ mod backup;
 mod login;
 mod mihomo;
 mod network;
+mod sections;
 mod shortcuts;
 mod subscriptions;
 mod tun;
@@ -23,24 +26,33 @@ mod widgets;
 use std::rc::Rc;
 
 use gpui_kit::{
-    AnyElement, Context, Subscription, Window,
-    component::{StyledExt as _, scroll::ScrollableElement as _},
+    AnyElement, Context, SharedString, Subscription, Window,
+    component::{
+        ActiveTheme as _, StyledExt as _,
+        scroll::ScrollableElement as _,
+        tab::{Tab, TabBar},
+    },
     div,
     prelude::*,
 };
 use rust_i18n::t;
-use zone_core::Settings;
+use zone_core::{Settings, SidebarLayout};
 
-use self::widgets::{Binder, Fill};
+pub use self::sections::Subpage;
+use self::{
+    sections::Section,
+    widgets::{Binder, Fill},
+};
 use crate::{
     app::AppView,
     bridge::{Command, Commands, Data, Feed},
     store::Store,
 };
 
-/// What this page keeps while it is open: its controls, and the settings they were last filled
-/// from.
+/// What this page keeps while it is open: the subpage it shows, its controls, and the settings
+/// they were last filled from.
 pub struct State {
+    pub subpage: Subpage,
     mihomo: mihomo::Controls,
     tun: tun::Controls,
     network: network::Controls,
@@ -65,6 +77,7 @@ impl State {
         let shortcuts = shortcuts::Controls::new(&mut binder);
         let backup = backup::Controls::new(&mut binder);
         Self {
+            subpage: Subpage::default(),
             mihomo,
             tun,
             network,
@@ -111,8 +124,50 @@ pub fn render(
             });
         }
     }
+    let subpage = state.subpage;
+    let shown_sections = subpage.sections();
+    let cards = shown_sections.iter().filter_map(|section| {
+        let card = match section {
+            Section::Core => Some(mihomo::render(&state.mihomo, shown, cx)),
+            Section::Tun => Some(tun::render(&state.tun, shown, cx)),
+            Section::Network => Some(network::render(&state.network, store, cx)),
+            Section::Subscriptions => Some(subscriptions::render(&state.subscriptions, cx)),
+            Section::Backup => Some(backup::render(&state.backup, store, cx)),
+            Section::Appearance => Some(appearance::render(&state.appearance, shown, cx)),
+            Section::Login => login::render(store, cx),
+            Section::Shortcuts => Some(shortcuts::render(&state.shortcuts, cx)),
+            Section::About => Some(about::render(store, cx)),
+        }?;
+        // A subpage of one section is titled with it; on one of more each card has a heading.
+        Some(match shown_sections.len() {
+            1 => card,
+            _ => div()
+                .v_flex()
+                .gap_2()
+                .child(
+                    div()
+                        .text_sm()
+                        .font_medium()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(section.title()),
+                )
+                .child(card)
+                .into_any_element(),
+        })
+    });
+    // The unfolded sidebar lists the subpages under its gear, and the page is titled with the one
+    // shown. The folded one has no room for them: the page is titled settings, and its tabs pick
+    // the subpage.
+    let (title, tabs) = match store.settings.ui.sidebar {
+        SidebarLayout::Expanded => (subpage.title(), None),
+        SidebarLayout::Collapsed => (t!("nav.settings").to_string(), Some(tabs(subpage, cx))),
+    };
+    // Each subpage keeps its own scroll position.
     div()
-        .id("settings-page")
+        .id(SharedString::from(format!(
+            "settings-page-{}",
+            subpage.id()
+        )))
         .size_full()
         .overflow_y_scrollbar()
         .child(
@@ -120,16 +175,27 @@ pub fn render(
                 .v_flex()
                 .gap_6()
                 .p_6()
-                .child(super::title(t!("nav.settings")))
-                .child(mihomo::render(&state.mihomo, shown, cx))
-                .child(tun::render(&state.tun, shown, cx))
-                .child(network::render(&state.network, store, cx))
-                .child(subscriptions::render(&state.subscriptions, cx))
-                .child(appearance::render(&state.appearance, shown, cx))
-                .child(shortcuts::render(&state.shortcuts, cx))
-                .children(login::render(store, cx))
-                .child(backup::render(&state.backup, store, cx))
-                .child(about::render(store, cx)),
+                .child(super::title(title))
+                .children(tabs)
+                .children(cards),
         )
         .into_any_element()
+}
+
+/// The subpages as tabs, `shown` the one selected.
+fn tabs(shown: Subpage, cx: &Context<AppView>) -> TabBar {
+    TabBar::new("settings-tabs")
+        .underline()
+        .selected_index(
+            Subpage::ALL
+                .iter()
+                .position(|subpage| *subpage == shown)
+                .unwrap_or_default(),
+        )
+        .children(Subpage::ALL.map(|subpage| Tab::new().label(subpage.title())))
+        .on_click(cx.listener(|view, index: &usize, window, cx| {
+            if let Some(subpage) = Subpage::ALL.get(*index) {
+                view.open_settings(*subpage, window, cx);
+            }
+        }))
 }

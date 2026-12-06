@@ -1,7 +1,8 @@
-//! The title bar, and the screen shown when the core could not start.
+//! The title bar, with the button that folds the sidebar, and the screen shown when the core
+//! could not start.
 
 use gpui_kit::{
-    AnyElement, Context, Hsla, IntoElement, SharedString,
+    AnyElement, Context, Hsla, IntoElement, MouseButton, SharedString,
     base::TestSupportExt as _,
     component::{
         ActiveTheme as _, StyledExt as _, TitleBar,
@@ -13,9 +14,9 @@ use gpui_kit::{
     px,
 };
 use rust_i18n::t;
-use zone_core::{CoreState, Switch};
+use zone_core::{CoreState, SidebarLayout, Switch};
 
-use crate::app::{AppView, Page};
+use crate::{app::AppView, pages::settings::Subpage, sidebar::Frame};
 
 /// What the status pill says about the core, and its dot's color.
 fn core_status(state: &CoreState, cx: &gpui_kit::App) -> (SharedString, Hsla) {
@@ -38,7 +39,7 @@ fn core_status(state: &CoreState, cx: &gpui_kit::App) -> (SharedString, Hsla) {
     }
 }
 
-pub fn title_bar(view: &AppView, cx: &Context<AppView>) -> impl IntoElement {
+pub fn title_bar(view: &AppView, frame: Frame, cx: &Context<AppView>) -> impl IntoElement {
     let store = view.store.read(cx);
     let (status, color) = core_status(&store.core, cx);
     let mode = store.configs.as_ref().map(|configs| match configs.mode {
@@ -58,8 +59,31 @@ pub fn title_bar(view: &AppView, cx: &Context<AppView>) -> impl IntoElement {
             .aria_label(text.clone())
             .child(Tag::secondary().child(text))
     };
+    let layout = store.settings.ui.sidebar;
+    // The app's name stands over the sidebar and is as wide as it, folding and unfolding with it,
+    // so the fold button after it marks the sidebar's right edge, where the page's frame starts.
+    // The name fades with the sidebar's labels; the folded sidebar is too narrow for it, and it is
+    // left out. On macOS the window's buttons sit over the corner, and the name starts after them.
+    let brand = div()
+        .h_flex()
+        .flex_shrink_0()
+        .items_center()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .map(|brand| match cfg!(target_os = "macos") {
+            true => brand.min_w(px(76.)).child(div().flex_shrink_0().w(px(64.))),
+            false => brand.pl_4(),
+        })
+        .w(frame.width())
+        .children(match frame.drawn() {
+            SidebarLayout::Expanded => {
+                Some(div().text_base().opacity(frame.words()).child("clash-zone"))
+            }
+            SidebarLayout::Collapsed => None,
+        });
     TitleBar::new()
         .h(px(44.))
+        .pl_0()
         .border_b_0()
         .bg(cx.theme().muted)
         .child(
@@ -67,25 +91,48 @@ pub fn title_bar(view: &AppView, cx: &Context<AppView>) -> impl IntoElement {
                 .h_flex()
                 .w_full()
                 .items_center()
-                .gap_3()
-                .children(cfg!(target_os = "macos").then(|| div().w(px(64.))))
-                .child(div().text_base().child("clash-zone"))
+                .child(brand)
                 .child(
                     div()
-                        .id("core-status")
-                        .test_support()
-                        .accessibility_id("core-status")
-                        .aria_label(status.clone())
+                        .h_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .items_center()
+                        .gap_3()
+                        // Keeps the press from reaching the title bar, where it would start
+                        // moving the window.
+                        .child(
+                            div()
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .child(crate::sidebar::toggle(layout, cx)),
+                        )
+                        .children(proxy.map(|proxy| chip("title-system-proxy", proxy.into()))),
+                )
+                // The proxy mode and the core's state stand at the right, before any window controls.
+                .child(
+                    div()
                         .h_flex()
                         .items_center()
-                        .gap_1()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(div().size(px(7.)).rounded_full().bg(color))
-                        .child(status),
-                )
-                .children(mode.map(|mode| chip("title-mode", mode.into())))
-                .children(proxy.map(|proxy| chip("title-system-proxy", proxy.into()))),
+                        .gap_3()
+                        .ml_auto()
+                        .mr_3()
+                        .flex_shrink_0()
+                        .children(mode.map(|mode| chip("title-mode", mode.into())))
+                        .child(
+                            div()
+                                .id("core-status")
+                                .test_support()
+                                .accessibility_id("core-status")
+                                .aria_label(status.clone())
+                                .h_flex()
+                                .items_center()
+                                .gap_1()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(div().size(px(7.)).rounded_full().bg(color))
+                                .child(status),
+                        ),
+                ),
         )
 }
 
@@ -116,7 +163,7 @@ pub fn start_failed(reason: String, cx: &Context<AppView>) -> AnyElement {
                     .primary()
                     .label(t!("start_failed.open_settings"))
                     .on_click(cx.listener(|view, _, window, cx| {
-                        view.navigate(Page::Settings, window, cx);
+                        view.open_settings(Subpage::Core, window, cx);
                     })),
             ),
         )

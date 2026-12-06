@@ -257,6 +257,8 @@ rules.update_all: به‌روزرسانی همه
 rules.rule_count: "%{count} قانون"
 
 # settings.yml
+settings.page.data: داده‌ها
+settings.page.general: عمومی
 settings.core.title: هسته
 settings.core.source: منبع هسته
 settings.core.source_hint: بگذارید clash-zone خودش mihomo را اجرا کند، یا به هسته‌ای که کس دیگری اجرا می‌کند متصل شوید.

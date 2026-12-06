@@ -105,7 +105,6 @@ pub fn render(controls: &Controls, settings: &Settings, cx: &Context<AppView>) -
     };
     section(
         "settings-tun",
-        t!("settings.tun.title"),
         [
             enable,
             pick_row(

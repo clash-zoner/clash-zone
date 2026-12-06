@@ -257,6 +257,8 @@ rules.update_all: 全部更新
 rules.rule_count: "%{count} 條規則"
 
 # settings.yml
+settings.page.data: 資料
+settings.page.general: 一般
 settings.core.title: 核心
 settings.core.source: 核心來源
 settings.core.source_hint: 由 clash-zone 自行執行 mihomo，或連線至他人執行的核心。

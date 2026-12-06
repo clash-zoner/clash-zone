@@ -257,6 +257,8 @@ rules.update_all: Actualizar todos
 rules.rule_count: "Reglas: %{count}"
 
 # settings
+settings.page.data: Datos
+settings.page.general: General
 settings.core.title: Núcleo
 settings.core.source: Origen del núcleo
 settings.core.source_hint: clash-zone puede ejecutar mihomo por su cuenta o conectarse a un núcleo que se ejecuta por separado.

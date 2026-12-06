@@ -257,6 +257,8 @@ rules.update_all: Atualizar todos
 rules.rule_count: "%{count} regras"
 
 # settings.yml
+settings.page.data: Dados
+settings.page.general: Geral
 settings.core.title: Núcleo
 settings.core.source: Origem do núcleo
 settings.core.source_hint: Deixe o clash-zone executar o próprio mihomo ou conecte-se a um núcleo executado externamente.

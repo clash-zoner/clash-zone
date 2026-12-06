@@ -257,6 +257,8 @@ rules.update_all: تحديث الكل
 rules.rule_count: "القواعد: %{count}"
 
 # settings.yml
+settings.page.data: البيانات
+settings.page.general: عام
 settings.core.title: النواة
 settings.core.source: مصدر النواة
 settings.core.source_hint: دع clash-zone يشغّل mihomo بنفسه، أو اتصل بنواة يشغّلها طرف آخر.

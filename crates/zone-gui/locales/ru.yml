@@ -257,6 +257,8 @@ rules.update_all: Обновить все
 rules.rule_count: "Правил: %{count}"
 
 # settings
+settings.page.data: Данные
+settings.page.general: Общие
 settings.core.title: Ядро
 settings.core.source: Источник ядра
 settings.core.source_hint: clash-zone может сам запускать mihomo или подключаться к ядру, запущенному отдельно.

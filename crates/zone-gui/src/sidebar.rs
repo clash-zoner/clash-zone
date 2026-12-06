@@ -1,21 +1,28 @@
-//! Page navigation, with the traffic meter at its foot and the button that folds it to icons.
+//! Page navigation, with the traffic meter and the settings menu at its foot, and the button that
+//! folds it to icons.
 //!
 //! The layout is a setting (`ui.sidebar`), so the sidebar comes back as the user left it.
 //!
 //! Each page is a kit `SidebarMenuItem`, which brings the selected and hovered row, the icon, the
 //! label hidden when folded, and the folded row's tooltip. The rows are rendered one by one rather
 //! than through `SidebarMenu` or the kit's `Sidebar`, which name them by index: the ids stay
-//! `nav-<page>`. The meter has no kit sidebar part. The fold button is a kit `Button`, as the
-//! kit's `SidebarToggleButton` has a fixed id and no tooltip.
+//! `nav-<page>`. Settings is the gear in the bottom left corner, which opens a menu of the
+//! settings page's subpages ([`settings_menu`]). The meter has no kit sidebar part. The fold
+//! button is a kit `Button` in the title bar ([`toggle`]), as the kit's `SidebarToggleButton` has a
+//! fixed id and no tooltip.
+
+mod fold;
+mod settings_menu;
 
 use gpui_kit::{
-    AnyElement, Context, IntoElement, Role, SharedString, Window,
+    AnyElement, Context, IntoElement, Role, SharedString, StyleRefinement, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{
         ActiveTheme as _, Sizable as _, StyledExt as _,
         button::{Button, ButtonVariants as _},
         chart::AreaChart,
+        scroll::ScrollableElement as _,
         sidebar::{SidebarItem as _, SidebarMenuItem},
     },
     div,
@@ -26,6 +33,10 @@ use mihomo_client::Traffic;
 use rust_i18n::t;
 use zone_core::SidebarLayout;
 
+pub use self::{
+    fold::{Fold, Frame, Moving, Reported},
+    settings_menu::SettingsMenu,
+};
 use crate::{
     app::{AppView, Page},
     format,
@@ -35,11 +46,12 @@ use crate::{
 const GRAPH_HEIGHT: f32 = 40.;
 const GRAPH_SAMPLES: usize = 60;
 
-/// How wide the sidebar is, from the window's edge to the page's frame.
+/// How wide the sidebar is, from the window's edge to the page's frame. Folded, it is as wide as
+/// an icon row with the padding on either side, so the icon stands where it does unfolded.
 pub const fn width(layout: SidebarLayout) -> f32 {
     match layout {
         SidebarLayout::Expanded => 188.,
-        SidebarLayout::Collapsed => 52.,
+        SidebarLayout::Collapsed => 48.,
     }
 }
 
@@ -114,27 +126,9 @@ fn meter(traffic: &[Traffic], cx: &Context<AppView>) -> impl IntoElement {
         .child(rate(format!("↓ {down}"), theme.primary))
 }
 
-pub fn sidebar(view: &AppView, window: &mut Window, cx: &mut Context<AppView>) -> impl IntoElement {
-    let store = view.store.read(cx);
-    let layout = store.settings.ui.sidebar;
-    let samples = store.traffic.len().saturating_sub(GRAPH_SAMPLES);
-    let recent: Vec<Traffic> = store.traffic.iter().skip(samples).copied().collect();
-    let rows: Vec<AnyElement> = Page::ALL
-        .into_iter()
-        .map(|page| {
-            let key = format!("nav.{}", page.id());
-            SidebarMenuItem::new(t!(&key))
-                .icon(icon(page))
-                .active(page == view.page)
-                .collapsed(match layout {
-                    SidebarLayout::Expanded => false,
-                    SidebarLayout::Collapsed => true,
-                })
-                .on_click(cx.listener(move |view, _, window, cx| view.navigate(page, window, cx)))
-                .render(SharedString::from(format!("nav-{}", page.id())), window, cx)
-                .into_any_element()
-        })
-        .collect();
+/// The button that folds the sidebar to its icons and back. It stands in the title bar at the
+/// sidebar's right edge, where the page's frame starts ([`crate::chrome::title_bar`]).
+pub fn toggle(layout: SidebarLayout, cx: &Context<AppView>) -> Button {
     let (toggle_icon, toggle_label, next) = match layout {
         SidebarLayout::Expanded => (
             IconName::PanelLeftClose,
@@ -147,7 +141,7 @@ pub fn sidebar(view: &AppView, window: &mut Window, cx: &mut Context<AppView>) -
             SidebarLayout::Expanded,
         ),
     };
-    let toggle = Button::new("sidebar-toggle")
+    Button::new("sidebar-toggle")
         .accessibility_id("sidebar-toggle")
         .accessibility_label(toggle_label.clone())
         .ghost()
@@ -156,40 +150,97 @@ pub fn sidebar(view: &AppView, window: &mut Window, cx: &mut Context<AppView>) -
         .tooltip(toggle_label)
         .on_click(
             cx.listener(move |view, _, _, cx| view.save(cx, |settings| settings.ui.sidebar = next)),
-        );
-    div()
+        )
+}
+
+pub fn sidebar(
+    view: &AppView,
+    frame: Frame,
+    window: &mut Window,
+    cx: &mut Context<AppView>,
+) -> impl IntoElement {
+    let store = view.store.read(cx);
+    // What the sidebar shows lags its layout while it folds ([`fold`]).
+    let layout = frame.drawn();
+    let words = StyleRefinement::default().opacity(frame.words());
+    let samples = store.traffic.len().saturating_sub(GRAPH_SAMPLES);
+    let recent: Vec<Traffic> = store.traffic.iter().skip(samples).copied().collect();
+    // Settings is the gear at the foot, with its menu.
+    let rows: Vec<AnyElement> = Page::ALL
+        .into_iter()
+        .filter(|page| *page != Page::Settings)
+        .map(|page| {
+            let key = format!("nav.{}", page.id());
+            SidebarMenuItem::new(t!(&key))
+                .icon(icon(page))
+                .label_style(words.clone())
+                .active(page == view.page)
+                .collapsed(match layout {
+                    SidebarLayout::Expanded => false,
+                    SidebarLayout::Collapsed => true,
+                })
+                .on_click(cx.listener(move |view, _, window, cx| view.navigate(page, window, cx)))
+                .render(SharedString::from(format!("nav-{}", page.id())), window, cx)
+                .into_any_element()
+        })
+        .collect();
+    let menu = settings_menu::subpages(view, frame, window, cx);
+    let gear = settings_menu::gear(view, frame, window, cx);
+    // The menu and the gear hold the bottom left corner; the pages and the meter above them
+    // scroll when the window is too short for all of it.
+    let content = div()
         .v_flex()
         .w(px(width(layout)))
         .h_full()
         .flex_shrink_0()
         .px_2()
         .pb_3()
-        .justify_between()
+        .gap_2()
+        .child(
+            div().flex_1().min_h_0().child(
+                div()
+                    .id("sidebar-scroll")
+                    .size_full()
+                    .child(
+                        div()
+                            .v_flex()
+                            .min_h_full()
+                            .justify_between()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id("navigation")
+                                    // The kit's rows are tree items.
+                                    .role(Role::Tree)
+                                    .v_flex()
+                                    .gap_2()
+                                    .children(rows),
+                            )
+                            .children(match layout {
+                                SidebarLayout::Expanded => {
+                                    Some(div().opacity(frame.words()).child(meter(&recent, cx)))
+                                }
+                                SidebarLayout::Collapsed => None,
+                            }),
+                    )
+                    .overflow_y_scrollbar(),
+            ),
+        )
         .child(
             div()
-                .id("navigation")
-                // The kit's rows are tree items.
+                .id("settings-navigation")
+                // The kit's rows are tree items: the gear holds the menu's.
                 .role(Role::Tree)
                 .v_flex()
-                .gap_2()
-                .children(rows),
-        )
-        .child(
-            div()
-                .v_flex()
-                .gap_2()
-                .children(match layout {
-                    SidebarLayout::Expanded => Some(meter(&recent, cx)),
-                    SidebarLayout::Collapsed => None,
-                })
-                .child(
-                    div()
-                        .h_flex()
-                        .map(|row| match layout {
-                            SidebarLayout::Expanded => row.pl_2(),
-                            SidebarLayout::Collapsed => row.justify_center(),
-                        })
-                        .child(toggle),
-                ),
-        )
+                .flex_shrink_0()
+                .children(menu)
+                .child(gear),
+        );
+    div()
+        .id("sidebar")
+        .h_full()
+        .flex_shrink_0()
+        .overflow_hidden()
+        .w(frame.width())
+        .child(content)
 }

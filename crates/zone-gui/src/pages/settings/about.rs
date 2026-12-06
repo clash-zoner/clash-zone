@@ -28,7 +28,6 @@ pub fn render(store: &Store, cx: &Context<AppView>) -> AnyElement {
     };
     section(
         "settings-about",
-        t!("settings.about.title"),
         [
             titled(
                 t!("settings.about.app_version"),

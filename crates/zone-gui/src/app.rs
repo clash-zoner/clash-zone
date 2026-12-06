@@ -10,12 +10,13 @@ use gpui_kit::{
     component::{ActiveTheme as _, StyledExt as _},
     div,
 };
-use zone_core::{Switch, ThemeMode};
+use zone_core::{SidebarLayout, Switch, ThemeMode};
 
 pub use self::save::Draft;
 use crate::{
     bridge::{Command, Commands, Feed},
-    pages::{self, PageStates},
+    pages::{self, PageStates, settings::Subpage},
+    sidebar::{Fold, Moving, Reported, SettingsMenu},
     store::{Startup, Store},
 };
 
@@ -76,6 +77,10 @@ pub struct AppView {
     pub(crate) commands: Commands,
     pub(crate) page: Page,
     pub(crate) pages: PageStates,
+    /// The sidebar's menu of the settings page's sections.
+    pub(crate) settings_menu: SettingsMenu,
+    /// The sidebar folding and unfolding.
+    pub(crate) fold: Fold,
     /// The feeds this window has asked the worker for.
     feeds: HashSet<Feed>,
     /// Settings changes waiting for their control to stand still (see [`save`]).
@@ -91,7 +96,31 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let observed = cx.observe(&store, |view: &mut Self, _, cx| {
+        let observed = cx.observe(&store, |view: &mut Self, store, cx| {
+            let (layout, reported) = match store.read(cx).reported_settings() {
+                Some(settings) => (settings.ui.sidebar, Reported::Yes),
+                None => (store.read(cx).settings.ui.sidebar, Reported::No),
+            };
+            let before = view.fold.target();
+            view.fold.follow(layout, reported, cx);
+            // The settings menu lives in the unfolded sidebar: it shuts as the sidebar folds, and
+            // opens again as it unfolds on the settings page, whose tabs stood in for it.
+            match (before == layout, layout, view.page) {
+                (true, _, _) => {}
+                (false, SidebarLayout::Collapsed, _) => view.settings_menu.close(cx),
+                (false, SidebarLayout::Expanded, Page::Settings) => view.settings_menu.open(),
+                (
+                    false,
+                    SidebarLayout::Expanded,
+                    Page::Home
+                    | Page::Proxies
+                    | Page::Profiles
+                    | Page::Connections
+                    | Page::Rules
+                    | Page::Logs
+                    | Page::Unlock,
+                ) => {}
+            }
             view.sync_feeds(cx);
             cx.notify();
         });
@@ -116,11 +145,14 @@ impl AppView {
                 crate::theme(&settings, window.appearance(), cx);
             }
         });
+        let sidebar = store.read(cx).settings.ui.sidebar;
         let mut view = Self {
             store,
             commands,
             page: Page::Home,
             pages: PageStates::default(),
+            settings_menu: SettingsMenu::default(),
+            fold: Fold::new(sidebar, cx.background_executor().now()),
             feeds: HashSet::new(),
             drafts: save::Drafts::default(),
             _subscriptions: [observed, closed, desktop],
@@ -135,9 +167,20 @@ impl AppView {
         view
     }
 
+    /// Show `page`. Any page but settings shuts the settings menu, whose sections belong to it.
     pub fn navigate(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if page == self.page {
             return;
+        }
+        match page {
+            Page::Settings => {}
+            Page::Home
+            | Page::Proxies
+            | Page::Profiles
+            | Page::Connections
+            | Page::Rules
+            | Page::Logs
+            | Page::Unlock => self.settings_menu.close(cx),
         }
         let left = std::mem::replace(&mut self.page, page);
         self.flush(cx);
@@ -145,6 +188,27 @@ impl AppView {
             self.drop_state(left);
         }
         self.enter(page, window, cx);
+        cx.notify();
+    }
+
+    /// Show `subpage` of the settings page, with the settings menu open where the sidebar is
+    /// unfolded; folded, the page's tabs stand in for it. Leaving a subpage saves the drafts, as
+    /// leaving a page does.
+    pub fn open_settings(&mut self, subpage: Subpage, window: &mut Window, cx: &mut Context<Self>) {
+        match self.store.read(cx).settings.ui.sidebar {
+            SidebarLayout::Expanded => self.settings_menu.open(),
+            SidebarLayout::Collapsed => {}
+        }
+        self.navigate(Page::Settings, window, cx);
+        let left = self
+            .pages
+            .settings
+            .as_mut()
+            .map(|settings| std::mem::replace(&mut settings.subpage, subpage));
+        match left {
+            Some(left) if left != subpage => self.flush(cx),
+            Some(_) | None => {}
+        }
         cx.notify();
     }
 
@@ -293,18 +357,24 @@ impl Render for AppView {
             (Some(reason), Page::Home) => crate::chrome::start_failed(reason, cx),
             (Some(_), _) | (None, _) => self.page_body(window, cx),
         };
+        // The sidebar folding draws one frame after another until it is at rest.
+        let frame = self.fold.at(cx.background_executor().now());
+        match frame.moving() {
+            Moving::Yes => window.request_animation_frame(),
+            Moving::No => {}
+        }
         div()
             .size_full()
             .v_flex()
             .bg(cx.theme().muted)
             .text_color(cx.theme().foreground)
-            .child(crate::chrome::title_bar(self, cx))
+            .child(crate::chrome::title_bar(self, frame, cx))
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
                     .h_flex()
-                    .child(crate::sidebar::sidebar(self, window, cx))
+                    .child(crate::sidebar::sidebar(self, frame, window, cx))
                     .child(
                         div()
                             .flex_1()

@@ -45,7 +45,6 @@ impl Controls {
 pub fn render(controls: &Controls, cx: &Context<AppView>) -> AnyElement {
     section(
         "settings-subscriptions",
-        t!("settings.subscriptions.title"),
         [
             field_row(
                 t!("settings.subscriptions.user_agent"),

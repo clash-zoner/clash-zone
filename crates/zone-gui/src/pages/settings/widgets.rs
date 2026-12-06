@@ -27,39 +27,27 @@ pub fn save(view: &mut AppView, cx: &mut App, edit: impl FnOnce(&mut Settings)) 
     view.save(cx, edit)
 }
 
-/// A titled group of rows with a hairline between each two.
+/// A section's card: its rows, with a hairline between each two. The page heads it with the
+/// section's name where it shows more than one.
 pub fn section(
     id: &'static str,
-    title: impl Into<SharedString>,
     rows: impl IntoIterator<Item = gpui_kit::Div>,
     cx: &App,
 ) -> AnyElement {
     div()
         .id(id)
         .v_flex()
-        .gap_2()
-        .child(
-            div()
-                .text_sm()
-                .font_medium()
-                .text_color(cx.theme().muted_foreground)
-                .child(title.into()),
-        )
-        .child(
-            div()
-                .v_flex()
-                .rounded_xl()
-                .border_1()
-                .border_color(cx.theme().border)
-                .bg(cx.theme().muted)
-                .children(
-                    rows.into_iter()
-                        .enumerate()
-                        .map(|(index, row)| match index {
-                            0 => row,
-                            _ => row.border_t_1(),
-                        }),
-                ),
+        .rounded_xl()
+        .border_1()
+        .border_color(cx.theme().border)
+        .bg(cx.theme().muted)
+        .children(
+            rows.into_iter()
+                .enumerate()
+                .map(|(index, row)| match index {
+                    0 => row,
+                    _ => row.border_t_1(),
+                }),
         )
         .into_any_element()
 }

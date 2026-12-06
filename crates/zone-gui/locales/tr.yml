@@ -257,6 +257,8 @@ rules.update_all: Tümünü güncelle
 rules.rule_count: "%{count} kural"
 
 # settings.yml
+settings.page.data: Veri
+settings.page.general: Genel
 settings.core.title: Çekirdek
 settings.core.source: Çekirdek kaynağı
 settings.core.source_hint: clash-zone mihomo'yu kendisi çalıştırabilir ya da başka biri tarafından çalıştırılan bir çekirdeğe bağlanabilir.

@@ -76,7 +76,6 @@ impl Controls {
 pub fn render(controls: &Controls, cx: &Context<AppView>) -> AnyElement {
     section(
         "settings-shortcuts",
-        t!("settings.shortcuts.title"),
         [
             field_row(
                 t!("settings.shortcuts.toggle_window"),

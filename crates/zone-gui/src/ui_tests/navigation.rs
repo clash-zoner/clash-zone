@@ -1,4 +1,4 @@
-use gpui_kit::TestAppContext;
+use gpui_kit::{AppContext as _, TestAppContext, px, test::TestWindowExt as _};
 use mihomo_client::Traffic;
 use zone_core::{CoreState, Settings, SidebarLayout, Switch, UiSettings};
 
@@ -159,5 +159,171 @@ fn the_title_bar_follows_the_core(cx: &mut TestAppContext) {
             false,
             true,
         )
+    );
+}
+
+/// The gear opens and shuts the settings menu without leaving the page; a subpage opens the
+/// settings page on it, with each of its sections, and another page shuts the menu.
+#[gpui_kit::test]
+fn the_gear_opens_a_menu_of_the_settings_subpages(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.receive(Event::Settings(Box::default()));
+    // Whether the menu shows its subpages, and the page's title.
+    let seen = |ui: &mut Ui| {
+        (
+            ui.try_find("nav-settings-general").is_some(),
+            ui.find("page-title").label().map(str::to_owned),
+        )
+    };
+    let closed = seen(&mut ui);
+    ui.click("nav-settings");
+    let opened = seen(&mut ui);
+    ui.click("nav-settings-core");
+    ui.frames();
+    let sections = [
+        "settings-core-port",
+        "settings-tun-enable",
+        "settings-system-proxy",
+    ]
+    .map(|id| ui.try_find(id).is_some());
+    let core = (seen(&mut ui), sections);
+    ui.click("nav-settings");
+    let shut_on_the_page = seen(&mut ui);
+    ui.click("nav-settings");
+    ui.click("nav-home");
+    let home = seen(&mut ui);
+    assert_eq!(
+        (closed, opened, core, shut_on_the_page, home),
+        (
+            (false, Some("Home".into())),
+            (true, Some("Home".into())),
+            ((true, Some("Core".into())), [true, true, true]),
+            (false, Some("Core".into())),
+            (false, Some("Home".into())),
+        )
+    );
+}
+
+/// Without reduced motion the subpages slide shut before they are left out.
+#[gpui_kit::test]
+fn the_settings_menu_slides_shut_before_its_subpages_go(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.cx.update(|cx| cx.set_reduce_motion(false));
+    ui.receive(Event::Settings(Box::default()));
+    ui.click("nav-settings");
+    ui.click("nav-settings");
+    let sliding = ui.try_find("nav-settings-core").is_some();
+    ui.advance(std::time::Duration::from_secs(1));
+    assert_eq!(
+        (sliding, ui.try_find("nav-settings-core").is_some()),
+        (true, false)
+    );
+}
+
+/// The proxy mode and the core's state stand at the title bar's right end, the fold button in the
+/// title bar at the sidebar's right edge, and the gear in the sidebar's bottom left corner.
+#[gpui_kit::test]
+fn the_core_state_is_top_right_the_fold_button_over_the_sidebar_edge_and_the_gear_bottom_left(
+    cx: &mut TestAppContext,
+) {
+    let mut ui = Ui::open(cx);
+    ui.receive(super::home::configs(mihomo_client::Mode::Rule));
+    let window = ui
+        .cx
+        .update_window(ui.window, |_, window, _| window.viewport_size())
+        .expect("the window closed");
+    let status = ui.find("core-status").bounds();
+    let mode = ui.find("title-mode").bounds();
+    let gear = ui.find("nav-settings").bounds();
+    let last_page = ui.find("nav-unlock").bounds();
+    let (toggle, first_page) = (
+        ui.find("sidebar-toggle").bounds(),
+        ui.find("nav-home").bounds(),
+    );
+    assert_eq!(
+        (
+            status.right() > window.width - px(160.),
+            status.top() < px(44.),
+            gear.left() < px(16.),
+            gear.bottom() > window.height - px(48.),
+            gear.top() > last_page.bottom(),
+            toggle.bottom() <= first_page.top(),
+            toggle.left() >= first_page.right(),
+            mode.right() <= status.left() && mode.left() > window.width - px(260.),
+        ),
+        (true, true, true, true, true, true, true, true)
+    );
+}
+
+/// Folding keeps the sidebar's labels and meter while its edge moves over them, then draws its
+/// icons alone; unfolding draws them again at once, for the edge to uncover.
+#[gpui_kit::test]
+fn the_sidebar_folds_and_unfolds_under_its_moving_edge(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.cx.update(|cx| cx.set_reduce_motion(false));
+    ui.receive(Event::Settings(Box::default()));
+    ui.receive(Event::Settings(Box::new(with_sidebar(
+        SidebarLayout::Collapsed,
+    ))));
+    let folding = ui.try_find("traffic-meter").is_some();
+    ui.advance(std::time::Duration::from_secs(1));
+    let folded = ui.try_find("traffic-meter").is_some();
+    ui.receive(Event::Settings(Box::default()));
+    let unfolding = ui.try_find("traffic-meter").is_some();
+    assert_eq!((folding, folded, unfolding), (true, false, true));
+}
+
+/// A window that opens on a folded sidebar shows it folded, without folding it first.
+#[gpui_kit::test]
+fn a_sidebar_reported_folded_is_drawn_folded_at_once(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.cx.update(|cx| cx.set_reduce_motion(false));
+    ui.receive(Event::Settings(Box::new(with_sidebar(
+        SidebarLayout::Collapsed,
+    ))));
+    assert!(ui.try_find("traffic-meter").is_none());
+}
+
+/// Folded, the sidebar has no room for the settings menu: the gear opens the settings page, whose
+/// tabs pick the subpage.
+#[gpui_kit::test]
+fn the_folded_sidebar_s_gear_opens_the_settings_page_with_tabs(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.receive(Event::Settings(Box::new(with_sidebar(
+        SidebarLayout::Collapsed,
+    ))));
+    ui.click("nav-settings");
+    ui.frames();
+    let opened = (
+        ui.find("page-title").label().map(str::to_owned),
+        ui.try_find("nav-settings-general").is_some(),
+        ui.try_find("settings-theme").is_some(),
+    );
+    // The second tab: Core.
+    ui.act(|window, cx| window.within("settings-tabs").click(1_usize, cx));
+    ui.frames();
+    assert_eq!(
+        (opened, ui.try_find("settings-core-port").is_some()),
+        ((Some("Settings".into()), false, true), true)
+    );
+}
+
+/// The settings menu shuts as the sidebar folds, and opens again as it unfolds on the settings
+/// page.
+#[gpui_kit::test]
+fn the_settings_menu_folds_away_with_the_sidebar(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.receive(Event::Settings(Box::default()));
+    ui.click("nav-settings");
+    ui.click("nav-settings-core");
+    let unfolded = ui.try_find("nav-settings-data").is_some();
+    ui.receive(Event::Settings(Box::new(with_sidebar(
+        SidebarLayout::Collapsed,
+    ))));
+    let folded = ui.try_find("nav-settings-data").is_some();
+    ui.receive(Event::Settings(Box::default()));
+    assert_eq!(
+        (unfolded, folded, ui.try_find("nav-settings-data").is_some()),
+        (true, false, true)
     );
 }

@@ -257,6 +257,8 @@ rules.update_all: すべて更新
 rules.rule_count: "ルール %{count} 件"
 
 # settings.yml
+settings.page.data: データ
+settings.page.general: 一般
 settings.core.title: コア
 settings.core.source: コアの実行方法
 settings.core.source_hint: clash-zone が mihomo を自分で実行するか、ほかで実行中のコアに接続します。

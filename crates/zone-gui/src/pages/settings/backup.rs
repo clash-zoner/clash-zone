@@ -246,7 +246,6 @@ pub fn render(controls: &Controls, store: &Store, cx: &Context<AppView>) -> AnyE
     };
     section(
         "settings-backup",
-        t!("settings.backup.title"),
         [
             field_row(
                 t!("settings.backup.url"),

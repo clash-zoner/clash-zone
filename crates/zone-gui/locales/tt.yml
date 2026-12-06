@@ -257,6 +257,8 @@ rules.update_all: Барысын яңарту
 rules.rule_count: "%{count} кагыйдә"
 
 # settings.yml
+settings.page.data: Мәгълүмат
+settings.page.general: Гомуми
 settings.core.title: Үзәк
 settings.core.source: Үзәк чыганагы
 settings.core.source_hint: mihomo-ны clash-zone үзе эшләтсен, яисә башка берәү эшләткән үзәккә тоташыгыз.

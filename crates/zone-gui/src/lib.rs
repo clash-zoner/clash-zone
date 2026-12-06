@@ -10,6 +10,7 @@ mod chrome;
 mod format;
 mod locale;
 mod menu_bar;
+mod motion;
 mod pages;
 mod palette;
 mod shell;

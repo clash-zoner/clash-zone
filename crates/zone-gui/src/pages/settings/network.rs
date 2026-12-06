@@ -31,7 +31,6 @@ impl Controls {
 pub fn render(controls: &Controls, store: &Store, cx: &Context<AppView>) -> AnyElement {
     section(
         "settings-network",
-        t!("settings.network.title"),
         [
             setting(
                 t!("settings.network.system_proxy"),

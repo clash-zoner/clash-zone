@@ -257,6 +257,8 @@ rules.update_all: Perbarui semua
 rules.rule_count: "%{count} aturan"
 
 # settings.yml
+settings.page.data: Data
+settings.page.general: Umum
 settings.core.title: Inti
 settings.core.source: Sumber inti
 settings.core.source_hint: Biarkan clash-zone menjalankan mihomo sendiri, atau sambungkan ke inti yang dijalankan pihak lain.

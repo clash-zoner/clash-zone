@@ -452,5 +452,5 @@ pub fn render(controls: &Controls, settings: &Settings, cx: &Context<AppView>) -
             cx,
         ),
     ]);
-    section("settings-core", t!("settings.core.title"), rows, cx)
+    section("settings-core", rows, cx)
 }

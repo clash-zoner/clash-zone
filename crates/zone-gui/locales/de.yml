@@ -257,6 +257,8 @@ rules.update_all: Alle aktualisieren
 rules.rule_count: "Regeln: %{count}"
 
 # settings
+settings.page.data: Daten
+settings.page.general: Allgemein
 settings.core.title: Kern
 settings.core.source: Kernquelle
 settings.core.source_hint: clash-zone startet mihomo selbst oder verbindet sich mit einem extern betriebenen Kern.

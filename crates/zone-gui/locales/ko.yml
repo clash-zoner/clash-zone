@@ -257,6 +257,8 @@ rules.update_all: 모두 업데이트
 rules.rule_count: "규칙 %{count}개"
 
 # settings.yml
+settings.page.data: 데이터
+settings.page.general: 일반
 settings.core.title: 코어
 settings.core.source: 코어 실행 방식
 settings.core.source_hint: clash-zone이 mihomo를 직접 실행하거나, 다른 곳에서 실행 중인 코어에 연결합니다.

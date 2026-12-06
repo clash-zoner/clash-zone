@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use gpui_kit::{AssetSource, Result, SharedString};
 
 /// Icons outside the kit's default set, by the path `IconName::path` asks for.
-const ICONS: [(&str, &[u8]); 15] = [
+const ICONS: [(&str, &[u8]); 16] = [
     (
         "icons/activity.svg",
         include_bytes!("../assets/icons/activity.svg"),
@@ -14,6 +14,10 @@ const ICONS: [(&str, &[u8]); 15] = [
     (
         "icons/cable.svg",
         include_bytes!("../assets/icons/cable.svg"),
+    ),
+    (
+        "icons/database.svg",
+        include_bytes!("../assets/icons/database.svg"),
     ),
     (
         "icons/file-text.svg",
@@ -97,6 +101,7 @@ mod tests {
         let names = [
             IconName::Activity,
             IconName::Cable,
+            IconName::Database,
             IconName::FileText,
             IconName::Gauge,
             IconName::House,
@@ -113,6 +118,11 @@ mod tests {
             IconName::Globe,
             IconName::Folder,
             IconName::Settings,
+            // The kit's own, as the settings menu's.
+            IconName::Cpu,
+            IconName::Settings2,
+            IconName::Info,
+            IconName::ChevronUp,
         ];
         let missing: Vec<_> = names
             .into_iter()

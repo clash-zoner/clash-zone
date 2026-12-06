@@ -14,7 +14,6 @@ pub fn render(store: &Store, cx: &Context<AppView>) -> Option<AnyElement> {
     store.autostart.map(|autostart| {
         section(
             "settings-login",
-            t!("settings.login.title"),
             [setting(
                 t!("settings.login.autostart"),
                 t!("settings.login.autostart_hint"),

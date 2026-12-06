@@ -128,7 +128,6 @@ impl Controls {
 pub fn render(controls: &Controls, settings: &Settings, cx: &Context<AppView>) -> AnyElement {
     section(
         "settings-appearance",
-        t!("settings.appearance.title"),
         [
             pick_row(
                 t!("settings.appearance.theme"),
