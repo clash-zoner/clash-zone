@@ -86,20 +86,8 @@ impl UnlockRunner {
         cache_path: &Path,
         services: &[Service],
     ) -> Result<UnlockCache, UnlockError> {
-        let mut cache = match UnlockCache::load(cache_path) {
-            Ok(cache) => cache,
-            Err(UnlockError::Cache(error)) => {
-                tracing::warn!(%error, "discarding the unreadable unlock cache");
-                UnlockCache::default()
-            }
-            Err(error) => return Err(error),
-        };
-        self.run(services)
-            .await
-            .into_iter()
-            .for_each(|result| cache.record(result));
-        cache.save(cache_path)?;
-        Ok(cache)
+        // Loaded once the checks are done: other checks may have saved theirs meanwhile.
+        UnlockCache::merge(cache_path, &self.run(services).await)
     }
 }
 

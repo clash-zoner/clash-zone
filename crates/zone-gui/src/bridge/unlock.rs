@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::mpsc::UnboundedSender;
-use zone_core::{UnlockCache, UnlockError, UnlockProbe, UnlockRoute, UnlockRunner, UnlockService};
+use zone_core::{UnlockCache, UnlockProbe, UnlockRoute, UnlockRunner, UnlockService};
 
 use super::{
     protocol::{Event, Severity},
@@ -78,21 +78,9 @@ impl Worker {
             // current core, so the next visit does not show a replaced one's.
             let _ = replies.record(|| match checked {
                 Ok(results) => {
-                    let saved = match UnlockCache::load(&cache) {
-                        Ok(kept) => Ok(kept),
-                        Err(UnlockError::Cache(error)) => {
-                            tracing::warn!(%error, "discarding the unreadable unlock cache");
-                            Ok(UnlockCache::default())
-                        }
-                        Err(error) => Err(error),
-                    }
-                    .and_then(|mut kept| {
-                        results
-                            .iter()
-                            .cloned()
-                            .for_each(|result| kept.record(result));
-                        kept.save(&cache)
-                    });
+                    // Checks of other services may finish at the same time: `merge` loads, merges and
+                    // saves as one step.
+                    let saved = UnlockCache::merge(&cache, &results);
                     results
                         .into_iter()
                         .map(Event::Unlock)

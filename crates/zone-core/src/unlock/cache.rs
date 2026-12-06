@@ -1,9 +1,18 @@
-use std::{io, path::Path};
+use std::{
+    io,
+    path::Path,
+    sync::{Mutex, PoisonError},
+};
 
 use serde::{Deserialize, Serialize};
 
 use super::{CheckResult, Service, UnlockError};
 use crate::atomic::write_atomic;
+
+/// Held from loading the cache to saving it in [`UnlockCache::merge`]: checks of different services
+/// that finish at once would each save what they loaded with only their own results, and the
+/// last to save would drop the others'. One process runs per home, so a lock in it is enough.
+static MERGING: Mutex<()> = Mutex::new(());
 
 /// The latest result of each service, persisted as `unlock.json` so the page can show them
 /// before the next run.
@@ -25,6 +34,26 @@ impl UnlockCache {
 
     pub fn save(&self, path: &Path) -> Result<(), UnlockError> {
         Ok(write_atomic(path, &serde_json::to_vec_pretty(self)?)?)
+    }
+
+    /// Merge `results` into the cache file at `path` and return the merged cache; the results of
+    /// other services stay as they were. An unreadable cache file is replaced rather than failing.
+    pub fn merge(path: &Path, results: &[CheckResult]) -> Result<Self, UnlockError> {
+        let _merging = MERGING.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut cache = match Self::load(path) {
+            Ok(cache) => cache,
+            Err(UnlockError::Cache(error)) => {
+                tracing::warn!(%error, "discarding the unreadable unlock cache");
+                Self::default()
+            }
+            Err(error) => return Err(error),
+        };
+        results
+            .iter()
+            .cloned()
+            .for_each(|result| cache.record(result));
+        cache.save(path)?;
+        Ok(cache)
     }
 
     /// Store `result`, replacing the older result of the same service.
@@ -125,5 +154,51 @@ mod tests {
             UnlockCache::load(&path),
             Err(UnlockError::Cache(_))
         ));
+    }
+}
+
+#[cfg(test)]
+mod merging {
+    use std::sync::{Arc, Barrier};
+
+    use super::*;
+    use crate::unlock::Status;
+
+    /// Checks of different services that finish at once, each merging its result into the file:
+    /// none is lost.
+    #[test]
+    fn results_merged_at_once_are_all_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("unlock.json");
+        let rounds: Vec<Vec<u64>> = (0..50_u64)
+            .map(|round| {
+                let barrier = Arc::new(Barrier::new(Service::ALL.len()));
+                Service::ALL
+                    .map(|service| {
+                        let (path, barrier) = (path.clone(), Arc::clone(&barrier));
+                        std::thread::spawn(move || {
+                            barrier.wait();
+                            let result = CheckResult {
+                                service,
+                                status: Status::Blocked,
+                                checked_at: round,
+                            };
+                            UnlockCache::merge(&path, &[result]).unwrap();
+                        })
+                    })
+                    .into_iter()
+                    .for_each(|thread| thread.join().unwrap());
+                UnlockCache::load(&path)
+                    .unwrap()
+                    .results
+                    .iter()
+                    .map(|result| result.checked_at)
+                    .collect()
+            })
+            .collect();
+        let expected: Vec<Vec<u64>> = (0..50_u64)
+            .map(|round| vec![round; Service::ALL.len()])
+            .collect();
+        assert_eq!(rounds, expected);
     }
 }
