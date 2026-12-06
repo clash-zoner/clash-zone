@@ -397,3 +397,79 @@ async fn without_a_core_every_member_is_answered_once_as_failed() {
         )
     );
 }
+
+/// A static proxy and a provider's node with the same name, one that works and one that refuses:
+/// each group's test measures the one that group holds, not whichever the name finds first.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_name_shared_with_a_provider_node_is_tested_as_the_group_holds_it() {
+    let Some(binary) = std::env::var_os("MIHOMO_BIN").map(PathBuf::from) else {
+        eprintln!("MIHOMO_BIN is unset; skipping");
+        return;
+    };
+    let (url, target) = generate_204().await;
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    Settings {
+        core: CoreSettings {
+            source: CoreSource::Managed {
+                binary: Some(binary),
+            },
+            mixed_port: free_port(),
+            unlock_port: free_port(),
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+    let profiles = ProfileStore::open(paths.clone()).unwrap();
+    let profile = profiles
+        .add_local(
+            "Shared name",
+            &format!(
+                "proxies:\n  - {{ name: same, type: direct }}\n\
+                 proxy-providers:\n  sub:\n    type: inline\n    payload:\n      - {{ name: same, type: reject }}\n\
+                 proxy-groups:\n  \
+                   - {{ name: mine, type: url-test, proxies: [same], url: '{url}', interval: 3600 }}\n  \
+                   - {{ name: theirs, type: url-test, use: [sub], url: '{url}', interval: 3600 }}\n\
+                 rules:\n  - MATCH,DIRECT\n"
+            ),
+        )
+        .unwrap();
+    profiles.set_active(&profile.id).unwrap();
+    let (worker, mut window) = start(&paths).await;
+    let script = async {
+        window
+            .until(|event| matches!(event, Event::Core(CoreState::Running { .. })))
+            .await;
+        let mut measured = Vec::new();
+        for group in ["mine", "theirs"] {
+            window
+                .commands
+                .send(Command::TestDelay(DelayTarget::Group {
+                    group: group.into(),
+                    members: vec!["same".into()],
+                }))
+                .unwrap();
+            loop {
+                match window.events.recv().await {
+                    Some(Event::Delay { delay, .. }) => {
+                        measured.push((group, delay.is_some()));
+                        break;
+                    }
+                    Some(_) => {}
+                    None => panic!("the worker stopped before the delay"),
+                }
+            }
+        }
+        window.lifecycle.send(Lifecycle::Stopping).unwrap();
+        while window.events.recv().await.is_some() {}
+        measured
+    };
+    let (finished, measured) = tokio::join!(worker, script);
+    target.abort();
+    assert_eq!(
+        (finished.is_ok(), measured),
+        (true, vec![("mine", true), ("theirs", false)])
+    );
+}

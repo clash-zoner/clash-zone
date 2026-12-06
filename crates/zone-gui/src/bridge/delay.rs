@@ -19,10 +19,14 @@
 //! window loads providers only when the home or proxies page opens, and a config handed over
 //! since may have moved a node.
 
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use futures_util::future::join_all;
-use mihomo_client::{DelayTest, Vehicle};
+use mihomo_client::{DelayTest, ProxyProvider, Vehicle};
 
 use super::{
     protocol::{Command, Data, DelayTarget, Event},
@@ -77,22 +81,19 @@ impl Worker {
                     None => None,
                 };
                 let test = DelayTest::new(url.as_deref().unwrap_or(DELAY_URL), DELAY_TIMEOUT);
-                // Node name to the provider it came from. mihomo lists every group as a
-                // `Compatible` provider too, whose members are in `/proxies`; without the list,
-                // every name is tested there.
-                let owners: HashMap<String, String> = client
-                    .proxy_providers()
-                    .await
-                    .unwrap_or_default()
-                    .into_values()
-                    .filter(|provider| provider.vehicle != Vehicle::Compatible)
-                    .flat_map(|provider| {
-                        provider
-                            .proxies
-                            .into_iter()
-                            .map(move |proxy| (proxy.name, provider.name.clone()))
-                    })
-                    .collect();
+                // Without the providers every name is tested in `/proxies`; without `/proxies`, a
+                // proxy tested on its own is taken for a provider's node when one has its name.
+                let providers = client.proxy_providers().await.unwrap_or_default();
+                let statics = match &group {
+                    Some(_) => HashSet::new(),
+                    None => client
+                        .proxies()
+                        .await
+                        .unwrap_or_default()
+                        .into_keys()
+                        .collect(),
+                };
+                let owners = Owners::of(group.as_deref(), &providers, &statics);
                 join_all(names.into_iter().map(|name| {
                     let (client, test, replies, permits, owners) =
                         (&client, &test, &replies, &permits, &owners);
@@ -123,5 +124,57 @@ impl Worker {
                 () = batch => {}
             }
         });
+    }
+}
+
+/// Which provider each name tested is a node of, in the context of the group tested; a name not
+/// here is tested in `/proxies`, where the static proxies and the groups are.
+///
+/// A static proxy and a provider's node may share a name, and so may the nodes of two providers.
+/// mihomo lists the static members of each group as a `Compatible` provider named after the
+/// group, ahead of the providers it uses: a member of the group's own is the static proxy. A
+/// proxy tested on its own is the static one when there is one, as the window shows it. Among
+/// several providers holding a name the group does not hold itself, the first by name is taken:
+/// mihomo does not report which ones a group uses, and the window shows them by name alone.
+struct Owners(HashMap<String, String>);
+
+impl Owners {
+    fn of(
+        group: Option<&str>,
+        providers: &BTreeMap<String, ProxyProvider>,
+        statics: &HashSet<String>,
+    ) -> Self {
+        let own: HashSet<&str> = group
+            .and_then(|group| providers.get(group))
+            .filter(|provider| provider.vehicle == Vehicle::Compatible)
+            .map(|provider| {
+                provider
+                    .proxies
+                    .iter()
+                    .map(|proxy| proxy.name.as_str())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut owners = HashMap::new();
+        providers
+            .values()
+            .filter(|provider| provider.vehicle != Vehicle::Compatible)
+            .flat_map(|provider| {
+                provider
+                    .proxies
+                    .iter()
+                    .map(move |proxy| (&proxy.name, &provider.name))
+            })
+            .filter(|(name, _)| !own.contains(name.as_str()) && !statics.contains(*name))
+            .for_each(|(name, provider)| {
+                owners
+                    .entry(name.clone())
+                    .or_insert_with(|| provider.clone());
+            });
+        Self(owners)
+    }
+
+    fn get(&self, name: &str) -> Option<&String> {
+        self.0.get(name)
     }
 }
