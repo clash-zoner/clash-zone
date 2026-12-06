@@ -136,6 +136,17 @@ pub fn export_bytes(paths: &AppPaths) -> Result<Vec<u8>, BackupError> {
             return Err(BackupError::TooLarge("the archive".to_owned()));
         }
     }
+    // And what a restore checks of the files once staged (`verify::staged`): the profiles the
+    // index names, each with its overlay. The app may run its last good config while one of them
+    // is missing or broken, and a backup of that would only fail when it is needed.
+    let staged = tempfile::tempdir()?;
+    entries.iter().try_for_each(|(name, bytes)| {
+        let file = staged.path().join(name);
+        file.parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| fs::write(&file, bytes))
+    })?;
+    verify::staged(&AppPaths::at(staged.path()), paths)?;
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
         .unix_permissions(0o644);
@@ -376,6 +387,41 @@ mod tests {
                 },
                 expected
             )
+        );
+    }
+
+    /// A home a restore of its backup would refuse fails to export, as it would be refused: a
+    /// profile the index names that is missing, or one whose overlay does not apply.
+    #[test]
+    fn a_backup_a_restore_would_refuse_is_not_made() {
+        let exported = |files: &[(&str, &[u8])]| {
+            let home = tempfile::tempdir().unwrap();
+            lay_out(home.path(), files);
+            export_bytes(&AppPaths::at(home.path())).map_err(|error| error.to_string())
+        };
+        assert_eq!(
+            [
+                exported(&[("profiles.toml", WORK_INDEX)]),
+                exported(&[
+                    ("profiles.toml", WORK_INDEX),
+                    ("profiles/work.yaml", WORK_PROFILE),
+                    ("overlays/work.yaml", b"prepend: not a mapping\n"),
+                ]),
+            ]
+            .map(|exported| exported.map(|_| ())),
+            [
+                Err(
+                    "profile work in the archive cannot be read: profile files could not be read \
+                     or written: No such file or directory (os error 2)"
+                        .to_owned()
+                ),
+                Err(
+                    "profile work in the archive would not start: overlay is not valid: prepend: \
+                     invalid type: string \"not a mapping\", expected struct Insertions at line 1 \
+                     column 10"
+                        .to_owned()
+                ),
+            ]
         );
     }
 
