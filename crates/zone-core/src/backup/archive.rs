@@ -119,6 +119,23 @@ pub fn export_bytes(paths: &AppPaths) -> Result<Vec<u8>, BackupError> {
             entries.push((format!("{prefix}/{name}"), fs::read(dir.join(&name))?));
         }
     }
+    // The limits a restore holds an archive to ([`read_entries`]): a backup beyond them is
+    // refused now, not when it is needed.
+    let total: u64 = entries.iter().map(|(_, bytes)| bytes.len() as u64).sum();
+    let oversized = entries
+        .iter()
+        .find(|(_, bytes)| bytes.len() as u64 > MAX_ENTRY_BYTES);
+    match (
+        oversized,
+        entries.len() > MAX_ENTRIES,
+        total > MAX_TOTAL_BYTES,
+    ) {
+        (None, false, false) => {}
+        (Some((name, _)), _, _) => return Err(BackupError::TooLarge(name.clone())),
+        (None, true, _) | (None, false, true) => {
+            return Err(BackupError::TooLarge("the archive".to_owned()));
+        }
+    }
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
         .unix_permissions(0o644);
@@ -359,6 +376,42 @@ mod tests {
                 },
                 expected
             )
+        );
+    }
+
+    /// A home whose backup a restore would refuse fails to export: an entry too large, all of
+    /// them too large together, or too many.
+    #[test]
+    fn a_backup_too_large_to_restore_is_not_made() {
+        let exported = |files: Vec<(String, Vec<u8>)>| {
+            let home = tempfile::tempdir().unwrap();
+            files.iter().for_each(|(name, contents)| {
+                lay_out(home.path(), &[(name.as_str(), contents.as_slice())]);
+            });
+            export_bytes(&AppPaths::at(home.path())).map_err(|error| error.to_string())
+        };
+        let profile = |index: usize, bytes: u64| {
+            (
+                format!("profiles/p{index}.yaml"),
+                vec![b'#'; usize::try_from(bytes).unwrap()],
+            )
+        };
+        let too_large = |name: &str| {
+            Err(format!(
+                "archive is too large: `{name}` exceeds the size limit"
+            ))
+        };
+        assert_eq!(
+            [
+                exported(vec![profile(0, MAX_ENTRY_BYTES + 1)]),
+                exported((0..5).map(|index| profile(index, 26 << 20)).collect()),
+                exported((0..MAX_ENTRIES).map(|index| profile(index, 1)).collect()),
+            ],
+            [
+                too_large("profiles/p0.yaml"),
+                too_large("the archive"),
+                too_large("the archive"),
+            ]
         );
     }
 
