@@ -13,7 +13,7 @@ fn quitting_closes_the_window_and_asks_the_worker_to_stop(cx: &mut TestAppContex
     let (commands, _sent) = Commands::detached();
     let shell = cx.update(|cx| {
         gpui_kit::init(cx);
-        crate::palette::apply(None, cx);
+        crate::palette::apply(zone_core::Palette::default(), None, cx);
         let shell = Shell::new(cx.new(|_| Store::default()), commands.clone());
         shell.show(cx);
         shell

@@ -343,6 +343,10 @@ settings.appearance.theme_hint: ライト、ダーク、またはデスクトッ
 settings.appearance.theme_system: システムに合わせる
 settings.appearance.theme_light: ライト
 settings.appearance.theme_dark: ダーク
+settings.appearance.palette: 配色
+settings.appearance.palette_hint: インターフェースの配色。
+settings.appearance.palette_slate: ブルーとグレー
+settings.appearance.palette_clay: コーラルとサンド
 settings.appearance.accent: アクセントカラー
 settings.appearance.accent_hint: ボタンやハイライトの色です。
 settings.appearance.accent_reset: リセット

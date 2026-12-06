@@ -343,6 +343,10 @@ settings.appearance.theme_hint: Hell, dunkel oder wie der Desktop.
 settings.appearance.theme_system: Systemvorgabe
 settings.appearance.theme_light: Hell
 settings.appearance.theme_dark: Dunkel
+settings.appearance.palette: Farben
+settings.appearance.palette_hint: Das Farbschema der Oberfläche.
+settings.appearance.palette_slate: Blau und Grau
+settings.appearance.palette_clay: Koralle und Sand
 settings.appearance.accent: Akzentfarbe
 settings.appearance.accent_hint: Die Farbe von Schaltflächen und Hervorhebungen.
 settings.appearance.accent_reset: Zurücksetzen

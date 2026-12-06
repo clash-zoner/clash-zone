@@ -940,3 +940,23 @@ fn the_exit_ip_switch_saves_the_setting(cx: &mut TestAppContext) {
         }
     );
 }
+
+#[gpui_kit::test]
+fn the_palette_select_saves_the_settings(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default(), "general");
+    choose(&mut ui, "settings-palette", &["down"]);
+    assert_eq!(
+        ui.sent(),
+        vec![save(
+            Settings::default(),
+            Settings {
+                ui: UiSettings {
+                    palette: zone_core::Palette::Clay,
+                    ..UiSettings::default()
+                },
+                ..Settings::default()
+            }
+        )]
+    );
+}

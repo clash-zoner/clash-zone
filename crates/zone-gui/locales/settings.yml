@@ -263,6 +263,18 @@ settings.appearance.theme_light:
 settings.appearance.theme_dark:
   en: Dark
   zh-CN: 深色
+settings.appearance.palette:
+  en: Colors
+  zh-CN: 配色
+settings.appearance.palette_hint:
+  en: The color scheme of the interface.
+  zh-CN: 界面的配色方案。
+settings.appearance.palette_slate:
+  en: Blue and gray
+  zh-CN: 蓝灰
+settings.appearance.palette_clay:
+  en: Coral and sand
+  zh-CN: 珊瑚与沙
 settings.appearance.accent:
   en: Accent color
   zh-CN: 强调色

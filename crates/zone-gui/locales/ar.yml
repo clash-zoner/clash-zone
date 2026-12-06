@@ -343,6 +343,10 @@ settings.appearance.theme_hint: فاتح أو داكن أو مطابق لسطح 
 settings.appearance.theme_system: اتباع النظام
 settings.appearance.theme_light: فاتح
 settings.appearance.theme_dark: داكن
+settings.appearance.palette: الألوان
+settings.appearance.palette_hint: نظام ألوان الواجهة.
+settings.appearance.palette_slate: أزرق ورمادي
+settings.appearance.palette_clay: مرجاني ورملي
 settings.appearance.accent: لون التمييز
 settings.appearance.accent_hint: لون الأزرار والعناصر المميزة.
 settings.appearance.accent_reset: إعادة تعيين

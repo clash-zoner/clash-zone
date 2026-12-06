@@ -1,4 +1,4 @@
-//! Appearance: theme, accent color, font and language, and what closing the window does.
+//! Appearance: theme, colors, accent color, font and language, and what closing the window does.
 //!
 //! Saving is all this page does: the app re-applies the appearance whenever the settings arrive.
 
@@ -17,7 +17,7 @@ use gpui_kit::{
     rgb,
 };
 use rust_i18n::t;
-use zone_core::{Settings, Switch, ThemeMode};
+use zone_core::{Palette, Settings, Switch, ThemeMode};
 
 use super::widgets::{Binder, Choice, Pick, pick_row, save, section, setting, switch_row, toggled};
 use crate::{
@@ -27,6 +27,7 @@ use crate::{
 
 pub struct Controls {
     theme: Pick<ThemeMode>,
+    palette: Pick<Palette>,
     accent: Entity<ColorPickerState>,
     font: Pick<Option<String>>,
     language: Pick<Option<Locale>>,
@@ -60,7 +61,8 @@ impl Controls {
             |view, _, event: &ColorPickerEvent, _, cx| match event {
                 ColorPickerEvent::Change(picked) => {
                     let accent = picked.map(hex);
-                    crate::palette::apply(accent.as_deref(), cx);
+                    let palette = view.store.read(cx).settings_to_change().ui.palette;
+                    crate::palette::apply(palette, accent.as_deref(), cx);
                     cx.refresh_windows();
                     view.save_later(Draft::Accent(accent), cx);
                 }
@@ -92,6 +94,14 @@ impl Controls {
                 ],
                 |settings| Some(settings.ui.theme),
                 |view, theme, cx| save(view, cx, |settings| settings.ui.theme = theme),
+            ),
+            palette: binder.pick(
+                vec![
+                    Choice::named("settings.appearance.palette_slate", Palette::Slate),
+                    Choice::named("settings.appearance.palette_clay", Palette::Clay),
+                ],
+                |settings| Some(settings.ui.palette),
+                |view, palette, cx| save(view, cx, |settings| settings.ui.palette = palette),
             ),
             accent,
             font: binder.search_pick(
@@ -134,6 +144,13 @@ pub fn render(controls: &Controls, settings: &Settings, cx: &Context<AppView>) -
                 t!("settings.appearance.theme_hint"),
                 &controls.theme,
                 "settings-theme",
+                cx,
+            ),
+            pick_row(
+                t!("settings.appearance.palette"),
+                t!("settings.appearance.palette_hint"),
+                &controls.palette,
+                "settings-palette",
                 cx,
             ),
             setting(

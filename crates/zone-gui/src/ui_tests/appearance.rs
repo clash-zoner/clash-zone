@@ -22,7 +22,7 @@ fn after_a_dark_desktop(ui: &mut Ui, theme: Appearance) -> (ThemeMode, Hsla) {
     })));
     ui.cx.update(|cx| {
         Theme::change(ThemeMode::Dark, None, cx);
-        crate::palette::apply(None, cx);
+        crate::palette::apply(zone_core::Palette::default(), None, cx);
     });
     // A window that opens reports its appearance as it does when the desktop's changes; the
     // test platform's windows are light.
@@ -35,7 +35,7 @@ fn a_system_theme_follows_the_appearance_the_window_reports(cx: &mut TestAppCont
     let mut ui = Ui::open(cx);
     assert_eq!(
         after_a_dark_desktop(&mut ui, Appearance::System),
-        (ThemeMode::Light, rgb(0xfaf9f5).into())
+        (ThemeMode::Light, rgb(0xf8fafc).into())
     );
 }
 
@@ -44,6 +44,6 @@ fn a_chosen_theme_stays_whatever_the_window_reports(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     assert_eq!(
         after_a_dark_desktop(&mut ui, Appearance::Dark),
-        (ThemeMode::Dark, rgb(0x181715).into())
+        (ThemeMode::Dark, rgb(0x111419).into())
     );
 }

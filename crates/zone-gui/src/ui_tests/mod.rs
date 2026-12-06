@@ -56,7 +56,7 @@ impl<'a> Ui<'a> {
         crate::locale::Locale::En.initialize();
         cx.update(|cx| {
             gpui_kit::init(cx);
-            crate::palette::apply(None, cx);
+            crate::palette::apply(zone_core::Palette::default(), None, cx);
             cx.set_reduce_motion(true);
         });
         let (sender, commands) = Commands::detached();

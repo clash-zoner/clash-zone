@@ -178,7 +178,7 @@ pub(crate) fn theme(settings: &Settings, desktop: WindowAppearance, cx: &mut App
         Appearance::Dark => ThemeMode::Dark,
     };
     Theme::change(mode, None, cx);
-    palette::apply(settings.ui.accent.as_deref(), cx);
+    palette::apply(settings.ui.palette, settings.ui.accent.as_deref(), cx);
     // The user's font, else the language's pinned family, else the kit's system font, which the
     // kit resolves to an installed family again; so clearing a font applies without a restart.
     let family = settings.ui.font_family.clone().unwrap_or_else(|| {

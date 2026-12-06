@@ -343,6 +343,10 @@ settings.appearance.theme_hint: روشن، تیره یا پیروی از دسک�
 settings.appearance.theme_system: پیروی از سیستم
 settings.appearance.theme_light: روشن
 settings.appearance.theme_dark: تیره
+settings.appearance.palette: رنگ‌ها
+settings.appearance.palette_hint: طرح رنگ رابط کاربری.
+settings.appearance.palette_slate: آبی و خاکستری
+settings.appearance.palette_clay: مرجانی و شنی
 settings.appearance.accent: رنگ تأکیدی
 settings.appearance.accent_hint: رنگ دکمه‌ها و بخش‌های برجسته.
 settings.appearance.accent_reset: بازنشانی

@@ -343,6 +343,10 @@ settings.appearance.theme_hint: Açık, koyu veya masaüstünü izle.
 settings.appearance.theme_system: Sistemi izle
 settings.appearance.theme_light: Açık
 settings.appearance.theme_dark: Koyu
+settings.appearance.palette: Renkler
+settings.appearance.palette_hint: Arayüzün renk şeması.
+settings.appearance.palette_slate: Mavi ve gri
+settings.appearance.palette_clay: Mercan ve kum
 settings.appearance.accent: Vurgu rengi
 settings.appearance.accent_hint: Düğmelerin ve vurguların rengi.
 settings.appearance.accent_reset: Sıfırla

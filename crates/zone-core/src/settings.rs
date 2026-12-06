@@ -247,7 +247,9 @@ pub struct UiSettings {
     /// A locale such as `zh-CN`; the system locale when unset.
     pub language: Option<String>,
     pub theme: ThemeMode,
-    /// Primary color as `#rrggbb`; the design's coral when unset.
+    /// The interface's colors.
+    pub palette: Palette,
+    /// Primary color as `#rrggbb`; the palette's own when unset.
     pub accent: Option<String>,
     pub font_family: Option<String>,
     pub close_to_tray: bool,
@@ -265,6 +267,7 @@ impl Default for UiSettings {
         Self {
             language: None,
             theme: ThemeMode::System,
+            palette: Palette::default(),
             accent: None,
             font_family: None,
             close_to_tray: true,
@@ -304,6 +307,15 @@ pub enum SidebarLayout {
     Expanded,
     /// The pages' icons alone, which leaves the pages more room.
     Collapsed,
+}
+
+/// The interface's colors: blue and gray, or the coral and sand the app first had.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Palette {
+    #[default]
+    Slate,
+    Clay,
 }
 
 /// Light, dark, or following the desktop.

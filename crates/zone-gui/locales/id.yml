@@ -343,6 +343,10 @@ settings.appearance.theme_hint: Terang, gelap, atau ikuti desktop.
 settings.appearance.theme_system: Ikuti sistem
 settings.appearance.theme_light: Terang
 settings.appearance.theme_dark: Gelap
+settings.appearance.palette: Warna
+settings.appearance.palette_hint: Skema warna antarmuka.
+settings.appearance.palette_slate: Biru dan abu-abu
+settings.appearance.palette_clay: Koral dan pasir
 settings.appearance.accent: Warna aksen
 settings.appearance.accent_hint: Warna tombol dan sorotan.
 settings.appearance.accent_reset: Atur ulang
