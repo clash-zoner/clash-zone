@@ -8,6 +8,13 @@ use crate::runtime::{Listener, Transport};
 
 /// Whether sockets bound on `first` and `second` take the same connections: the same port, and
 /// either the same address or one of them every interface, which covers any address of its port.
+/// Whether a binding on `holder` takes in all of one on `listener`: the same port, on the same
+/// address or with `holder` on every interface.
+pub(super) fn covers(holder: SocketAddr, listener: SocketAddr) -> bool {
+    holder.port() == listener.port()
+        && (holder.ip() == listener.ip() || holder.ip().is_unspecified())
+}
+
 pub(super) fn overlap(first: SocketAddr, second: SocketAddr) -> bool {
     first.port() == second.port()
         && (first.ip() == second.ip()

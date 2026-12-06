@@ -183,3 +183,48 @@ async fn two_listeners_on_one_port_leave_the_config_the_core_runs() {
         )
     );
 }
+
+/// A listener the core holds on `127.0.0.1`, widened to every interface while another program
+/// listens on `127.0.0.2` on its port: the core cannot open it there, and the reload goes back to
+/// the config it ran, where the listener is still open.
+#[tokio::test]
+async fn a_listener_widened_onto_a_taken_address_leaves_the_config_the_core_runs() {
+    let Some((_dir, paths)) = home() else { return };
+    let mut session = Session::start(paths, DesktopIntegration::Disabled)
+        .await
+        .unwrap();
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let profile = |listen: &str| {
+        format!(
+            "proxies:\n  - {{ name: local, type: direct }}\n\
+             listeners:\n  - {{ name: own, type: socks, port: {port}, listen: {listen} }}\n\
+             rules:\n  - MATCH,DIRECT\n"
+        )
+    };
+    let id = session
+        .profiles()
+        .add_local("Own", &profile("127.0.0.1"))
+        .unwrap()
+        .id;
+    session.activate_profile(&id).await.unwrap();
+    let _other = TcpListener::bind(("127.0.0.2", port)).unwrap();
+    let widened = session
+        .edit_profile(&id, &profile("0.0.0.0"))
+        .await
+        .map_err(|error| error.to_string());
+    let still_open = std::net::TcpStream::connect(("127.0.0.1", port)).is_ok();
+    session.shutdown().await;
+    assert_eq!(
+        (widened, still_open),
+        (
+            Err(format!(
+                "the core did not open listener own {port}; its log says why"
+            )),
+            true
+        )
+    );
+}

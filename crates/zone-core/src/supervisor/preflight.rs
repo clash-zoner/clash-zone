@@ -17,7 +17,9 @@ mod overlap;
 ///
 /// `held` are the listeners of the config a running core has loaded, empty before a start. A
 /// reload closes and opens those ports itself, so a port and transport one of them holds on an
-/// overlapping address is not bound here, where it would only find the core. The clash between two listeners of the new
+/// overlapping address is not bound here, where it would only find the core. Where the new
+/// binding takes in more addresses than the held one, as every interface does `127.0.0.1`, the
+/// rest cannot be checked before the reload, and [`widened_open`] checks it after. The clash between two listeners of the new
 /// config is looked for first, held or not: no bind finds it, and the core only logs it.
 pub(crate) fn check(listeners: &[Listener], held: &[Listener]) -> Result<(), String> {
     overlap::conflict(listeners)?;
@@ -76,6 +78,39 @@ pub(crate) fn check(listeners: &[Listener], held: &[Listener]) -> Result<(), Str
                 }
             })
     })
+}
+
+/// After a reload: each binding of `listeners` that widens one in `held`, the listeners of the
+/// config the core ran before, from its one address to every interface, is open.
+///
+/// [`check`] cannot bind such a binding beforehand, since the core holds part of it, and so not
+/// find another program on an address the held one did not take in, which mihomo only logs as it
+/// fails to open the listener. The core let the held address go as it reloaded: binding it now
+/// fails only while the core listens there again, on the wider binding. `Err` names the
+/// listeners that are not open, as `listening::opened` does.
+pub(crate) fn widened_open(listeners: &[Listener], held: &[Listener]) -> Result<(), String> {
+    let closed: Vec<String> = listeners
+        .iter()
+        .filter(|listener| {
+            held.iter().any(|holder| {
+                overlap::overlap(holder.address, listener.address)
+                    && !overlap::covers(holder.address, listener.address)
+                    && listener.transports.iter().any(|transport| {
+                        holder.transports.contains(transport)
+                            && match transport {
+                                Transport::Tcp => TcpListener::bind(holder.address).map(drop),
+                                Transport::Udp => UdpSocket::bind(holder.address).map(drop),
+                            }
+                            .is_ok()
+                    })
+            })
+        })
+        .map(|listener| format!("{} {}", listener.key, listener.address.port()))
+        .collect();
+    match closed.as_slice() {
+        [] => Ok(()),
+        [_, ..] => Err(closed.join(", ")),
+    }
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@
 use std::{io, path::Path};
 
 use mihomo_client::ReloadSource;
+use serde_yaml_ng::Mapping;
 
 use super::{SessionError, listening, shared_dir};
 use crate::{
@@ -83,8 +84,14 @@ pub(super) async fn deliver(
                 .map_err(SessionError::PortTaken)?;
             runtime::write(paths, yaml)?;
             let file = ReloadSource::Path(paths.runtime_config());
+            // A listener widened to every interface was not bound beforehand: it is checked now.
             let reloaded = match client.reload_config(&file).await {
-                Ok(()) => listening::opened(client, &running, &next).await,
+                Ok(()) => listening::opened(client, &running, &next)
+                    .await
+                    .and_then(|()| {
+                        preflight::widened_open(&next.listeners, &running.listeners)
+                            .map_err(SessionError::NotListening)
+                    }),
                 Err(error) => Err(error.into()),
             };
             match reloaded {
@@ -93,6 +100,20 @@ pub(super) async fn deliver(
                     tracing::warn!(%error, "reload failed; restoring the last good config");
                     match runtime::restore_last_good(paths) {
                         Ok(()) => {
+                            // mihomo does not open again a listener of the config before that it
+                            // closed for one it then could not open: reloaded without its
+                            // `listeners` first, the core opens each of them anew.
+                            let bare = std::fs::read_to_string(paths.runtime_config())
+                                .ok()
+                                .and_then(|yaml| serde_yaml_ng::from_str::<Mapping>(&yaml).ok())
+                                .map(|mut config| {
+                                    config.remove("listeners");
+                                    config
+                                })
+                                .and_then(|config| serde_yaml_ng::to_string(&config).ok());
+                            if let Some(bare) = bare {
+                                let _ = client.reload_config(&ReloadSource::Payload(bare)).await;
+                            }
                             let _ = client.reload_config(&file).await;
                         }
                         Err(restore) => tracing::warn!(%restore, "no last good config to restore"),
