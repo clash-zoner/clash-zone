@@ -33,7 +33,19 @@ pub async fn run(
         // Wait for the next thing to do, and do it.
         let turn = async {
             tokio::select! {
-                Ok(()) = state.changed() => println!("core: {:?}", *state.borrow()),
+                Ok(()) = state.changed() => {
+                    println!("core: {:?}", *state.borrow());
+                    // An attached core back from a restart nobody here asked for (a crash,
+                    // systemd) runs the config it was started with: hand it the profile again
+                    // and point the system proxy at its port, as the window's worker does.
+                    if session.take_core_restart() {
+                        let _critical = critical.enter().await;
+                        match session.follow_core_restart().await {
+                            Ok(()) => println!("handed the restarted core its profile again"),
+                            Err(error) => println!("could not follow the restarted core: {error}"),
+                        }
+                    }
+                }
                 Ok(event) = events.recv() => println!("event: {event:?}"),
                 Some(message) = instance.recv() => match message {
                     InstanceMessage::OpenUrl(link) => match DeepLink::parse(&link) {
