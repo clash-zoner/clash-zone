@@ -28,7 +28,7 @@ pub use guard::{
     Restoration, SnapshotSaved, disable_system_proxy, enable_system_proxy, recover_system_proxy,
 };
 pub use kde::{KdeEntry, KdeProxy, KdeSnapshot};
-pub use macos::{MacosProxy, MacosProxyEntry, MacosServiceSnapshot, MacosSnapshot};
+pub use macos::{MacosAutoProxy, MacosProxy, MacosProxyEntry, MacosServiceSnapshot, MacosSnapshot};
 pub use runner::{Command, CommandRunner, ProcessRunner};
 
 /// The manual proxy the desktop is pointed at while the system proxy is on.

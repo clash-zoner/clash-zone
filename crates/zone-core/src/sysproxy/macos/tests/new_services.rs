@@ -19,6 +19,10 @@ impl Networksetup {
             .lock()
             .unwrap()
             .extend(added.bypass.lock().unwrap().clone());
+        self.auto
+            .lock()
+            .unwrap()
+            .extend(added.auto.lock().unwrap().clone());
     }
 }
 
@@ -30,6 +34,10 @@ fn ethernet() -> MacosServiceSnapshot {
         secure_web: off("proxy.home", 8443),
         socks: off("", 0),
         bypass: vec!["*.home".to_owned()],
+        auto: Some(MacosAutoProxy {
+            discovery: true,
+            ..no_auto()
+        }),
     }
 }
 

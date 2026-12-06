@@ -63,9 +63,9 @@ pub use settings::{
 pub use supervisor::{Ownership, Supervisor, SupervisorError};
 pub use sysproxy::{
     Command, CommandRunner, DesktopProxy, DesktopSnapshot, GnomeProxy, GnomeSetting, GnomeSnapshot,
-    KdeEntry, KdeProxy, KdeSnapshot, MacosProxy, MacosProxyEntry, MacosServiceSnapshot,
-    MacosSnapshot, ManualProxy, ProcessRunner, Restoration, SnapshotSaved, SysProxyError,
-    SystemProxy, disable_system_proxy, enable_system_proxy, recover_system_proxy,
+    KdeEntry, KdeProxy, KdeSnapshot, MacosAutoProxy, MacosProxy, MacosProxyEntry,
+    MacosServiceSnapshot, MacosSnapshot, ManualProxy, ProcessRunner, Restoration, SnapshotSaved,
+    SysProxyError, SystemProxy, disable_system_proxy, enable_system_proxy, recover_system_proxy,
 };
 pub use unlock::{
     CheckResult as UnlockCheckResult, Probe as UnlockProbe, Route as UnlockRoute,

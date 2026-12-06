@@ -7,8 +7,19 @@ fn kinds() -> [MacosProxyEntry; 3] {
     [off("", 0), off("proxy.corp", 3128), on("proxy.corp", 3128)]
 }
 
+/// The automatic proxy settings a service can have: none, a PAC file and discovery in use, and a
+/// PAC URL set but not used.
+fn autos() -> [MacosAutoProxy; 3] {
+    let set_aside = MacosAutoProxy {
+        url_enabled: false,
+        discovery: false,
+        ..corp_auto()
+    };
+    [no_auto(), corp_auto(), set_aside]
+}
+
 /// Every service the kinds make: each of its three proxies of any kind, with and without a
-/// bypass list. Services are written one by one, so one at a time covers them all.
+/// bypass list, with any automatic proxy settings. Services are written one by one, so one at a time covers them all.
 fn services() -> Vec<MacosServiceSnapshot> {
     kinds()
         .into_iter()
@@ -17,13 +28,20 @@ fn services() -> Vec<MacosServiceSnapshot> {
                 let web = web.clone();
                 kinds().into_iter().flat_map(move |socks| {
                     let (web, secure_web) = (web.clone(), secure_web.clone());
-                    [vec![], vec!["*.local".to_owned()]].map(move |bypass| MacosServiceSnapshot {
-                        service: "Wi-Fi".to_owned(),
-                        web: web.clone(),
-                        secure_web: secure_web.clone(),
-                        socks: socks.clone(),
-                        bypass,
-                    })
+                    [vec![], vec!["*.local".to_owned()]]
+                        .into_iter()
+                        .flat_map(move |bypass| {
+                            let (web, secure_web, socks) =
+                                (web.clone(), secure_web.clone(), socks.clone());
+                            autos().map(move |auto| MacosServiceSnapshot {
+                                service: "Wi-Fi".to_owned(),
+                                web: web.clone(),
+                                secure_web: secure_web.clone(),
+                                socks: socks.clone(),
+                                bypass: bypass.clone(),
+                                auto: Some(auto),
+                            })
+                        })
                 })
             })
         })
@@ -69,5 +87,5 @@ async fn an_enable_and_disable_cycle_restores_every_kind_of_proxy() {
             ));
         }
     }
-    assert_eq!((services.len(), outcomes), (54, expected));
+    assert_eq!((services.len(), outcomes), (162, expected));
 }
