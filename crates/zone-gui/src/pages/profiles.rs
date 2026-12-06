@@ -44,6 +44,9 @@ pub struct State {
     problem: Option<Problem>,
     /// The form for a config typed in is open.
     creating: bool,
+    /// What the form sent, and how many local profiles the worker had added then: it empties and
+    /// closes once the worker added that one, and keeps the draft to be fixed until then.
+    submitted: Option<(u64, (String, String))>,
     local_name: Entity<InputState>,
     local_yaml: Entity<TextareaState>,
     /// The new name being typed in the rename dialog, and the profile it is for.
@@ -117,6 +120,7 @@ impl State {
             url,
             problem: None,
             creating: false,
+            submitted: None,
             local_name,
             local_yaml,
             rename,
@@ -142,9 +146,26 @@ pub fn render(
     state: &mut State,
     store: &Store,
     _commands: &Commands,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &Context<AppView>,
 ) -> AnyElement {
+    // The form empties and closes once the worker added what it sent, between frames, where its
+    // fields can be updated. A draft the worker refused stays, with a notice saying why.
+    let (added, last) = (store.local_added.0, store.local_added.1.as_ref());
+    match &state.submitted {
+        Some((before, sent)) if added > *before && last == Some(sent) => {
+            state.submitted = None;
+            state.creating = false;
+            let (name, yaml) = (state.local_name.clone(), state.local_yaml.clone());
+            window.on_next_frame(move |window, cx| {
+                name.update(cx, |input, cx| input.set_value("", window, cx));
+                yaml.update(cx, |input, cx| input.set_value("", window, cx));
+            });
+            // The form is gone from this frame: nothing else would ask for the next one.
+            window.refresh();
+        }
+        Some(_) | None => {}
+    }
     let any_remote = store
         .profiles
         .iter()

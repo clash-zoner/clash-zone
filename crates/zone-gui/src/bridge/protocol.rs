@@ -148,6 +148,12 @@ pub enum Event {
         profiles: Vec<Profile>,
         active: Option<ProfileId>,
     },
+    /// The worker added the local profile a [`Command::AddLocalProfile`] sent, as it was sent; one
+    /// it refused is answered with a notice only.
+    LocalProfileAdded {
+        name: String,
+        yaml: String,
+    },
     SystemProxy(Switch),
     Configs(Box<Configs>),
     Proxies(BTreeMap<String, Proxy>),

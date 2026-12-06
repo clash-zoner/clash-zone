@@ -200,7 +200,9 @@ impl Worker {
             }
             Command::AddLocalProfile { name, yaml } => {
                 let added = session.profiles().add_local(&name, &yaml);
-                self.report(added);
+                if self.report(added).is_some() {
+                    self.send(Event::LocalProfileAdded { name, yaml });
+                }
                 self.refresh(Data::Profiles).await;
             }
             Command::UpdateProfile(id) => {

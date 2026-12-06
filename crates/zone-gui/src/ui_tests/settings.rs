@@ -11,17 +11,6 @@ use zone_core::{
 use super::{SELECT_ALL, Ui, save};
 use crate::bridge::{Command, Data, Event};
 
-/// Draw a frame, then deliver the next one: the page refills its controls from the settings
-/// between frames, and the test platform has no frame loop to do that.
-fn frames(ui: &mut Ui) {
-    ui.find("page-title");
-    ui.cx
-        .update_window(ui.window, |_, window, cx| window.simulate_next_frame(cx))
-        .expect("the window closed");
-    ui.settle();
-    ui.find("page-title");
-}
-
 /// Make the window tall enough to show all of the page, and active: a field that loses focus
 /// only reports it, and so only commits, in an active window.
 fn prepare(ui: &mut Ui) {
@@ -37,7 +26,7 @@ fn open(ui: &mut Ui, settings: &Settings) {
     ui.receive(Event::Core(CoreState::Stopped));
     ui.receive(Event::Settings(Box::new(settings.clone())));
     ui.click("nav-settings");
-    frames(ui);
+    ui.frames();
     ui.sent();
 }
 
@@ -47,7 +36,7 @@ fn applied(ui: &mut Ui, save: Command) -> Settings {
         Command::SaveSettings(change) => {
             ui.receive(Event::Settings(Box::new(change.next.clone())));
             ui.receive(Event::SaveAnswered);
-            frames(ui);
+            ui.frames();
             change.next
         }
         other => panic!("expected a SaveSettings, got {other:?}"),
@@ -206,7 +195,7 @@ fn a_switch_shows_what_was_sent_so_a_second_click_turns_it_back(cx: &mut TestApp
     let mut ui = Ui::open(cx);
     open(&mut ui, &Settings::default());
     ui.click("settings-core-allow-lan");
-    frames(&mut ui);
+    ui.frames();
     let shown = ui.find("settings-core-allow-lan").checked();
     ui.click("settings-core-allow-lan");
     let settings = |allow_lan: bool| Settings {
@@ -245,7 +234,7 @@ fn changes_build_on_what_the_worker_put_back_once_it_answered_them_all(cx: &mut 
     let refused = |ui: &mut Ui| {
         ui.receive(Event::Settings(Box::default()));
         ui.receive(Event::SaveAnswered);
-        frames(ui);
+        ui.frames();
     };
     ui.click("settings-core-allow-lan");
     ui.click("settings-core-ipv6");
@@ -308,7 +297,7 @@ fn a_port_the_worker_refused_goes_back_while_the_field_has_the_focus(cx: &mut Te
     let sent = ui.sent();
     ui.receive(Event::Settings(Box::default()));
     ui.receive(Event::SaveAnswered);
-    frames(&mut ui);
+    ui.frames();
     let shown = ui.find("settings-core-port").value().map(str::to_owned);
     ui.click("settings-user-agent");
     let after_blur = ui.sent();
@@ -338,7 +327,7 @@ fn typing_after_a_refused_port_is_not_overwritten(cx: &mut TestAppContext) {
     enter(&mut ui, "settings-core-port", "8080");
     ui.receive(Event::Settings(Box::default()));
     ui.receive(Event::SaveAnswered);
-    frames(&mut ui);
+    ui.frames();
     ui.press(SELECT_ALL);
     ui.input("90");
     ui.receive(Event::Settings(Box::new(Settings {
@@ -348,7 +337,7 @@ fn typing_after_a_refused_port_is_not_overwritten(cx: &mut TestAppContext) {
         },
         ..Settings::default()
     })));
-    frames(&mut ui);
+    ui.frames();
     assert_eq!(
         ui.find("settings-core-port").value().map(str::to_owned),
         Some("90".to_owned())
@@ -855,7 +844,7 @@ fn settings_can_be_fixed_when_the_core_failed_to_start(cx: &mut TestAppContext) 
     ui.receive(Event::StartFailed("no mihomo binary found".into()));
     prepare(&mut ui);
     ui.click("open-settings");
-    frames(&mut ui);
+    ui.frames();
     ui.sent();
     let shown = ["settings-core-port", "settings-core-binary"]
         .map(|id| ui.find(id).value().map(str::to_owned));
@@ -885,7 +874,7 @@ fn a_settings_file_the_worker_could_not_read_is_saved_over(cx: &mut TestAppConte
     ui.receive(Event::StartFailed("settings file is not valid".into()));
     prepare(&mut ui);
     ui.click("open-settings");
-    frames(&mut ui);
+    ui.frames();
     ui.sent();
     ui.click("settings-core-allow-lan");
     let lan = Settings {

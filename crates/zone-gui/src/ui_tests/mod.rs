@@ -102,6 +102,17 @@ impl<'a> Ui<'a> {
         self.settle();
     }
 
+    /// Draw a frame, then deliver the next one: pages update their controls between frames, as
+    /// the settings page refills its fields, and the test platform has no frame loop to do that.
+    pub(super) fn frames(&mut self) {
+        self.find("page-title");
+        self.cx
+            .update_window(self.window, |_, window, cx| window.simulate_next_frame(cx))
+            .expect("the window closed");
+        self.settle();
+        self.find("page-title");
+    }
+
     pub(super) fn settle(&mut self) {
         self.cx.run_until_parked();
     }

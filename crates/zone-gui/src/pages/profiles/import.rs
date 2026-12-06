@@ -153,7 +153,8 @@ fn pick_files(cx: &mut Context<AppView>) {
 }
 
 /// Add the config typed into the form, or say what is missing from it.
-fn create(view: &mut AppView, window: &mut Window, cx: &mut Context<AppView>) {
+fn create(view: &mut AppView, _window: &mut Window, cx: &mut Context<AppView>) {
+    let added = view.store.read(cx).local_added.0;
     let Some(state) = view.pages.profiles.as_mut() else {
         return;
     };
@@ -162,16 +163,11 @@ fn create(view: &mut AppView, window: &mut Window, cx: &mut Context<AppView>) {
     match (name.is_empty(), yaml.trim().is_empty()) {
         (true, _) => state.problem = Some(Problem::NoName),
         (false, true) => state.problem = Some(Problem::NoYaml),
+        // The form stays as it is until the worker added the profile (`profiles::render`).
         (false, false) => {
+            state.submitted = Some((added, (name.clone(), yaml.clone())));
             view.commands.send(Command::AddLocalProfile { name, yaml });
             state.problem = None;
-            state.creating = false;
-            state
-                .local_name
-                .update(cx, |input, cx| input.set_value("", window, cx));
-            state
-                .local_yaml
-                .update(cx, |input, cx| input.set_value("", window, cx));
         }
     }
     cx.notify();

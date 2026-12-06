@@ -85,6 +85,9 @@ pub struct Store {
     /// when this changes.
     pub core_replacements: u32,
     pub profiles: Vec<Profile>,
+    /// How many local profiles the worker added since the window started, and the last of them
+    /// as the window sent it: the profiles page empties its form once it holds what it sent.
+    pub local_added: (u64, Option<(String, String)>),
     pub active_profile: Option<ProfileId>,
     pub system_proxy: Option<Switch>,
     pub configs: Option<Configs>,
@@ -157,6 +160,9 @@ impl Store {
             Event::Profiles { profiles, active } => {
                 self.profiles = profiles;
                 self.active_profile = active;
+            }
+            Event::LocalProfileAdded { name, yaml } => {
+                self.local_added = (self.local_added.0 + 1, Some((name, yaml)));
             }
             Event::SystemProxy(switch) => self.system_proxy = Some(switch),
             Event::Configs(configs) => self.configs = Some(*configs),

@@ -640,13 +640,30 @@ fn a_config_typed_in_becomes_a_local_profile(cx: &mut TestAppContext) {
     ui.click("profiles-local-yaml");
     type_text(&mut ui, "mixed-port: 7890");
     ui.click("profiles-local-create");
+    let sent = ui.sent();
+    // Until the worker added it, the draft stays: one it refused can be fixed and sent again.
+    let (waiting, shown) = (
+        ui.try_find("profiles-local-create").is_some(),
+        ui.find("profiles-local-name").value().map(str::to_owned),
+    );
+    ui.receive(Event::LocalProfileAdded {
+        name: "Home".into(),
+        yaml: "mixed-port: 7890".into(),
+    });
+    ui.frames();
+    let after = ui.try_find("profiles-local-create").is_some();
+    ui.click("profiles-new-local");
+    let reopened = ui.find("profiles-local-name").value().map(str::to_owned);
     assert_eq!(
         (
             no_name,
             no_yaml,
-            ui.sent(),
-            ui.try_find("profiles-local-create").is_some(),
+            sent,
+            waiting,
+            shown,
             ui.try_find("profiles-error").is_some(),
+            after,
+            reopened,
         ),
         (
             Some("Give the profile a name.".to_owned()),
@@ -655,8 +672,11 @@ fn a_config_typed_in_becomes_a_local_profile(cx: &mut TestAppContext) {
                 name: "Home".into(),
                 yaml: "mixed-port: 7890".into()
             }],
+            true,
+            Some("Home".to_owned()),
             false,
-            false
+            false,
+            Some(String::new()),
         )
     );
 }
