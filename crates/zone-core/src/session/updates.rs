@@ -7,6 +7,7 @@ use std::{
 
 use super::Session;
 use crate::{
+    Critical,
     events::CoreEvent,
     profiles::{ProfileId, ProfileIndex},
 };
@@ -21,11 +22,17 @@ impl Session {
         self.retries.ready(&self.profiles.index(), now)
     }
 
-    /// Fetch every subscription that is due and not backing off from a recent failure.
-    pub async fn update_due_profiles(&mut self, now: SystemTime) -> Vec<CoreEvent> {
+    /// Fetch every subscription that is due and not backing off from a recent failure; the
+    /// reload that a new content of the active profile brings is `critical`
+    /// ([`Session::update_profile`]).
+    pub async fn update_due_profiles(
+        &mut self,
+        now: SystemTime,
+        critical: &Critical,
+    ) -> Vec<CoreEvent> {
         let mut happened = Vec::new();
         for id in self.due_profiles(now) {
-            let event = match self.update_profile(&id).await {
+            let event = match self.update_profile(&id, critical).await {
                 Ok(_) => {
                     self.retries.succeeded(&id);
                     CoreEvent::ProfileUpdated { id }

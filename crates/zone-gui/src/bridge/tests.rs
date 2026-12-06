@@ -436,6 +436,17 @@ struct Answers {
     /// The mixed port `GET /configs` reports, as a core that runs its own config does; without
     /// one, `/configs` is not found.
     mixed_port: Option<u16>,
+    /// How `PUT /configs`, a config handed over in the request, is answered.
+    reloads: Reloads,
+}
+
+/// How a [`FakeCore`] answers a config it is handed.
+#[derive(Clone, Copy)]
+enum Reloads {
+    /// At once, taking it.
+    Taken,
+    /// Refusing it, after this long.
+    RefusedAfter(Duration),
 }
 
 /// A stand-in for an attached core's HTTP controller: its version, its `proxies`, and delay
@@ -463,6 +474,7 @@ impl FakeCore {
             version_after: Duration::ZERO,
             data_after: Duration::ZERO,
             mixed_port: None,
+            reloads: Reloads::Taken,
         })
         .await
     }
@@ -606,8 +618,18 @@ async fn answer(
             restarts.send_modify(|count| *count += 1);
             ("200 OK", r#"{"status":"ok"}"#.to_owned())
         }
-        // A mode switch, or a config handed over in the request, taken.
-        "/configs" if method == "PATCH" || method == "PUT" => ("204 No Content", String::new()),
+        // A mode switch, taken.
+        "/configs" if method == "PATCH" => ("204 No Content", String::new()),
+        "/configs" if method == "PUT" => match answers.reloads {
+            Reloads::Taken => ("204 No Content", String::new()),
+            Reloads::RefusedAfter(after) => {
+                tokio::time::sleep(after).await;
+                (
+                    "400 Bad Request",
+                    r#"{"message":"Body invalid"}"#.to_owned(),
+                )
+            }
+        },
         "/configs" if method == "GET" => match answers.mixed_port {
             Some(port) => (
                 "200 OK",
@@ -657,6 +679,7 @@ async fn a_stop_while_the_session_starts_does_not_wait_for_the_cores_data() {
         version_after: Duration::ZERO,
         data_after: Duration::from_secs(30),
         mixed_port: None,
+        reloads: Reloads::Taken,
     })
     .await;
     let home = tempfile::tempdir().unwrap();

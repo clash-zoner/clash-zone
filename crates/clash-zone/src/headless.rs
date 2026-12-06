@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime};
 
 use tokio::signal::unix::{SignalKind, signal};
 use zone_core::{
-    AppPaths, DeepLink, DesktopIntegration, InstanceMessage, PrimaryInstance, Session,
+    AppPaths, Critical, DeepLink, DesktopIntegration, InstanceMessage, PrimaryInstance, Session,
 };
 
 /// How long to sleep when no profile update is scheduled.
@@ -24,6 +24,7 @@ pub async fn run(
         .map_err(|error| error.to_string())?;
     let mut state = session.core_state();
     let mut events = session.subscribe();
+    let critical = Critical::default();
     println!("core: {:?}", *state.borrow());
     loop {
         let wake = session
@@ -49,19 +50,25 @@ pub async fn run(
                     }
                 },
                 () = tokio::time::sleep(wake) => {
-                    session.update_due_profiles(SystemTime::now()).await;
+                    session.update_due_profiles(SystemTime::now(), &critical).await;
                 }
             }
         };
         // A signal does not wait for the turn, which may be a subscription fetch with a minute of
         // timeouts per profile: the turn is dropped at its next await, as the window's worker
-        // drops its own. Files are written atomically and a dropped request changes nothing; the
-        // steps that must not stop half-way, starting the session and shutting it down, are not
-        // part of a turn.
+        // drops its own. Files are written atomically and a dropped request changes nothing. The
+        // reload an update of the active profile brings is critical and finishes first; starting
+        // the session and shutting it down are not part of a turn.
+        let signalled = async {
+            tokio::select! {
+                _ = interrupt.recv() => {}
+                _ = terminate.recv() => {}
+            }
+            critical.enter().await
+        };
         tokio::select! {
             biased;
-            _ = interrupt.recv() => break,
-            _ = terminate.recv() => break,
+            _held = signalled => break,
             () = turn => {}
         }
     }

@@ -4,9 +4,9 @@
 use std::time::{Duration, Instant};
 
 use tokio::sync::{mpsc::unbounded_channel, watch};
-use zone_core::{AppPaths, CoreSettings, CoreState, Settings, UiSettings};
+use zone_core::{AppPaths, CoreSettings, CoreState, ProfileStore, Settings, UiSettings};
 
-use super::{FakeCore, Window, free_port, start};
+use super::{Answers, FakeCore, Reloads, Window, free_port, start};
 use crate::bridge::{
     BridgeThread, Command, Commands, Event, SettingsChange, WindowRequest, run_until_abandoned,
     stop::{Lifecycle, SIGNAL_GRACE},
@@ -85,6 +85,62 @@ async fn a_signal_keeps_the_draft_the_window_saves_as_it_quits() {
             Settings::load(&paths.settings_file()).unwrap()
         ),
         (true, true, drafted)
+    );
+}
+
+/// A quit while the core is handed a profile it then refuses: the stop waits for the activation,
+/// which puts the profile that was active back, rather than leaving the refused one active for the
+/// next start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_quit_during_an_activation_lets_it_roll_back() {
+    let core = FakeCore::answering(Answers {
+        proxies: NO_PROXIES,
+        delay_after: Duration::ZERO,
+        version_after: Duration::ZERO,
+        data_after: Duration::ZERO,
+        mixed_port: None,
+        reloads: Reloads::RefusedAfter(Duration::from_secs(1)),
+    })
+    .await;
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    attached_to(&core, &paths);
+    let profiles = ProfileStore::open(paths.clone()).unwrap();
+    let refused = profiles
+        .add_local(
+            "Refused",
+            "proxies:\n  - { name: node, type: direct }\nrules:\n  - MATCH,node\n",
+        )
+        .unwrap()
+        .id;
+    let (worker, mut window) = start(&paths).await;
+    let script = async {
+        heard(&mut window, |event| {
+            matches!(event, Event::Core(CoreState::Attached { .. }))
+        })
+        .await;
+        window
+            .commands
+            .send(Command::ActivateProfile(refused))
+            .unwrap();
+        while !core
+            .asked()
+            .iter()
+            .any(|asked| asked == "/configs?force=true")
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let _ = window.lifecycle.send(Lifecycle::Stopping);
+        heard(&mut window, |event| *event == Event::Stopped).await
+    };
+    let (finished, stopped) = tokio::join!(worker, script);
+    assert_eq!(
+        (
+            finished.is_ok(),
+            stopped,
+            ProfileStore::open(paths.clone()).unwrap().active()
+        ),
+        (true, true, None)
     );
 }
 

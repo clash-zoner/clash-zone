@@ -9,8 +9,8 @@ use tokio::sync::{
     watch,
 };
 use zone_core::{
-    AppPaths, CoreEvent, CoreState, DesktopIntegration, InstanceMessage, PrimaryInstance, Session,
-    Settings, Switch, UnlockCache,
+    AppPaths, CoreEvent, CoreState, Critical, DesktopIntegration, InstanceMessage, PrimaryInstance,
+    Session, Settings, Switch, UnlockCache,
 };
 
 use super::{
@@ -19,7 +19,7 @@ use super::{
     hotkeys::{Action, Hotkeys, Report},
     protocol::{Command, Data, Event, Severity, WindowRequest},
     replies::CoreGeneration,
-    stop::{Critical, StopRequests},
+    stop::StopRequests,
     tray::Tray,
     unlock::UnlockChecks,
 };

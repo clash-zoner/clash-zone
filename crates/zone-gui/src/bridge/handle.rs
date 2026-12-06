@@ -146,8 +146,13 @@ impl Worker {
             return;
         };
         match command {
+            // The core switches before the copies of its config the app keeps follow: the steps
+            // that hand the core a config or restart it are critical, and finish before a stop.
             Command::SetMode(mode) => {
-                let done = session.set_mode(mode).await;
+                let done = {
+                    let _critical = self.critical.enter().await;
+                    session.set_mode(mode).await
+                };
                 if self.report(done).is_some() {
                     self.publish_session();
                     self.refresh(Data::Configs).await;
@@ -176,7 +181,10 @@ impl Worker {
             // change.
             Command::ActivateProfile(id) => {
                 self.core.advance();
-                let done = session.activate_profile(&id).await;
+                let done = {
+                    let _critical = self.critical.enter().await;
+                    session.activate_profile(&id).await
+                };
                 self.report(done);
                 self.after_profile_change().await;
             }
@@ -200,7 +208,7 @@ impl Worker {
                     false => {}
                     true => self.core.advance(),
                 }
-                let updated = session.update_profile(&id).await;
+                let updated = session.update_profile(&id, &self.critical).await;
                 if let Some(profile) = self.report(updated) {
                     self.notice(
                         Severity::Success,
@@ -225,7 +233,7 @@ impl Worker {
                 }
                 for id in remote {
                     let updated = match self.session.as_mut() {
-                        Some(session) => session.update_profile(&id).await,
+                        Some(session) => session.update_profile(&id, &self.critical).await,
                         None => return,
                     };
                     self.report(updated);
@@ -237,7 +245,10 @@ impl Worker {
                     false => {}
                     true => self.core.advance(),
                 }
-                let removed = session.remove_profile(&id).await;
+                let removed = {
+                    let _critical = self.critical.enter().await;
+                    session.remove_profile(&id).await
+                };
                 self.report(removed);
                 self.after_profile_change().await;
             }
@@ -287,7 +298,10 @@ impl Worker {
             }
             Command::ReloadConfig => {
                 self.core.advance();
-                let applied = session.reload_config().await;
+                let applied = {
+                    let _critical = self.critical.enter().await;
+                    session.reload_config().await
+                };
                 if self.report(applied).is_some() {
                     self.notice(Severity::Success, t!("notice.config_reloaded"));
                 }
@@ -358,7 +372,10 @@ impl Worker {
             // it the active profile failed, since the process may have restarted all the same.
             Command::RestartCore => {
                 self.core.advance();
-                let restarted = session.restart_core().await;
+                let restarted = {
+                    let _critical = self.critical.enter().await;
+                    session.restart_core().await
+                };
                 self.report(restarted);
                 self.after_profile_change().await;
             }

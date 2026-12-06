@@ -1,6 +1,6 @@
 //! How the worker stops: what asks it to, and the steps a stop lets finish first.
 
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 
 use futures_util::{
     StreamExt as _,
@@ -8,9 +8,10 @@ use futures_util::{
 };
 use tokio::{
     signal::unix::{SignalKind, signal},
-    sync::{Mutex, OwnedMutexGuard, mpsc::UnboundedSender, watch},
+    sync::{OwnedMutexGuard, mpsc::UnboundedSender, watch},
     time::Instant,
 };
+use zone_core::Critical;
 
 use super::protocol::{Event, WindowRequest};
 
@@ -31,22 +32,6 @@ pub(super) enum Lifecycle {
     /// that owns a managed core kills it as it ends (the core is spawned `kill_on_drop`). The
     /// system proxy stays as it is; the next start restores it from its snapshot.
     Abandoned,
-}
-
-/// Steps that must not be abandoned half-way: starting a session, stopping one, and anything that
-/// may relaunch the core or change the desktop's proxy. Dropped in the middle, they could leave a
-/// core that nothing stops, or a desktop proxy that nothing restores.
-///
-/// A stop waits for the critical step in progress and, holding this, keeps another from starting.
-/// Whatever else the worker was doing is dropped at its next await.
-#[derive(Debug, Clone, Default)]
-pub(super) struct Critical(Arc<Mutex<()>>);
-
-impl Critical {
-    /// Resolves once no critical step runs; until the guard is dropped, no other can start.
-    pub(super) fn enter(&self) -> impl Future<Output = OwnedMutexGuard<()>> + Send + use<> {
-        Arc::clone(&self.0).lock_owned()
-    }
 }
 
 /// What asks the worker to stop: the window, or a signal, which quits like the tray's Quit so

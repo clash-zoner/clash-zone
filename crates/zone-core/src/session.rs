@@ -22,7 +22,7 @@ use tokio::sync::{broadcast, watch};
 
 use self::change::Change;
 use crate::{
-    AppPaths, ProxyAddress,
+    AppPaths, Critical, ProxyAddress,
     events::{CoreEvent, CoreState},
     overlay::OverlayError,
     profiles::{Profile, ProfileError, ProfileId, ProfileName, ProfileStore},
@@ -297,11 +297,19 @@ impl Session {
 
     /// Fetch a subscription again, and reload the core if it is the active profile
     /// ([`Session::reload_if_active`]).
-    pub async fn update_profile(&mut self, id: &ProfileId) -> Result<Profile, SessionError> {
+    ///
+    /// Only the reload is `critical`: the fetch, which may wait on the network for minutes,
+    /// changes nothing until its content is written in one step, and may be dropped before.
+    pub async fn update_profile(
+        &mut self,
+        id: &ProfileId,
+        critical: &Critical,
+    ) -> Result<Profile, SessionError> {
         let profile = self
             .profiles
             .update(id, &self.settings.profiles, self.fetch_route().await)
             .await?;
+        let _critical = critical.enter().await;
         self.reload_if_active(id).await?;
         Ok(profile)
     }

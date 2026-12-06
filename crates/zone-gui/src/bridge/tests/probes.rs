@@ -19,7 +19,7 @@ use zone_core::{
     Settings, UnlockCache, UnlockRoute, UnlockService,
 };
 
-use super::{Answers, FakeCore, free_port, start};
+use super::{Answers, FakeCore, Reloads, free_port, start};
 use crate::{
     bridge::{Command, DelayTarget, Event, SettingsChange, stop::Lifecycle},
     store::Store,
@@ -59,6 +59,7 @@ async fn late_unlock_and_exit_ip_answers_from_the_core_before_a_switch_are_dropp
         version_after: Duration::ZERO,
         data_after: Duration::ZERO,
         mixed_port: Some(port),
+        reloads: Reloads::Taken,
     })
     .await;
     let new = FakeCore::start(NO_PROXIES, Duration::ZERO).await;
@@ -160,6 +161,7 @@ async fn group_members_are_tested_one_by_one_and_never_more_than_ten_at_once() {
         version_after: Duration::ZERO,
         data_after: Duration::ZERO,
         mixed_port: None,
+        reloads: Reloads::Taken,
     })
     .await;
     let home = tempfile::tempdir().unwrap();

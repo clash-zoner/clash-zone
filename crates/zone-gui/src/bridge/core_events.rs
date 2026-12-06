@@ -25,7 +25,7 @@ impl Worker {
             false => {}
             true => self.core.advance(),
         }
-        session.update_due_profiles(now).await;
+        session.update_due_profiles(now, &self.critical).await;
     }
 
     pub(super) async fn on_core_event(&mut self, event: CoreEvent) {

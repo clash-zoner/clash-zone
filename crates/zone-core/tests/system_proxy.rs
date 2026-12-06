@@ -17,10 +17,11 @@ use std::{
 
 use mihomo_client::LogLevel;
 use zone_core::{
-    AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, DesktopIntegration,
-    DesktopProxy, DesktopSnapshot, FetchRoute, GnomeProxy, GnomeSetting, GnomeSnapshot,
-    ManualProxy, ProcessRunner, ProfileId, ProfileName, ProfileSettings, ProfileStore,
-    ProxyAddress, Session, SessionError, Settings, Switch, SystemProxy, enable_system_proxy,
+    AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, Critical,
+    DesktopIntegration, DesktopProxy, DesktopSnapshot, FetchRoute, GnomeProxy, GnomeSetting,
+    GnomeSnapshot, ManualProxy, ProcessRunner, ProfileId, ProfileName, ProfileSettings,
+    ProfileStore, ProxyAddress, Session, SessionError, Settings, Switch, SystemProxy,
+    enable_system_proxy,
 };
 
 use desktop::{keyfile_desktop, proxy_on};
@@ -249,7 +250,7 @@ async fn the_system_proxy_follows_the_core_when_an_update_of_the_active_profile_
     // The provider fixes the subscription; its config opens the settings' mixed port.
     *body.lock().unwrap() = PROFILE.to_owned();
     let updated = session
-        .update_profile(&id)
+        .update_profile(&id, &Critical::default())
         .await
         .map(|profile| profile.id)
         .map_err(|error| error.to_string());

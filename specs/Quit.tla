@@ -54,7 +54,7 @@ ASSUME SignalStops \in {"AtOnce", "ThroughWindow"}
 
 VARIABLES
     wpc,         \* where the worker is in worker::run
-    crit,        \* who holds Critical (stop.rs:43-50): "free", "turn" or "stop"
+    crit,        \* who holds Critical (zone-core critical.rs): "free", "turn" or "stop"
     arr,         \* StopRequests::arrived of this turn: "wait", "queued" (for Critical) or "held"
     looping,     \* the worker's loop has begun (worker.rs:320)
     cur,         \* the save the current turn took off the queue, 0 if none

@@ -7,6 +7,7 @@
 mod atomic;
 mod autostart;
 mod backup;
+mod critical;
 mod deeplink;
 mod error_chain;
 mod events;
@@ -32,6 +33,7 @@ pub use backup::{
     export_bytes as export_backup_bytes, import as import_backup,
     import_bytes as import_backup_bytes,
 };
+pub use critical::Critical;
 pub use deeplink::DeepLink;
 pub use events::{CoreEvent, CoreState};
 pub use instance::{Instance, InstanceError, InstanceMessage, PrimaryInstance};

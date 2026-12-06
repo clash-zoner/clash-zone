@@ -6,7 +6,7 @@ use zone_core::{
     AppPaths, CoreSettings, CoreState, Settings, UNLOCK_GROUP, UnlockRoute, UnlockService,
 };
 
-use super::{Answers, FakeCore, free_port, probes::dead_end, start};
+use super::{Answers, FakeCore, Reloads, free_port, probes::dead_end, start};
 use crate::bridge::{Command, Event, stop::Lifecycle};
 
 const PROXIES: &str = r#"{"proxies":{"clash-zone-unlock":{"name":"clash-zone-unlock","type":"Selector","all":["a","b"],"now":"a"},"a":{"name":"a","type":"Direct"},"b":{"name":"b","type":"Direct"}}}"#;
@@ -21,6 +21,7 @@ async fn the_unlock_group_keeps_its_node_while_a_check_runs() {
         version_after: Duration::ZERO,
         data_after: Duration::ZERO,
         mixed_port: Some(port),
+        reloads: Reloads::Taken,
     })
     .await;
     let home = tempfile::tempdir().unwrap();
