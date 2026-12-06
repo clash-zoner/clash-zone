@@ -13,7 +13,7 @@ pub(crate) mod preflight;
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use mihomo_client::{Client, Endpoint, Secret};
@@ -73,6 +73,20 @@ pub struct Supervisor {
     /// directory. It is kept no longer than the supervisor, so it is only ever handed back to the
     /// core that took it.
     delivered: Mutex<Option<String>>,
+    /// An attached core's returns from restarts the app did not ask for (`attached::follow`).
+    returns: Arc<attached::Returns>,
+    /// Follows an attached core while this supervisor lives.
+    _follower: Option<Follower>,
+}
+
+/// The task that follows an attached core; it ends with the supervisor.
+#[derive(Debug)]
+struct Follower(tokio::task::JoinHandle<()>);
+
+impl Drop for Follower {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
 impl Supervisor {
@@ -132,6 +146,8 @@ impl Supervisor {
             commands: Some(commands),
             output,
             delivered: Mutex::default(),
+            returns: Arc::default(),
+            _follower: None,
         };
         let reason = match first {
             CoreState::Running { .. } => return Ok(supervisor),
@@ -153,7 +169,13 @@ impl Supervisor {
             },
         })?;
         let version = client.version().await?.version;
-        let (_, state) = watch::channel(CoreState::Attached { version });
+        let (sender, state) = watch::channel(CoreState::Attached { version });
+        let returns = Arc::<attached::Returns>::default();
+        let follower = Follower(tokio::spawn(attached::follow(
+            client.clone(),
+            sender,
+            Arc::clone(&returns),
+        )));
         Ok(Self {
             client,
             // An attached core checks a config against its own files as it reloads, and refuses one
@@ -163,6 +185,8 @@ impl Supervisor {
             commands: None,
             output: OutputRing::default(),
             delivered: Mutex::default(),
+            returns,
+            _follower: Some(follower),
         })
     }
 
@@ -185,6 +209,12 @@ impl Supervisor {
             .delivered
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(yaml.to_owned());
+    }
+
+    /// Whether the attached core came back from a restart the app did not ask for since this was
+    /// last asked: it runs the config it was started with then, and not one the app handed it.
+    pub(crate) fn take_restart(&self) -> bool {
+        self.returns.take()
     }
 
     /// Forget the config the core took: it runs one of its own again, as after a restart.
@@ -227,7 +257,12 @@ impl Supervisor {
                 .send(Command::Restart)
                 .await
                 .map_err(|_| SupervisorError::Start("the supervisor stopped".into())),
-            None => attached::restart(&self.client).await,
+            None => {
+                self.returns.expect();
+                attached::restart(&self.client)
+                    .await
+                    .inspect_err(|_| self.returns.not_expected())
+            }
         }
     }
 

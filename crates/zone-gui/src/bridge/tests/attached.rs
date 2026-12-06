@@ -8,6 +8,7 @@ use std::{
     time::Duration,
 };
 
+use futures_util::StreamExt as _;
 use mihomo_client::{Client, Endpoint, Mode};
 use serde_json::{Value, json};
 use tokio::{
@@ -318,4 +319,76 @@ async fn turning_off_the_tun_an_attached_core_runs_on_its_own_patches_it_off() {
             vec![json!({"tun": {"enable": false}})]
         )
     );
+}
+
+/// An attached core restarted by someone else, as systemd does, comes back on its own config file
+/// and loses the profile handed to it: the worker notices it come back and hands it the profile
+/// again, on the settings' mixed port.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_attached_core_restarted_by_someone_else_gets_the_profile_again() {
+    let Some(binary) = std::env::var_os("MIHOMO_BIN").map(PathBuf::from) else {
+        eprintln!("MIHOMO_BIN is unset; skipping");
+        return;
+    };
+    let (core_dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let paths = AppPaths::at(home.path());
+    let (mut process, socket) = own_config_core(&binary, core_dir.path()).await;
+    let core = Client::new(Endpoint::Unix(socket.clone())).unwrap();
+    let mixed_port = free_port();
+    Settings {
+        core: CoreSettings {
+            source: CoreSource::Attach {
+                endpoint: AttachEndpoint::Unix { path: socket },
+                delivery: ConfigDelivery::Payload,
+            },
+            mixed_port,
+            unlock_port: free_port(),
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+    let profiles = zone_core::ProfileStore::open(paths.clone()).unwrap();
+    let profile = profiles
+        .add_local(
+            "Local",
+            "proxies:\n  - { name: local, type: direct }\nrules:\n  - MATCH,DIRECT\n",
+        )
+        .unwrap();
+    profiles.set_active(&profile.id).unwrap();
+    let (worker, mut window) = start(&paths).await;
+    let port = || async { core.configs().await.map(|configs| configs.mixed_port).ok() };
+    let on = |wanted: u16| async move {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while port().await != Some(wanted) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .is_ok()
+    };
+    let script = async {
+        let mut store = Store::default();
+        let delivered = on(mixed_port).await;
+        // A stream to the old process ends with it: the evidence that it restarted, whatever the
+        // worker does after.
+        let mut old = Box::pin(core.connection_updates(Duration::from_secs(3600)));
+        let _ = old.next().await;
+        core.restart().await.unwrap();
+        let came_back = tokio::time::timeout(Duration::from_secs(10), async {
+            while let Some(Ok(_)) = old.next().await {}
+        })
+        .await
+        .is_ok();
+        let delivered_again = on(mixed_port).await;
+        window.lifecycle.send(Lifecycle::Stopping).unwrap();
+        while let Some(event) = window.events.recv().await {
+            store.apply(event);
+        }
+        (delivered, came_back, delivered_again)
+    };
+    let (finished, outcome) = tokio::join!(worker, script);
+    process.kill().await.unwrap();
+    assert_eq!((finished.is_ok(), outcome), (true, (true, true, true)));
 }

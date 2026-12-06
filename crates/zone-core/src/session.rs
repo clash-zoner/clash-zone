@@ -11,6 +11,7 @@ mod own_config;
 mod ports;
 mod reach;
 mod relaunch;
+mod restarted;
 mod shared_dir;
 mod system_proxy;
 mod tun;
@@ -28,7 +29,7 @@ use crate::{
     overlay::OverlayError,
     profiles::{Profile, ProfileError, ProfileId, ProfileName, ProfileStore},
     runtime::{RuntimeError, ValidationError},
-    settings::{ConfigDelivery, CoreSource, Settings, SettingsError},
+    settings::{CoreSource, Settings, SettingsError},
     supervisor::{Supervisor, SupervisorError},
     sysproxy::{
         Claim, DesktopProxy, ManualProxy, ProxyOwner, Restoration, SysProxyError,
@@ -394,37 +395,11 @@ impl Session {
         }
     }
 
-    /// Restart the core: a managed process is replaced, an attached core restarts itself.
-    ///
-    /// A managed core starts again on `runtime.yaml`, the config it ran. An attached core comes
-    /// back on the config it was started with: a shared-directory service on the `config.yaml`
-    /// the app wrote, a core that took payloads on its own, and with its own mixed port. That one
-    /// is handed the active profile again, built and checked as at a start ([`Session::start`]).
-    /// A system proxy that is on follows the mixed port an attached core reports then, whether
-    /// the profile reached it or not.
+    /// Restart the core: a managed process is replaced, an attached core restarts itself and is
+    /// brought in line again (`restarted.rs`).
     pub async fn restart_core(&mut self) -> Result<(), SessionError> {
         self.supervisor.restart().await?;
-        match &self.settings.core.source {
-            CoreSource::Managed { .. } => Ok(()),
-            CoreSource::Attach {
-                delivery: ConfigDelivery::SharedDir { .. },
-                ..
-            } => {
-                self.follow_core_port().await;
-                Ok(())
-            }
-            CoreSource::Attach {
-                delivery: ConfigDelivery::Payload,
-                ..
-            } => {
-                // A payload is lost with the process: a mode change or a rollback must not take
-                // the one before the restart for what the core runs.
-                self.supervisor.forget_config();
-                let delivered = self.apply_config().await;
-                self.follow_core_port().await;
-                delivered
-            }
-        }
+        self.back_from_restart().await
     }
 
     /// Save `next` and bring the core and the system proxy in line with it.

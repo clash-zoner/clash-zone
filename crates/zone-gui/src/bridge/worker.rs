@@ -342,7 +342,7 @@ pub(super) async fn run(
                             let running = matches!(current, CoreState::Running { .. } | CoreState::Attached { .. });
                             worker.send(Event::Core(current));
                             if running {
-                                worker.refresh_all(&RUNNING_CONFIG).await;
+                                worker.core_answers().await;
                             }
                         }
                         // The supervisor behind this receiver is gone; a new one is followed

@@ -7,7 +7,7 @@ use zone_core::{CoreEvent, ProfileId, Session};
 
 use super::{
     protocol::Severity,
-    worker::{Worker, profiles_event},
+    worker::{RUNNING_CONFIG, Worker, profiles_event},
 };
 
 impl Worker {
@@ -26,6 +26,31 @@ impl Worker {
             true => self.core.advance(),
         }
         session.update_due_profiles(now, &self.critical).await;
+    }
+
+    /// The core answers, after a start or a restart: what it runs is fetched again.
+    ///
+    /// An attached core back from a restart the app did not ask for, such as systemd's, runs the
+    /// config it was started with and lost one the app handed it: it is brought in line as after
+    /// Restart Core, the profile handed again and the system proxy at its mixed port. It is another
+    /// process, so what tasks measure through the one before falls silent first.
+    pub(super) async fn core_answers(&mut self) {
+        let restarted = self
+            .session
+            .as_ref()
+            .is_some_and(Session::take_core_restart);
+        match (restarted, self.session.as_mut()) {
+            (true, Some(session)) => {
+                self.core.advance();
+                let followed = {
+                    let _critical = self.critical.enter().await;
+                    session.follow_core_restart().await
+                };
+                self.report(followed);
+                self.after_profile_change().await;
+            }
+            (false, _) | (_, None) => self.refresh_all(&RUNNING_CONFIG).await,
+        }
     }
 
     pub(super) async fn on_core_event(&mut self, event: CoreEvent) {
