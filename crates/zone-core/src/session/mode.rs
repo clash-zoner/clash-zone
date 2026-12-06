@@ -2,7 +2,7 @@
 
 use mihomo_client::{ConfigPatch, Mode};
 
-use super::{Session, SessionError};
+use super::{Session, SessionError, shared_dir};
 use crate::{
     atomic::{Readers, write_atomic_for},
     runtime,
@@ -41,6 +41,8 @@ impl Session {
                     // group may have delivered since. Its group reads it too, as every config
                     // delivered there.
                     ConfigDelivery::SharedDir { path } => {
+                        // Read and written back with no other member's delivery in between.
+                        let _members = shared_dir::lock(path).await?;
                         let file = path.join("config.yaml");
                         let config = runtime::with_mode(&std::fs::read_to_string(&file)?, mode)?;
                         Ok(write_atomic_for(

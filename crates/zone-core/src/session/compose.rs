@@ -4,7 +4,7 @@ use std::{io, path::Path};
 
 use mihomo_client::ReloadSource;
 
-use super::{SessionError, listening};
+use super::{SessionError, listening, shared_dir};
 use crate::{
     AppPaths, ProfileStore,
     atomic::{Readers, write_atomic, write_atomic_for},
@@ -141,6 +141,9 @@ pub(super) async fn deliver(
             delivery: ConfigDelivery::SharedDir { path },
             ..
         } => {
+            // Held from reading the file before this one to putting it back: another member of the
+            // directory delivering meanwhile would take the wrong one for its own, or lose its own.
+            let _members = shared_dir::lock(path).await?;
             let file = path.join("config.yaml");
             let previous = match std::fs::read(&file) {
                 Ok(bytes) => Some(bytes),

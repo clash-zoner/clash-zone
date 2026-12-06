@@ -11,6 +11,7 @@ mod own_config;
 mod ports;
 mod reach;
 mod relaunch;
+mod shared_dir;
 mod system_proxy;
 mod tun;
 mod updates;
