@@ -54,9 +54,10 @@ pub(super) async fn apply(
                 "tun.auto-detect-interface",
                 wanted_tun.auto_detect_interface != got_tun.auto_detect_interface,
             ),
+            // mihomo sorts the list as it applies it (`listener/config/tun.go`, `Tun::Sort`).
             (
                 "tun.dns-hijack",
-                wanted_tun.dns_hijack != got_tun.dns_hijack,
+                sorted(&wanted_tun.dns_hijack) != sorted(&got_tun.dns_hijack),
             ),
         ]
         .into_iter()
@@ -138,6 +139,14 @@ fn changes(previous: &CoreSettings, next: &CoreSettings) -> Result<ConfigPatch, 
 /// What `configs` shows for each key `like` sets, spelled as a patch: what a patch is compared
 /// with, and what puts those keys back. mihomo shows the TUN stack capitalized (`gVisor`); a
 /// stack it shows under a name the app does not know is left out.
+/// `list` in the order mihomo keeps it, to compare one sent with one it reports.
+fn sorted(list: &Option<Vec<String>>) -> Option<Vec<String>> {
+    list.clone().map(|mut list| {
+        list.sort();
+        list
+    })
+}
+
 fn reported(configs: &Configs, like: &ConfigPatch) -> ConfigPatch {
     let ConfigPatch {
         mode,
@@ -252,6 +261,57 @@ mod tests {
                 ]
             )
         );
+    }
+
+    /// mihomo sorts `tun.dns-hijack` as it applies it: a list it took in another order counts as
+    /// applied, not as one to put back.
+    #[tokio::test]
+    async fn a_dns_hijack_list_the_core_sorts_counts_as_applied() {
+        let hijack = std::sync::Mutex::new(vec!["any:53".to_owned()]);
+        let server = FakeServer::start(move |request| {
+            let mut hijack = hijack.lock().unwrap();
+            match (request.method.as_str(), request.target.as_str()) {
+                ("PATCH", "/configs") => {
+                    let patch: Value = serde_json::from_slice(&request.body).unwrap();
+                    *hijack = serde_json::from_value(patch["tun"]["dns-hijack"].clone()).unwrap();
+                    hijack.sort();
+                    FakeResponse::new(204, "")
+                }
+                ("GET", "/configs") => FakeResponse::new(
+                    200,
+                    json!({
+                        "mixed-port": 7890,
+                        "mode": "rule",
+                        "log-level": "info",
+                        "tun": {"enable": false, "stack": "System", "dns-hijack": *hijack}
+                    })
+                    .to_string(),
+                ),
+                (_, _) => FakeResponse::new(404, ""),
+            }
+        })
+        .await;
+        let client = Client::new(Endpoint::Http {
+            base: server.url("").parse().unwrap(),
+            secret: None,
+        })
+        .unwrap();
+        let next = CoreSettings {
+            tun: TunSettings {
+                dns_hijack: vec!["tcp://any:53".into(), "any:53".into()],
+                ..TunSettings::default()
+            },
+            ..CoreSettings::default()
+        };
+        let outcome = apply(&client, &CoreSettings::default(), &next)
+            .await
+            .map_err(|error| error.to_string());
+        let patches = server
+            .requests()
+            .into_iter()
+            .filter(|request| request.method == "PATCH")
+            .count();
+        assert_eq!((outcome, patches), (Ok(()), 1));
     }
 
     #[test]
