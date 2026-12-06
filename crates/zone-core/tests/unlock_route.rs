@@ -135,10 +135,11 @@ async fn a_chosen_node_takes_the_checks_whatever_the_mode_and_rules_say() {
     );
 }
 
-/// A profile's `authentication` keeps guarding the user's own listeners, but not the app's unlock
-/// listener: its checks send no credentials, and would otherwise all fail at the core.
+/// A profile's `authentication` does not shut this machine out of the mixed port or the unlock
+/// listener: the app's own requests through them (the system proxy, the exit-IP lookup, the
+/// subscription fallback, unlock checks) send no credentials, and would otherwise all fail.
 #[tokio::test]
-async fn a_profiles_authentication_leaves_the_unlock_listener_open() {
+async fn a_profiles_authentication_leaves_this_machine_its_own_listeners() {
     let Some(binary) = std::env::var_os("MIHOMO_BIN").map(PathBuf::from) else {
         eprintln!("MIHOMO_BIN is unset; skipping unlock route test");
         return;
@@ -181,5 +182,5 @@ async fn a_profiles_authentication_leaves_the_unlock_listener_open() {
         status_through(unlock, target).await,
     );
     session.shutdown().await;
-    assert_eq!(statuses, (407, 200));
+    assert_eq!(statuses, (200, 200));
 }

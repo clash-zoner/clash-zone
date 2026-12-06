@@ -164,6 +164,10 @@ the machine.
   given a profile: a profile replaces the core's whole config, including the TLS certificate its
   controller serves with, which the app has no copy of. Attach over a unix socket or plain HTTP
   to deliver profiles.
+- A profile's `authentication` is skipped for connections from the core's own machine, which the
+  app sends through the mixed port without credentials. A core attached on another machine is
+  reached from this one's LAN address, which still has to log in: its system proxy, exit-IP
+  lookup and subscription fallback fail there.
 - There is no in-app updater; the package manager updates the app.
 - Start at login runs the app through the first link to it on `PATH`, such as a Nix profile's
   `bin/clash-zone`, so it follows upgrades. A build started from the store with no such link

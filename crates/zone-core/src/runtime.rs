@@ -5,6 +5,7 @@
 //! the result; when mihomo refuses a config, [`restore_last_good`] puts the previous working one
 //! back, and [`promote_last_good`] records one once it is known to work.
 
+mod auth;
 mod enforce;
 mod listeners;
 #[cfg(test)]
@@ -79,7 +80,9 @@ pub enum RuntimeError {
 /// the attached endpoint otherwise), `mixed-port`,
 /// `allow-lan`, `mode`, `log-level`, `ipv6` and `tun`. Those win over anything the profile or the
 /// overlay says. The profile's `external-controller-tls` is always removed. Last, the group and
-/// listener that unlock checks use to reach a chosen node are added ([`UNLOCK_GROUP`]).
+/// listener that unlock checks use to reach a chosen node are added ([`UNLOCK_GROUP`]). A profile's
+/// `authentication` is skipped for connections from the core's own machine, which the app sends
+/// through the mixed port without credentials (`auth.rs`).
 ///
 /// A core the app reaches over HTTPS gets no config at all ([`RuntimeError::TlsController`]):
 /// the config would replace the TLS certificate its controller serves with.
@@ -127,6 +130,7 @@ fn build_on(
     let config = compose(profile, &without_ports)?;
     let config = compose(&config, overlay)?;
     let config = compose(&config, &enforce::enforced(core, paths, platform, &config))?;
+    let config = auth::exempt_own_machine(&config);
     let config = unlock::route_checks(&config, core)?;
     serde_yaml_ng::to_string(&config).map_err(RuntimeError::Encode)
 }
