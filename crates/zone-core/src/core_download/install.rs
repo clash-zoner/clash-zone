@@ -33,11 +33,22 @@ pub enum Checksum {
     Unknown,
 }
 
-/// A core downloaded and checked, waiting in `<home>/bin` to be installed; dropped, it is removed.
+/// A core downloaded and unpacked into `<home>/bin`, which nothing ran yet: one whose checksum
+/// is [`Checksum::Unknown`] runs only once the user trusts it ([`Staged::check`]). Dropped, it is
+/// removed.
 #[derive(Debug)]
 pub struct Staged {
+    /// The release's, which the core has to report.
     version: Version,
     checksum: Checksum,
+    file: Scratch,
+}
+
+/// A core that reported the release's version and took the runtime config, waiting in
+/// `<home>/bin` to be installed. Dropped, it is removed.
+#[derive(Debug)]
+pub struct Checked {
+    version: Version,
     file: Scratch,
 }
 
@@ -74,10 +85,9 @@ impl Drop for Scratch {
     }
 }
 
-/// Download `release` into `<home>/bin` under a staging name, and check it: the `.gz` against
-/// its digest and the source's limits, the core in it against the release's version (`-v`) and
-/// the runtime config the app runs (`mihomo -t`), when there is one. `progress` hears of every
-/// chunk that arrives.
+/// Download `release` into `<home>/bin` under a staging name, check the `.gz` against its digest
+/// and the source's limits, and unpack it, without running it. `progress` hears of every chunk
+/// that arrives.
 pub(super) async fn stage(
     source: &Source,
     paths: &AppPaths,
@@ -143,25 +153,8 @@ pub(super) async fn stage(
     let core = tokio::task::spawn_blocking(move || unpack(packed, core, limits.core, &halted))
         .await
         .map_err(io::Error::other)??;
-    let reported = version::of(core.path()).await?;
-    match reported == release.version {
-        true => {}
-        false => {
-            return Err(CoreDownloadError::OtherVersion {
-                expected: release.version.clone(),
-                reported,
-            });
-        }
-    }
-    // Before the first start there is none, and the start checks the config itself.
-    let config = paths.runtime_config();
-    if config.is_file() {
-        runtime::validate(core.path(), &paths.core_home(), &config)
-            .await
-            .map_err(CoreDownloadError::Rejected)?;
-    }
     Ok(Staged {
-        version: reported,
+        version: release.version.clone(),
         checksum,
         file: core,
     })
@@ -216,6 +209,39 @@ impl Staged {
 
     pub fn checksum(&self) -> Checksum {
         self.checksum
+    }
+
+    /// Run the core for the first time: its `-v` has to report the release's version, and
+    /// `mihomo -t` has to take the runtime config the app runs, when there is one. Running it is
+    /// trusting it, which a core whose checksum is unknown needs the user for first.
+    pub async fn check(self, paths: &AppPaths) -> Result<Checked, CoreDownloadError> {
+        let reported = version::of(self.file.path()).await?;
+        match reported == self.version {
+            true => {}
+            false => {
+                return Err(CoreDownloadError::OtherVersion {
+                    expected: self.version,
+                    reported,
+                });
+            }
+        }
+        // Before the first start there is none, and the start checks the config itself.
+        let config = paths.runtime_config();
+        if config.is_file() {
+            runtime::validate(self.file.path(), &paths.core_home(), &config)
+                .await
+                .map_err(CoreDownloadError::Rejected)?;
+        }
+        Ok(Checked {
+            version: reported,
+            file: self.file,
+        })
+    }
+}
+
+impl Checked {
+    pub fn version(&self) -> &Version {
+        &self.version
     }
 
     /// Put this core at `<home>/bin/mihomo` in one step, the core there before kept as
