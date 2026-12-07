@@ -101,6 +101,8 @@ fn changes(previous: &CoreSettings, next: &CoreSettings) -> Result<ConfigPatch, 
         tun,
         // A change of it never gets here: the session refuses it for an attached core.
         controller: _,
+        // No core reads where the core is downloaded from: the session changes nothing for it.
+        download: _,
     } = next;
     let TunSettings {
         enable,

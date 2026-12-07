@@ -62,6 +62,7 @@ reqwest = { version = "0.13.5", default-features = false, features = [
   "json",
   "query",
   "rustls",
+  "socks",
 ] }
 # The same crypto provider and verifier reqwest uses, for the controller's WebSocket streams.
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }

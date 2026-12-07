@@ -21,12 +21,13 @@ impl Change {
     /// reload leaves both as they are, so a managed core is relaunched for either. An attached
     /// core is not the app's to restart, and what it starts with is its own config's: the
     /// change is refused rather than reported as done. Its `core.controller` reaches it only as
-    /// keys of the config the app delivers, which the core ignores on a reload.
+    /// keys of the config the app delivers, which the core ignores on a reload. Where the core is
+    /// downloaded from is no running core's business ([`CoreSettings::runs_alike`]).
     pub(super) fn of(previous: &CoreSettings, next: &CoreSettings) -> Result<Self, SessionError> {
         match (
             previous.source == next.source,
             previous.controller == next.controller,
-            previous == next,
+            previous.runs_alike(next),
         ) {
             (false, _, _) => Ok(Self::Relaunch),
             (true, false, _) => match &next.source {
@@ -48,7 +49,8 @@ mod tests {
     use mihomo_client::LogLevel;
 
     use crate::settings::{
-        AttachEndpoint, ConfigDelivery, ControllerSettings, CoreSettings, CoreSource,
+        AttachEndpoint, ConfigDelivery, ControllerSettings, CoreDownloadSettings, CoreSettings,
+        CoreSource,
     };
 
     #[test]
@@ -95,12 +97,23 @@ mod tests {
                     }
                 ),
                 verdict(&controller(None, None), &controller(None, None)),
+                verdict(
+                    &controller(None, None),
+                    &CoreSettings {
+                        download: CoreDownloadSettings {
+                            mirror: Some("https://gh-proxy.org/".into()),
+                            proxy: Some("http://127.0.0.1:7890".into()),
+                        },
+                        ..controller(None, None)
+                    }
+                ),
             ],
             [
                 Ok(Change::Relaunch),
                 Ok(Change::Relaunch),
                 refused,
                 Ok(Change::Reload),
+                Ok(Change::Nothing),
                 Ok(Change::Nothing),
             ]
         );

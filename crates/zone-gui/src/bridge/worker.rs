@@ -9,8 +9,8 @@ use tokio::sync::{
     watch,
 };
 use zone_core::{
-    AppPaths, CoreEvent, CoreState, Critical, DesktopIntegration, InstanceMessage, PrimaryInstance,
-    Session, Settings, Switch, UnlockCache,
+    AppPaths, CoreEvent, CoreSettings, CoreState, Critical, DesktopIntegration, InstanceMessage,
+    PrimaryInstance, Session, Settings, Switch, UnlockCache,
 };
 
 use super::{
@@ -401,7 +401,8 @@ pub(super) async fn run(
     // behind the stop, which wins. The changes queued are written, one after the other onto the
     // settings in effect, but with the settings the core runs on: a core change would relaunch a
     // core that is about to stop, and on the next start it would bypass the check that puts
-    // rejected core settings back.
+    // rejected core settings back. Where the core is downloaded from no core checks, so a change
+    // of that is kept.
     let changes: Vec<_> = std::iter::from_fn(|| commands.try_recv().ok())
         .filter_map(|command| match command {
             Command::SaveSettings(change) => Some(*change),
@@ -422,7 +423,10 @@ pub(super) async fn run(
         })
         .map(|settings| match worker.session.as_ref() {
             Some(session) => Settings {
-                core: session.settings().core.clone(),
+                core: CoreSettings {
+                    download: settings.core.download.clone(),
+                    ..session.settings().core.clone()
+                },
                 ..settings
             },
             None => settings,

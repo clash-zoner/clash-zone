@@ -89,7 +89,8 @@ impl Worker {
                         let core_before = session.settings().core.clone();
                         let settings = change.onto(session.settings());
                         // A core change may stop the core tasks talk to: they fall silent first.
-                        match settings.core == core_before {
+                        // Where the core is downloaded from is no change of the core.
+                        match settings.core.runs_alike(&core_before) {
                             true => {}
                             false => self.core.advance(),
                         }
@@ -102,10 +103,9 @@ impl Worker {
                         // replaces what the feeds and data come from; a column width or a theme
                         // does not.
                         let core_unchanged = saved.is_ok()
-                            && self
-                                .session
-                                .as_ref()
-                                .is_some_and(|session| session.settings().core == core_before);
+                            && self.session.as_ref().is_some_and(|session| {
+                                session.settings().core.runs_alike(&core_before)
+                            });
                         self.report(saved);
                         match core_unchanged {
                             true => self.publish_session(),
