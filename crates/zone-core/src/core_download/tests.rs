@@ -13,7 +13,7 @@ use aws_lc_rs::digest::{SHA256, digest};
 use flate2::{Compression, write::GzEncoder};
 
 use super::{
-    Checksum, CoreDownloadError, DownloadMirror, DownloadProxy, Release, Source, Version,
+    Checksum, CoreDownloadError, DownloadMirror, DownloadProxy, Progress, Release, Source, Version,
     asset::Target, download, latest, release, source::Limits, sweep,
 };
 use crate::{
@@ -386,6 +386,82 @@ async fn a_download_that_fails_a_check_leaves_the_core_before_and_nothing_else()
             left("other version", "other version"),
             left("config refused", "config refused"),
         ]
+    );
+}
+
+/// GitHub at a server that answers without a length and closes the connection where the body
+/// ends, as a mirror may: `version.txt`, and the release's asset, the `.gz` of `core`.
+async fn without_length(core: &[u8]) -> String {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let packed = Arc::new(gzip(core));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let packed = Arc::clone(&packed);
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                let mut chunk = [0_u8; 1024];
+                while !head.windows(4).any(|window| window == b"\r\n\r\n") {
+                    match stream.read(&mut chunk).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(read) => head.extend_from_slice(&chunk[..read]),
+                    }
+                }
+                let body = match String::from_utf8_lossy(&head).contains("/version.txt ") {
+                    true => format!("{TAG}\n").into_bytes(),
+                    false => packed.to_vec(),
+                };
+                let _ = stream
+                    .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n")
+                    .await;
+                let _ = stream.write_all(&body).await;
+                let _ = stream.shutdown().await;
+            });
+        }
+    });
+    url
+}
+
+#[tokio::test]
+async fn a_download_of_unknown_size_says_it_is_checked_once_all_of_it_came() {
+    let (_dir, paths) = home();
+    // Nothing answers for the API either: no size from there.
+    let source = Source::new(&CoreDownloadSettings::default(), FetchRoute::Direct)
+        .unwrap()
+        .at(
+            &without_length(&stand_in(TAG, 0)).await,
+            "http://127.0.0.1:1/",
+            LIMITS,
+        );
+    let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let record = Arc::clone(&heard);
+    let release = release(&source, latest(&source).await.unwrap())
+        .await
+        .unwrap();
+    download(&source, &paths, &release, move |progress| {
+        record.lock().unwrap().push(progress)
+    })
+    .await
+    .unwrap();
+    let heard = heard.lock().unwrap().clone();
+    assert_eq!(
+        (
+            heard.first().copied(),
+            heard.last().copied(),
+            heard.iter().all(|progress| matches!(
+                progress,
+                Progress::Checking | Progress::Receiving { total: None, .. }
+            )),
+        ),
+        (
+            Some(Progress::Receiving {
+                received: 0,
+                total: None
+            }),
+            Some(Progress::Checking),
+            true
+        )
     );
 }
 

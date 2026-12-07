@@ -3,9 +3,13 @@
 
 use std::{
     fs::{self, DirBuilder, File, OpenOptions},
-    io::{self, BufReader, Read as _},
+    io::{self, BufReader, Read as _, Write as _},
     os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _},
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use aws_lc_rs::digest::{Context, SHA256};
@@ -100,7 +104,7 @@ pub(super) async fn stage(
     let mut file = tokio::fs::File::create(packed.path()).await?;
     let mut digest = Context::new(&SHA256);
     let mut received = 0_u64;
-    progress(Progress { received, total });
+    progress(Progress::Receiving { received, total });
     while let Some(chunk) = response
         .chunk()
         .await
@@ -113,10 +117,11 @@ pub(super) async fn stage(
         }
         digest.update(&chunk);
         file.write_all(&chunk).await?;
-        progress(Progress { received, total });
+        progress(Progress::Receiving { received, total });
     }
     file.flush().await?;
     drop(file);
+    progress(Progress::Checking);
     let checksum = match release.digest {
         Some(expected) => match digest.finish().as_ref() == expected.as_slice() {
             true => Checksum::Matched,
@@ -124,11 +129,13 @@ pub(super) async fn stage(
         },
         None => Checksum::Unknown,
     };
-    let (from, to) = (packed.path().to_owned(), core.path().to_owned());
-    tokio::task::spawn_blocking(move || unpack(&from, &to, limits.core))
+    // The unpacking owns both files, and stops at its next chunk once this download is dropped:
+    // it runs on a thread of its own, which a cancel does not stop, and has to take them along.
+    let halted = Arc::new(AtomicBool::new(false));
+    let _halt = Halt(Arc::clone(&halted));
+    let core = tokio::task::spawn_blocking(move || unpack(packed, core, limits.core, &halted))
         .await
         .map_err(io::Error::other)??;
-    drop(packed);
     let reported = version::of(core.path()).await?;
     match reported == release.version {
         true => {}
@@ -153,22 +160,46 @@ pub(super) async fn stage(
     })
 }
 
-/// Gunzip `from` into `to`, an executable of at most `limit` bytes, written to disk.
-fn unpack(from: &Path, to: &Path, limit: u64) -> Result<(), CoreDownloadError> {
-    let mut core = OpenOptions::new()
+/// Raises its flag when dropped, as a download is when it is cancelled or the app quits.
+struct Halt(Arc<AtomicBool>);
+
+impl Drop for Halt {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Gunzip `packed` into `core`, an executable of at most `limit` bytes, written to disk, and give
+/// `core` back; `packed` goes either way. A raised `halted` stops it at the next chunk, and both
+/// go then.
+fn unpack(
+    packed: Scratch,
+    core: Scratch,
+    limit: u64,
+    halted: &AtomicBool,
+) -> Result<Scratch, CoreDownloadError> {
+    let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o755)
-        .open(to)?;
-    let unpacked = io::copy(
-        &mut GzDecoder::new(BufReader::new(File::open(from)?)).take(limit + 1),
-        &mut core,
-    )
-    .map_err(CoreDownloadError::NotGzip)?;
-    match unpacked > limit {
-        true => Err(CoreDownloadError::TooLarge(limit)),
-        false => Ok(core.sync_all()?),
+        .open(core.path())?;
+    let mut gzip = GzDecoder::new(BufReader::new(File::open(packed.path())?));
+    let mut chunk = vec![0_u8; 64 * 1024];
+    let mut unpacked = 0_u64;
+    loop {
+        if halted.load(Ordering::Relaxed) {
+            return Err(io::Error::from(io::ErrorKind::Interrupted).into());
+        }
+        let read = gzip.read(&mut chunk).map_err(CoreDownloadError::NotGzip)?;
+        unpacked += read as u64;
+        match (read, unpacked > limit) {
+            (0, _) => break,
+            (_, true) => return Err(CoreDownloadError::TooLarge(limit)),
+            (_, false) => file.write_all(&chunk[..read])?,
+        }
     }
+    file.sync_all()?;
+    Ok(core)
 }
 
 impl Staged {
@@ -233,4 +264,38 @@ pub(super) fn sweep(paths: &AppPaths) {
                 tracing::warn!(%error, file = %entry.path().display(), "could not remove a stale download");
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, io::Write as _, sync::atomic::AtomicBool};
+
+    use flate2::{Compression, write::GzEncoder};
+
+    use super::{Scratch, unpack};
+
+    #[test]
+    fn an_unpacking_whose_download_was_dropped_stops_and_leaves_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
+        encoder.write_all(&[0; 1024 * 1024]).unwrap();
+        let packed = dir.path().join(".mihomo-00.part");
+        fs::write(&packed, encoder.finish().unwrap()).unwrap();
+        let unpacked = unpack(
+            Scratch(Some(packed)),
+            Scratch(Some(dir.path().join(".mihomo-00"))),
+            1 << 30,
+            &AtomicBool::new(true),
+        );
+        assert_eq!(
+            (
+                unpacked.map(|_| ()).map_err(|error| error.to_string()),
+                fs::read_dir(dir.path()).unwrap().count()
+            ),
+            (
+                Err("the downloaded core could not be stored: operation interrupted".to_owned()),
+                0
+            )
+        );
+    }
 }
