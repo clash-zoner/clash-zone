@@ -121,7 +121,7 @@ pub struct Cores {
 #[tracing::instrument(level = "debug", skip_all, err)]
 pub async fn latest(source: &Source) -> Result<Version, CoreDownloadError> {
     let url = source.github("MetaCubeX/mihomo/releases/latest/download/version.txt")?;
-    let text = body(source.get(&url).await?).await?;
+    let text = source.fetch(&url, body).await?;
     Version::from_tag(&String::from_utf8_lossy(&text)).ok_or(CoreDownloadError::NoVersion)
 }
 
@@ -134,11 +134,15 @@ pub async fn release(source: &Source, version: Version) -> Result<Release, CoreD
         .asset(&version);
     let tag = version.tag();
     let url = source.github(&format!("MetaCubeX/mihomo/releases/download/{tag}/{asset}"))?;
+    // A listing that does not come whole, or at all, is no digest: the download goes on unverified.
     let listing = source
-        .get(&source.api(&format!("repos/MetaCubeX/mihomo/releases/tags/{tag}"))?)
+        .fetch(
+            &source.api(&format!("repos/MetaCubeX/mihomo/releases/tags/{tag}"))?,
+            body,
+        )
         .await;
     let listing = match listing {
-        Ok(response) => serde_json::from_slice::<Listing>(&body(response).await?)
+        Ok(listing) => serde_json::from_slice::<Listing>(&listing)
             .inspect_err(|error| tracing::warn!(%error, "GitHub's listing of the release is not as expected"))
             .ok(),
         Err(error) => {

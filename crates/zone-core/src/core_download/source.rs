@@ -152,10 +152,19 @@ impl Source {
         Ok(self.api.join(path)?)
     }
 
-    /// The answer to a GET of `url` from the first hop that gets a successful one. A hop that
-    /// fails to connect, times out or gets an error status passes it on to the next; the error
-    /// says how each failed.
-    pub(super) async fn get(&self, url: &Url) -> Result<Response, CoreDownloadError> {
+    /// What `read` makes of the answer to a GET of `url`, from the first hop whose answer it reads
+    /// to the end, as subscriptions are fetched. A hop that fails to connect, times out, gets an
+    /// error status or breaks off while `read` reads its body passes the request on to the next,
+    /// where `read` starts over; any other error of `read`'s is the outcome. The error of a
+    /// request no hop answered says how each failed.
+    pub(super) async fn fetch<T, Read>(
+        &self,
+        url: &Url,
+        mut read: impl FnMut(Response) -> Read,
+    ) -> Result<T, CoreDownloadError>
+    where
+        Read: Future<Output = Result<T, CoreDownloadError>>,
+    {
         let mut failures = Vec::new();
         for hop in &self.hops {
             let answer = async {
@@ -171,28 +180,31 @@ impl Source {
                 response.error_for_status()
             }
             .await;
-            match answer {
-                Ok(response) => return Ok(response),
-                Err(error) => {
-                    let way = match hop {
-                        Hop::Direct => "directly".to_owned(),
-                        // Only the host and port: the URL may hold the proxy's password.
-                        Hop::Proxy(proxy) => Url::parse(proxy).map_or_else(
-                            |_| "through the proxy".to_owned(),
-                            |proxy| {
-                                format!(
-                                    "through {}:{}",
-                                    proxy.host_str().unwrap_or_default(),
-                                    proxy.port_or_known_default().unwrap_or_default()
-                                )
-                            },
-                        ),
-                    };
-                    let reason = error_chain(&error.without_url());
-                    tracing::warn!(host = url.host_str(), way, "{reason}");
-                    failures.push(format!("{way}: {reason}"));
-                }
-            }
+            let failure = match answer {
+                Ok(response) => match read(response).await {
+                    Ok(value) => return Ok(value),
+                    Err(CoreDownloadError::Interrupted(broken)) => broken,
+                    Err(other) => return Err(other),
+                },
+                Err(error) => error.without_url(),
+            };
+            let way = match hop {
+                Hop::Direct => "directly".to_owned(),
+                // Only the host and port: the URL may hold the proxy's password.
+                Hop::Proxy(proxy) => Url::parse(proxy).map_or_else(
+                    |_| "through the proxy".to_owned(),
+                    |proxy| {
+                        format!(
+                            "through {}:{}",
+                            proxy.host_str().unwrap_or_default(),
+                            proxy.port_or_known_default().unwrap_or_default()
+                        )
+                    },
+                ),
+            };
+            let reason = error_chain(&failure);
+            tracing::warn!(host = url.host_str(), way, "{reason}");
+            failures.push(format!("{way}: {reason}"));
         }
         Err(CoreDownloadError::Unreachable {
             host: url.host_str().unwrap_or_default().to_owned(),

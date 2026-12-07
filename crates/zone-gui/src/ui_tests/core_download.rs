@@ -125,6 +125,13 @@ fn the_mirror_and_the_proxy_save_what_is_valid_and_put_back_the_rest(cx: &mut Te
     open(&mut ui, &Settings::default(), "core");
     enter(&mut ui, "settings-core-mirror", "https://gh-proxy.org/");
     let mirrored = saved(&mut ui);
+    // Neither a prefix nor a URL with {path}: the field shows the saved mirror again.
+    enter(&mut ui, "settings-core-mirror", "gh-proxy.org/");
+    ui.frames();
+    let mirror_refused = (
+        ui.sent(),
+        ui.find("settings-core-mirror").value().map(str::to_owned),
+    );
     enter(&mut ui, "settings-core-proxy", "127.0.0.1:7890");
     ui.frames();
     let refused = (
@@ -146,12 +153,14 @@ fn the_mirror_and_the_proxy_save_what_is_valid_and_put_back_the_rest(cx: &mut Te
     assert_eq!(
         (
             mirrored.core.download,
+            mirror_refused,
             refused,
             proxied.core.download,
             cleared.core.download
         ),
         (
             download(Some("https://gh-proxy.org/"), None),
+            (vec![], Some("https://gh-proxy.org/".to_owned())),
             (vec![], Some(String::new())),
             download(
                 Some("https://gh-proxy.org/"),
