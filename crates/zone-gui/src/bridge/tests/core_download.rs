@@ -257,9 +257,12 @@ async fn a_home_without_its_core_downloads_one_and_starts_on_it_once_the_user_co
             Remedy::DownloadCore,
             Vec::<String>::new(),
             Ok(TAG.to_owned()),
-            vec![DownloadState::Installed {
-                version: version.clone().unwrap()
-            }],
+            vec![
+                DownloadState::Verifying,
+                DownloadState::Installed {
+                    version: version.clone().unwrap()
+                },
+            ],
             true,
             vec!["mihomo".to_owned()],
             CoreSource::Managed {
@@ -315,9 +318,18 @@ async fn a_cancelled_download_leaves_nothing_behind() {
         })
         .await;
         window.lifecycle.send(Lifecycle::Stopping).unwrap();
-        while window.events.recv().await.is_some() {}
-        (downloading.len(), left.is_ok())
+        // Nothing the cancelled download sent after it reaches the window.
+        let mut after = Vec::new();
+        while let Some(event) = window.events.recv().await {
+            if let Event::CoreDownload(state) = event {
+                after.push(state);
+            }
+        }
+        (downloading.len(), left.is_ok(), after)
     };
-    let (finished, (downloading, emptied)) = tokio::join!(worker, script);
-    assert_eq!((finished.is_ok(), downloading, emptied), (true, 1, true));
+    let (finished, (downloading, emptied, after)) = tokio::join!(worker, script);
+    assert_eq!(
+        (finished.is_ok(), downloading, emptied, after),
+        (true, 1, true, vec![])
+    );
 }

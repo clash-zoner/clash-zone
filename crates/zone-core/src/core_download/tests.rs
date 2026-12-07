@@ -142,11 +142,19 @@ fn bin(paths: &AppPaths) -> Vec<String> {
     names
 }
 
-/// The latest release from `source`, downloaded into `paths`.
+/// The latest release from `source`, downloaded into `paths` and unpacked.
 async fn fetch(source: &Source, paths: &AppPaths) -> Result<super::Staged, CoreDownloadError> {
     let version = latest(source).await?;
     let release = release(source, version).await?;
     download(source, paths, &release, |_| {}).await
+}
+
+/// [`fetch`], and the core run for its version and the runtime config.
+async fn fetch_checked(
+    source: &Source,
+    paths: &AppPaths,
+) -> Result<super::Checked, CoreDownloadError> {
+    fetch(source, paths).await?.check(paths).await
 }
 
 #[tokio::test]
@@ -157,10 +165,10 @@ async fn a_download_is_checked_and_swapped_in_keeping_the_core_before() {
     let source = source_at(&server, &CoreDownloadSettings::default(), LIMITS);
     let staged = fetch(&source, &paths).await.unwrap();
     let staged_as = (staged.version().tag(), staged.checksum(), bin(&paths).len());
-    let installed = staged.install(&paths).unwrap();
+    let installed = staged.check(&paths).await.unwrap().install(&paths).unwrap();
     let after_first = (fs::read(paths.downloaded_core()).unwrap(), bin(&paths));
     // The same release again stands in for a newer one: the core before is kept, and comes back.
-    let second = fetch(&source, &paths)
+    let second = fetch_checked(&source, &paths)
         .await
         .unwrap()
         .install(&paths)
@@ -347,7 +355,7 @@ async fn a_download_that_fails_a_check_leaves_the_core_before_and_nothing_else()
         fs::create_dir_all(paths.downloaded_core().parent().unwrap()).unwrap();
         fs::write(paths.downloaded_core(), b"the core before").unwrap();
         let server = github.serve().await;
-        let failed = fetch(
+        let failed = fetch_checked(
             &source_at(&server, &CoreDownloadSettings::default(), limits),
             &paths,
         )
@@ -537,6 +545,39 @@ async fn a_download_of_unknown_size_says_it_is_checked_once_all_of_it_came() {
 }
 
 #[tokio::test]
+async fn an_unverified_download_runs_only_once_it_is_checked() {
+    let (dir, paths) = home();
+    // A stand-in that leaves a mark wherever it runs.
+    let mark = dir.path().join("ran");
+    let core = [
+        format!("#!/bin/sh\ntouch '{}'\n", mark.display()).as_bytes(),
+        &stand_in(TAG, 0)["#!/bin/sh\n".len()..],
+    ]
+    .concat();
+    let server = Github {
+        listed: None,
+        ..Github::of(&core)
+    }
+    .serve()
+    .await;
+    let source = source_at(&server, &CoreDownloadSettings::default(), LIMITS);
+    let staged = fetch(&source, &paths).await.unwrap();
+    let before = (staged.checksum(), mark.exists());
+    let checked = staged
+        .check(&paths)
+        .await
+        .map(|checked| checked.version().tag());
+    assert_eq!(
+        (
+            before,
+            checked.map_err(|error| error.to_string()),
+            mark.exists()
+        ),
+        ((Checksum::Unknown, false), Ok(TAG.to_owned()), true)
+    );
+}
+
+#[tokio::test]
 async fn an_api_that_does_not_answer_leaves_the_download_unverified() {
     let (_dir, paths) = home();
     let server = Github {
@@ -642,6 +683,9 @@ async fn the_downloaded_core_takes_over_from_the_installed_one() {
     let installed = download(&source, &paths, &release, |_| {})
         .await
         .unwrap()
+        .check(&paths)
+        .await
+        .unwrap()
         .install(&paths)
         .unwrap();
     let ran = session
@@ -673,7 +717,7 @@ async fn a_downloaded_core_that_does_not_start_puts_the_one_before_back() {
     let mut session = session_on(&paths, &paths.downloaded_core()).await;
     let server = Github::of(&stand_in(TAG, 0)).serve().await;
     let source = source_at(&server, &CoreDownloadSettings::default(), LIMITS);
-    let installed = fetch(&source, &paths)
+    let installed = fetch_checked(&source, &paths)
         .await
         .unwrap()
         .install(&paths)

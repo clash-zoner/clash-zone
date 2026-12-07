@@ -9,9 +9,11 @@
 //!    the download goes on without one, and the caller asks the user before installing it
 //!    ([`Checksum::Unknown`]).
 //! 3. [`download`] streams the asset into `<home>/bin` under a staging name and within a size
-//!    limit, checks its digest, unpacks it and checks the core in it: its `-v` has to report the
-//!    release's version, and `mihomo -t` has to take the runtime config the app runs.
-//! 4. [`Staged::install`] swaps it in for the core at `<home>/bin/mihomo` with one rename,
+//!    limit, checks its digest and unpacks it, without running it.
+//! 4. [`Staged::check`] runs the core in it for the first time: its `-v` has to report the
+//!    release's version, and `mihomo -t` has to take the runtime config the app runs. A core
+//!    whose checksum could not be checked is run only once the user said to trust it.
+//! 5. [`Checked::install`] swaps it in for the core at `<home>/bin/mihomo` with one rename,
 //!    keeping that one as `mihomo.previous`, which [`Installed::roll_back`] puts back when the new
 //!    core does not start (`Session::run_downloaded_core`).
 //!
@@ -34,7 +36,7 @@ use reqwest::Response;
 use serde::Deserialize;
 use url::Url;
 
-pub use install::{Checksum, Installed, Staged};
+pub use install::{Checked, Checksum, Installed, Staged};
 pub use source::{DownloadMirror, DownloadMirrorError, DownloadProxy, DownloadProxyError, Source};
 pub use version::Version;
 
@@ -85,8 +87,8 @@ pub enum CoreDownloadError {
 pub enum Progress {
     /// The bytes received, of `total` where the server or GitHub's API said.
     Receiving { received: u64, total: Option<u64> },
-    /// All of it came, whether its size was known or not: it is being checked and unpacked, and
-    /// the core in it run with `-v` and `-t`.
+    /// All of it came, whether its size was known or not: it is being checked against its digest
+    /// and unpacked.
     Checking,
 }
 
@@ -171,7 +173,7 @@ pub async fn release(source: &Source, version: Version) -> Result<Release, CoreD
     })
 }
 
-/// Download `release` into `<home>/bin` and check it, ready to install; see the module's steps.
+/// Download `release` into `<home>/bin` and unpack it, ready to be checked; see the module's steps.
 #[tracing::instrument(level = "debug", skip_all, fields(version = %release.version), err)]
 pub async fn download(
     source: &Source,

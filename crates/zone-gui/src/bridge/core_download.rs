@@ -2,10 +2,14 @@
 //!
 //! A download runs as a task of its own, so the worker goes on taking commands, a cancel among
 //! them, and a quit drops it without waiting: what it fetched stages under names of its own until
-//! it is installed, and goes with it. It reports how far it has come, and hands what it fetched to
-//! the worker's loop ([`Worker::on_core_fetched`]), which installs it and runs it as a critical
-//! step, as it does a change of the core's source. One whose checksum could not be checked waits
-//! there until the user confirms or cancels it.
+//! it is installed, and goes with it. Its news, how far it has come and then what it fetched, goes
+//! through the worker's loop ([`Worker::on_core_fetched`]), which passes on the running download's
+//! only: a cancelled one's comes late, and is dropped with what it staged. The loop installs a
+//! core and runs it as a critical step, as it does a change of the core's source.
+//!
+//! A core whose checksum could not be checked does not run before the user confirms it: it waits
+//! there, unpacked, and is run for its version and the runtime config only once confirmed, by a
+//! task of its own again.
 //!
 //! It goes the way the settings say: through their mirror and proxy, and without a proxy directly,
 //! then through the running core's mixed port, or directly only when no session runs.
@@ -14,9 +18,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use tokio::{sync::mpsc::UnboundedSender, task::JoinHandle};
 use zone_core::{
-    AppPaths, Checksum, CoreSettings, CoreSource, CoreVersion, DownloadProgress, DownloadSource,
-    FetchRoute, InstalledCore, Settings, StagedCore, core_release, download_core, latest_core,
-    local_cores,
+    AppPaths, CheckedCore, Checksum, CoreSettings, CoreSource, CoreVersion, DownloadProgress,
+    DownloadSource, FetchRoute, InstalledCore, Settings, StagedCore, core_release, download_core,
+    latest_core, local_cores,
 };
 
 use super::{
@@ -24,17 +28,41 @@ use super::{
     worker::Worker,
 };
 
-/// What a download task hands back to the worker's loop.
+/// News of a download task for the worker's loop, tagged with the download it is of.
 pub(super) struct Fetched {
     id: u64,
-    outcome: Result<Outcome, String>,
+    news: News,
+}
+
+enum News {
+    /// How far it has come, for the window.
+    State(DownloadState),
+    Done(Result<Outcome, String>),
 }
 
 enum Outcome {
-    /// Downloaded and checked, ready to install.
-    Staged(StagedCore),
+    /// Run for its version and the runtime config, ready to install.
+    Checked(CheckedCore),
+    /// Unpacked, never run, and with no checksum to trust it by: for the user to confirm.
+    Unverified(StagedCore),
     /// The downloaded copy is the latest release already.
     UpToDate(CoreVersion),
+}
+
+/// Sends a download task's news to the worker's loop.
+#[derive(Clone)]
+struct Report {
+    id: u64,
+    fetched: UnboundedSender<Fetched>,
+}
+
+impl Report {
+    fn state(&self, state: DownloadState) {
+        let _ = self.fetched.send(Fetched {
+            id: self.id,
+            news: News::State(state),
+        });
+    }
 }
 
 /// This worker's core download: the one running, or the one waiting for the user.
@@ -42,7 +70,7 @@ pub(super) struct CoreDownloads {
     fetched: UnboundedSender<Fetched>,
     running: Option<Running>,
     waiting: Option<Waiting>,
-    /// The id of the next download, which tells its result from a cancelled one's.
+    /// The id of the next download task, which tells its news from a cancelled one's.
     next: u64,
 }
 
@@ -73,7 +101,7 @@ enum Replaced<'a> {
 }
 
 impl CoreDownloads {
-    /// Downloads that hand what they fetched to `fetched`.
+    /// Downloads that hand their news to `fetched`.
     pub(super) fn new(fetched: UnboundedSender<Fetched>) -> Self {
         Self {
             fetched,
@@ -88,6 +116,32 @@ impl CoreDownloads {
         self.running = None;
         self.waiting = None;
     }
+
+    /// Run what `work` makes of its report as the download, which a cancel or a quit aborts.
+    fn start<Work>(&mut self, afterwards: Afterwards, work: impl FnOnce(Report) -> Work)
+    where
+        Work: Future<Output = Result<Outcome, String>> + Send + 'static,
+    {
+        let report = Report {
+            id: self.next,
+            fetched: self.fetched.clone(),
+        };
+        self.next += 1;
+        let done = report.clone();
+        let work = work(report);
+        let task = tokio::spawn(async move {
+            let outcome = work.await;
+            let _ = done.fetched.send(Fetched {
+                id: done.id,
+                news: News::Done(outcome),
+            });
+        });
+        self.running = Some(Running {
+            id: self.next - 1,
+            afterwards,
+            task,
+        });
+    }
 }
 
 impl Worker {
@@ -96,9 +150,18 @@ impl Worker {
     pub(super) async fn handle_core_download(&mut self, command: Command) -> Option<Command> {
         match command {
             Command::DownloadCore(afterwards) => self.start_download(afterwards).await,
+            // Trusted now: run for its version and the runtime config, then installed.
             Command::ConfirmUnverifiedCore => {
                 if let Some(Waiting { staged, afterwards }) = self.downloads.waiting.take() {
-                    self.install_core(staged, afterwards).await;
+                    let paths = self.paths.clone();
+                    self.downloads.start(afterwards, move |report| async move {
+                        report.state(DownloadState::Verifying);
+                        staged
+                            .check(&paths)
+                            .await
+                            .map(Outcome::Checked)
+                            .map_err(|error| error.to_string())
+                    });
                 }
             }
             Command::CancelCoreDownload => {
@@ -137,36 +200,25 @@ impl Worker {
             Ok(source) => source,
             Err(reason) => return self.send(Event::CoreDownload(DownloadState::Failed(reason))),
         };
-        let id = self.downloads.next;
-        self.downloads.next += 1;
-        let (paths, events, fetched) = (
-            self.paths.clone(),
-            self.events.clone(),
-            self.downloads.fetched.clone(),
-        );
-        let task = tokio::spawn(async move {
-            let outcome = fetch(&paths, &source, events).await;
-            let _ = fetched.send(Fetched { id, outcome });
-        });
-        self.downloads.running = Some(Running {
-            id,
-            afterwards,
-            task,
+        let paths = self.paths.clone();
+        self.downloads.start(afterwards, move |report| async move {
+            fetch(&paths, &source, &report).await
         });
     }
 
-    /// Take what a download fetched: install a checked core, or wait for the user to confirm one
-    /// whose checksum could not be checked. A cancelled download's is dropped, and with it what
-    /// it staged.
+    /// Take a download's news, the running one's only: pass on how far it has come, install a
+    /// checked core, or wait for the user to confirm one whose checksum could not be checked.
     pub(super) async fn on_core_fetched(&mut self, fetched: Fetched) {
-        let afterwards = match self.downloads.running.take() {
+        let afterwards = match &self.downloads.running {
             Some(running) if running.id == fetched.id => running.afterwards,
-            other => {
-                self.downloads.running = other;
-                return;
-            }
+            Some(_) | None => return,
         };
-        match fetched.outcome {
+        let outcome = match fetched.news {
+            News::State(state) => return self.send(Event::CoreDownload(state)),
+            News::Done(outcome) => outcome,
+        };
+        self.downloads.running = None;
+        match outcome {
             Err(reason) => self.send(Event::CoreDownload(DownloadState::Failed(reason))),
             Ok(Outcome::UpToDate(version)) => {
                 let used = match afterwards {
@@ -178,26 +230,24 @@ impl Worker {
                     Err(reason) => DownloadState::Failed(reason),
                 }));
             }
-            Ok(Outcome::Staged(staged)) => match staged.checksum() {
-                Checksum::Matched => self.install_core(staged, afterwards).await,
-                Checksum::Unknown => {
-                    let version = staged.version().clone();
-                    self.downloads.waiting = Some(Waiting { staged, afterwards });
-                    self.send(Event::CoreDownload(DownloadState::NeedsConfirmation {
-                        version,
-                    }));
-                }
-            },
+            Ok(Outcome::Unverified(staged)) => {
+                let version = staged.version().clone();
+                self.downloads.waiting = Some(Waiting { staged, afterwards });
+                self.send(Event::CoreDownload(DownloadState::NeedsConfirmation {
+                    version,
+                }));
+            }
+            Ok(Outcome::Checked(checked)) => self.install_core(checked, afterwards).await,
         }
     }
 
-    /// Put `staged` in place of the downloaded copy, and run it if `afterwards` says so; the
+    /// Put `checked` in place of the downloaded copy, and run it if `afterwards` says so; the
     /// Core settings then show the cores as they are.
-    async fn install_core(&mut self, staged: StagedCore, afterwards: Afterwards) {
-        let version = staged.version().clone();
+    async fn install_core(&mut self, checked: CheckedCore, afterwards: Afterwards) {
+        let version = checked.version().clone();
         let installed = {
             let _critical = self.critical.enter().await;
-            staged.install(&self.paths)
+            checked.install(&self.paths)
         };
         let outcome = match (installed, afterwards) {
             (Err(error), _) => Err(error.to_string()),
@@ -309,16 +359,16 @@ impl Worker {
     }
 }
 
-/// Download the latest release into `paths` and check it, reporting how far it has come to
-/// `events`; a downloaded copy of that release already is kept.
+/// Download the latest release into `paths`, reporting how far it has come to `report`, and run
+/// the core in it for its version and the runtime config when its checksum matched; one without
+/// a checksum is left for the user to confirm, never run. A downloaded copy of that release
+/// already is kept.
 async fn fetch(
     paths: &AppPaths,
     source: &DownloadSource,
-    events: UnboundedSender<Event>,
+    report: &Report,
 ) -> Result<Outcome, String> {
-    let state = move |now| {
-        let _ = events.send(Event::CoreDownload(now));
-    };
+    let state = |now| report.state(now);
     state(DownloadState::Checking);
     let latest = latest_core(source)
         .await
@@ -344,8 +394,15 @@ async fn fetch(
         }
         DownloadProgress::Checking => state(DownloadState::Verifying),
     };
-    download_core(source, paths, &release, progress)
+    let staged = download_core(source, paths, &release, progress)
         .await
-        .map(Outcome::Staged)
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    match staged.checksum() {
+        Checksum::Matched => staged
+            .check(paths)
+            .await
+            .map(Outcome::Checked)
+            .map_err(|error| error.to_string()),
+        Checksum::Unknown => Ok(Outcome::Unverified(staged)),
+    }
 }
