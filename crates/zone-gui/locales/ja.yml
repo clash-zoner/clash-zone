@@ -230,6 +230,8 @@ proxies.now: "現在：%{name}"
 proxies.testing: テスト中…
 proxies.timeout: タイムアウト
 proxies.untested: 未テスト
+proxies.test_delay: クリックして遅延をテスト
+proxies.test_again: クリックして再テスト
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "プロバイダー（%{count}）"
 proxies.providers_title: プロバイダー

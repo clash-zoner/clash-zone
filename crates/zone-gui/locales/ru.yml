@@ -230,6 +230,8 @@ proxies.now: "Сейчас: %{name}"
 proxies.testing: Проверка…
 proxies.timeout: Тайм-аут
 proxies.untested: Не проверено
+proxies.test_delay: Нажмите, чтобы проверить задержку
+proxies.test_again: Нажмите, чтобы проверить снова
 proxies.delay_ms: "%{ms} мс"
 proxies.providers: "Провайдеры (%{count})"
 proxies.providers_title: Провайдеры

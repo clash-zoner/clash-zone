@@ -63,6 +63,12 @@ proxies.timeout:
 proxies.untested:
   en: Not tested
   zh-CN: 未测速
+proxies.test_delay:
+  en: Click to test the delay
+  zh-CN: 点击测速
+proxies.test_again:
+  en: Click to test again
+  zh-CN: 点击重新测速
 proxies.delay_ms:
   en: "%{ms} ms"
   zh-CN: "%{ms} 毫秒"

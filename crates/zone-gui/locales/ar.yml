@@ -230,6 +230,8 @@ proxies.now: "الحالي: %{name}"
 proxies.testing: جارٍ الاختبار…
 proxies.timeout: انتهت المهلة
 proxies.untested: لم يُختبر
+proxies.test_delay: انقر لاختبار زمن الاستجابة
+proxies.test_again: انقر لإعادة الاختبار
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "مصادر الوكلاء (%{count})"
 proxies.providers_title: مصادر الوكلاء

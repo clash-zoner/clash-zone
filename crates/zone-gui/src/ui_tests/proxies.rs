@@ -528,3 +528,33 @@ fn a_long_member_name_gives_way_to_its_delay(cx: &mut TestAppContext) {
     );
     assert_eq!(option.intersect(&delay), delay);
 }
+
+/// The delay badge's tooltip, read out after its label too, says clicking it tests the delay, or
+/// tests again once the badge shows a result; while a test runs it says nothing more.
+#[gpui_kit::test]
+fn the_delay_badge_says_clicking_it_tests_the_delay(cx: &mut TestAppContext) {
+    let mut ui = open_page(cx);
+    let hint = |ui: &mut Ui, member: &str| {
+        ui.find(&format!("delay-Pick/{member}"))
+            .description()
+            .map(str::to_owned)
+    };
+    let (untested, measured) = (hint(&mut ui, "us"), hint(&mut ui, "hk"));
+    ui.click("delay-Pick/us");
+    let testing = hint(&mut ui, "us");
+    ui.receive(Event::Delay {
+        name: "jp".into(),
+        delay: None,
+        at: jiff::Timestamp::now(),
+    });
+    let timed_out = hint(&mut ui, "jp");
+    assert_eq!(
+        [untested, measured, testing, timed_out],
+        [
+            Some("Click to test the delay".into()),
+            Some("Click to test again".into()),
+            None,
+            Some("Click to test again".into()),
+        ]
+    );
+}

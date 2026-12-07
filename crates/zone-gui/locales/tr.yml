@@ -230,6 +230,8 @@ proxies.now: "Şu an: %{name}"
 proxies.testing: Test ediliyor…
 proxies.timeout: Zaman aşımı
 proxies.untested: Test edilmedi
+proxies.test_delay: Gecikmeyi test etmek için tıklayın
+proxies.test_again: Yeniden test etmek için tıklayın
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "Sağlayıcılar (%{count})"
 proxies.providers_title: Sağlayıcılar

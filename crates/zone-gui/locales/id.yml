@@ -230,6 +230,8 @@ proxies.now: "Saat ini: %{name}"
 proxies.testing: Menguji…
 proxies.timeout: Waktu habis
 proxies.untested: Belum diuji
+proxies.test_delay: Klik untuk menguji latensi
+proxies.test_again: Klik untuk menguji lagi
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "Penyedia (%{count})"
 proxies.providers_title: Penyedia

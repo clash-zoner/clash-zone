@@ -230,6 +230,8 @@ proxies.now: "Хәзер: %{name}"
 proxies.testing: Тикшерелә…
 proxies.timeout: Вакыт чыкты
 proxies.untested: Тикшерелмәгән
+proxies.test_delay: Тоткарлыкны тикшерү өчен басыгыз
+proxies.test_again: Яңадан тикшерү өчен басыгыз
 proxies.delay_ms: "%{ms} мс"
 proxies.providers: "Прокси чыганаклары (%{count})"
 proxies.providers_title: Прокси чыганаклары

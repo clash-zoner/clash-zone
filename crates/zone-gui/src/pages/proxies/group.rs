@@ -271,7 +271,8 @@ fn card(
         .small()
         .flex_shrink_0()
         .on_click(test);
-    // It shows the delay of the last test, colored by how long that took.
+    // It shows the delay of the last test, colored by how long that took, and its tooltip, also
+    // read out after its label, says clicking it tests again; none while a test runs.
     let delay = match store.delay(member, jiff::Timestamp::now()) {
         Some(DelayState::Testing) => delay
             .loading(true)
@@ -285,17 +286,20 @@ fn card(
             let text: SharedString = t!("proxies.delay_ms", ms = ms).into();
             delay
                 .accessibility_label(text.clone())
+                .tooltip(t!("proxies.test_again"))
                 .child(div().text_color(color).child(text))
         }
         Some(DelayState::Failed) => {
             let text: SharedString = t!("proxies.timeout").into();
             delay
                 .accessibility_label(text.clone())
+                .tooltip(t!("proxies.test_again"))
                 .child(div().text_color(theme.danger).child(text))
         }
         None => delay
             .icon(IconName::Zap)
-            .accessibility_label(t!("proxies.untested")),
+            .accessibility_label(t!("proxies.untested"))
+            .tooltip(t!("proxies.test_delay")),
     };
     // The kit's list item brings the hovered and selected fills; standing alone, outside a kit
     // `List`, it needs its option role and selected state spelled out. It fills the card, corners

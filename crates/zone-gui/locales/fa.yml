@@ -230,6 +230,8 @@ proxies.now: "فعلی: %{name}"
 proxies.testing: در حال تست…
 proxies.timeout: اتمام مهلت
 proxies.untested: تست‌نشده
+proxies.test_delay: برای تست تأخیر کلیک کنید
+proxies.test_again: برای تست دوباره کلیک کنید
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "مجموعه‌های پروکسی (%{count})"
 proxies.providers_title: مجموعه‌های پروکسی

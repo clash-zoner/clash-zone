@@ -230,6 +230,8 @@ proxies.now: "Aktuell: %{name}"
 proxies.testing: Wird getestet…
 proxies.timeout: Zeitüberschreitung
 proxies.untested: Nicht getestet
+proxies.test_delay: Klicken, um die Latenz zu testen
+proxies.test_again: Klicken, um erneut zu testen
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "Anbieter (%{count})"
 proxies.providers_title: Anbieter

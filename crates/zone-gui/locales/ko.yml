@@ -230,6 +230,8 @@ proxies.now: "현재: %{name}"
 proxies.testing: 테스트 중…
 proxies.timeout: 시간 초과
 proxies.untested: 테스트 안 함
+proxies.test_delay: 클릭하여 지연 시간 테스트
+proxies.test_again: 클릭하여 다시 테스트
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "프록시 공급자 (%{count})"
 proxies.providers_title: 프록시 공급자

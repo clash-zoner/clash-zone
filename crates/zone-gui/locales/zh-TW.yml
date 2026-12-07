@@ -230,6 +230,8 @@ proxies.now: "目前：%{name}"
 proxies.testing: 測速中…
 proxies.timeout: 逾時
 proxies.untested: 未測速
+proxies.test_delay: 點擊測速
+proxies.test_again: 點擊重新測速
 proxies.delay_ms: "%{ms} ms"
 proxies.providers: "代理集（%{count}）"
 proxies.providers_title: 代理集
