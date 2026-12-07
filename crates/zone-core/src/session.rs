@@ -5,6 +5,8 @@ mod change;
 mod compose;
 mod detect;
 mod downloaded;
+
+pub use self::downloaded::TookOver;
 mod launch;
 mod listening;
 mod mode;

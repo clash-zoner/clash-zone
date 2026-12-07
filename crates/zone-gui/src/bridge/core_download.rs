@@ -19,12 +19,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::{sync::mpsc::UnboundedSender, task::JoinHandle};
 use zone_core::{
     AppPaths, CheckedCore, Checksum, CoreSettings, CoreSource, CoreVersion, DownloadProgress,
-    DownloadSource, FetchRoute, InstalledCore, Settings, StagedCore, core_release, download_core,
-    latest_core, local_cores,
+    DownloadSource, FetchRoute, InstalledCore, Settings, StagedCore, TookOver, core_release,
+    download_core, latest_core, local_cores,
 };
 
 use super::{
-    protocol::{Afterwards, Command, Data, DownloadState, Event},
+    protocol::{Afterwards, Command, Data, DownloadState, Event, Severity},
     worker::Worker,
 };
 
@@ -289,7 +289,16 @@ impl Worker {
                     }
                 };
                 self.after_settings_change().await;
-                ran.map_err(|error| error.to_string())
+                match ran {
+                    Ok(TookOver::Cleanly) => Ok(()),
+                    // The new core runs: the system proxy that did not follow it is told on its
+                    // own, and the download is done.
+                    Ok(TookOver::ButNotTheSystemProxy(error)) => {
+                        self.notice(Severity::Error, error.to_string());
+                        Ok(())
+                    }
+                    Err(error) => Err(error.to_string()),
+                }
             }
             None => {
                 let file = self.paths.settings_file();
