@@ -374,7 +374,7 @@ async fn without_a_core_every_member_is_answered_once_as_failed() {
     let names = members("m", 3);
     let script = async {
         window
-            .until(|event| matches!(event, Event::StartFailed(_)))
+            .until(|event| matches!(event, Event::StartFailed(..)))
             .await;
         window
             .commands

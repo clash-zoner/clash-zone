@@ -26,14 +26,7 @@ impl Session {
         };
         match self.settings.core.source == source {
             false => {
-                let next = Settings {
-                    core: CoreSettings {
-                        source,
-                        ..self.settings.core.clone()
-                    },
-                    ..self.settings.clone()
-                };
-                let switched = self.save_settings(next).await;
+                let switched = self.use_downloaded_core().await;
                 if let Err(error) = &switched {
                     tracing::warn!(%error, "the downloaded core did not take over");
                     if let Err(restore) = installed.roll_back(&self.paths) {
@@ -62,5 +55,21 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// Name the downloaded core in the settings and run it, as a change of source does
+    /// ([`Session::save_settings`]); a core that does not come up brings the previous settings
+    /// and their core back.
+    pub async fn use_downloaded_core(&mut self) -> Result<(), SessionError> {
+        let next = Settings {
+            core: CoreSettings {
+                source: CoreSource::Managed {
+                    binary: Some(self.paths.downloaded_core()),
+                },
+                ..self.settings.core.clone()
+            },
+            ..self.settings.clone()
+        };
+        self.save_settings(next).await
     }
 }

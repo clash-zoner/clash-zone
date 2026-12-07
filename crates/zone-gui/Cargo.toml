@@ -31,6 +31,7 @@ objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
 
 [dev-dependencies]
+flate2.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
 tempfile.workspace = true

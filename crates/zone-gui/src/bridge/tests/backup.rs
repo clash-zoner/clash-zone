@@ -46,7 +46,7 @@ fn broken_home_and_backup(
 /// then the worker is stopped.
 async fn after_a_failed_start(window: &mut Window, commands: Vec<Command>) -> Vec<Event> {
     window
-        .until(|event| matches!(event, Event::StartFailed(_)))
+        .until(|event| matches!(event, Event::StartFailed(..)))
         .await;
     commands
         .into_iter()

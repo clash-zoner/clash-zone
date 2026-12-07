@@ -93,7 +93,7 @@ impl Pending {
         edit(&mut next);
         let next = match (store.reported_settings(), &store.startup, next == base) {
             (_, _, true) | (None, Startup::Starting | Startup::Ready, false) => None,
-            (Some(_), _, false) | (None, Startup::Failed(_), false) => Some(next),
+            (Some(_), _, false) | (None, Startup::Failed(..), false) => Some(next),
         }?;
         store.sent_settings(next.clone());
         Some(SettingsChange { base, next })

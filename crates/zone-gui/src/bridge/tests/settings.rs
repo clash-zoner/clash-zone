@@ -82,7 +82,7 @@ async fn a_save_replaces_a_settings_file_that_does_not_load_and_starts_the_core(
         let mut reported = Vec::new();
         while let Some(event) = window.events.recv().await {
             match event {
-                Event::StartFailed(_) => break,
+                Event::StartFailed(..) => break,
                 event => reported.push(event),
             }
         }

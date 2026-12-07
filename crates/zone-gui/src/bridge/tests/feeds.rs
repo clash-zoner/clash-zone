@@ -25,7 +25,7 @@ async fn a_feed_watched_before_the_core_starts_runs_once_it_does() {
     };
     let script = async {
         window
-            .until(|event| matches!(event, Event::StartFailed(_)))
+            .until(|event| matches!(event, Event::StartFailed(..)))
             .await;
         // The window asks for its feeds once, and drops a page's when the page closes; then the
         // settings page fixes what stopped the core.

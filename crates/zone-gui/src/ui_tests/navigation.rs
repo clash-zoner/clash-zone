@@ -7,7 +7,7 @@ use zone_core::{CoreState, Settings, SidebarLayout, Switch, UiSettings};
 use super::{Ui, save};
 use crate::{
     app::Page,
-    bridge::{Command, Data, Event, Feed},
+    bridge::{Command, Data, Event, Feed, Remedy},
 };
 
 #[gpui_kit::test]
@@ -154,7 +154,10 @@ fn the_title_bar_follows_the_core(cx: &mut TestAppContext) {
     }));
     let running = status(&mut ui);
     let failure_before = ui.try_find("start-failed-reason").is_some();
-    ui.receive(Event::StartFailed("no mihomo binary found".into()));
+    ui.receive(Event::StartFailed(
+        "no mihomo binary found".into(),
+        Remedy::DownloadCore,
+    ));
     assert_eq!(
         (
             stopped,

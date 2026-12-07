@@ -9785,6 +9785,7 @@ name = "zone-gui"
 version = "0.1.0"
 dependencies = [
  "ashpd",
+ "flate2",
  "futures-util",
  "global-hotkey",
  "gpui-kit",

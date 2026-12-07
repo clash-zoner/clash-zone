@@ -137,6 +137,10 @@ impl Worker {
         let Some(command) = self.handle_backup(command).await else {
             return;
         };
+        // Nor does a core download: see `bridge::core_download`.
+        let Some(command) = self.handle_core_download(command).await else {
+            return;
+        };
         let Some(session) = self.session.as_mut() else {
             match command {
                 // Answered even without a core, so the window stops showing it as running.
@@ -399,7 +403,7 @@ impl Worker {
                 });
             }
             // Handled before the core is needed: autostart directly, a link as an import, and
-            // data, settings, feeds and backups with or without a core.
+            // data, settings, feeds, backups and core downloads with or without a core.
             Command::SetAutostart(_)
             | Command::OpenLink(_)
             | Command::Refresh(_)
@@ -409,7 +413,10 @@ impl Worker {
             | Command::ImportBackup(_)
             | Command::UploadBackup
             | Command::RestoreBackup(_)
-            | Command::DeleteBackup(_) => {}
+            | Command::DeleteBackup(_)
+            | Command::DownloadCore(_)
+            | Command::ConfirmUnverifiedCore
+            | Command::CancelCoreDownload => {}
         }
     }
 
@@ -432,7 +439,7 @@ impl Worker {
 
     /// A settings change may have relaunched the core: follow the new one. The core generation
     /// moved on before the change, if it changed the core.
-    async fn after_settings_change(&mut self) {
+    pub(super) async fn after_settings_change(&mut self) {
         self.resubscribe();
         self.publish_session();
         if let Some(session) = &self.session {

@@ -8,11 +8,12 @@ use mihomo_client::{
     Traffic,
 };
 use zone_core::{
-    CoreState, IpInfo, Profile, ProfileId, RemoteBackup, Settings, Switch, UnlockCheckResult,
+    CoreState, CoreVersion, Cores, IpInfo, Profile, ProfileId, RemoteBackup, Settings, Switch,
+    UnlockCheckResult,
 };
 
 use crate::{
-    bridge::{Event, Feed, Severity, WindowRequest},
+    bridge::{DownloadState, Event, Feed, Remedy, Severity, WindowRequest},
     tray_menu::TrayState,
 };
 
@@ -30,7 +31,7 @@ pub enum Startup {
     #[default]
     Starting,
     Ready,
-    Failed(String),
+    Failed(String, Remedy),
 }
 
 /// A proxy's delay as the pages show it.
@@ -128,13 +129,19 @@ pub struct Store {
     pub backups: Vec<RemoteBackup>,
     /// Whether the app starts at login; `None` until reported, or when it cannot be read.
     pub autostart: Option<Switch>,
+    /// Where the core download is.
+    pub core_download: DownloadState,
+    /// The cores this machine has; `None` until reported.
+    pub cores: Option<Cores>,
+    /// The latest release's version, or why it could not be looked up; `None` until reported.
+    pub latest_core: Option<Result<CoreVersion, String>>,
 }
 
 impl Store {
     /// Take in one event from the worker.
     pub fn apply(&mut self, event: Event) -> Option<Effect> {
         match event {
-            Event::StartFailed(reason) => self.startup = Startup::Failed(reason),
+            Event::StartFailed(reason, remedy) => self.startup = Startup::Failed(reason, remedy),
             Event::Core(state) => {
                 self.startup = Startup::Ready;
                 self.core = state;
@@ -226,6 +233,9 @@ impl Store {
             }
             Event::Backups(backups) => self.backups = backups,
             Event::Autostart(autostart) => self.autostart = autostart,
+            Event::CoreDownload(state) => self.core_download = state,
+            Event::Cores(cores) => self.cores = Some(cores),
+            Event::LatestCore(latest) => self.latest_core = Some(latest),
             Event::Notice(severity, message) => return Some(Effect::Notice(severity, message)),
             Event::Window(request) => return Some(Effect::Window(request)),
             Event::Tray(state) => return Some(Effect::Tray(state)),

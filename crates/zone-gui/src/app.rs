@@ -354,7 +354,7 @@ impl AppView {
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let failed = match &self.store.read(cx).startup {
-            Startup::Failed(reason) => Some(reason.clone()),
+            Startup::Failed(reason, _) => Some(reason.clone()),
             Startup::Starting | Startup::Ready => None,
         };
         let body = match (failed, self.page) {

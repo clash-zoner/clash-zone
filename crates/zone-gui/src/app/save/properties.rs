@@ -22,7 +22,7 @@ use zone_core::{CoreState, Settings};
 
 use super::{Draft, Pending};
 use crate::{
-    bridge::{Event, SettingsChange},
+    bridge::{Event, Remedy, SettingsChange},
     store::Store,
 };
 
@@ -230,7 +230,7 @@ impl World {
     /// The worker after `start`. An unreadable file holds nothing; the save that replaces it
     /// holds what the window built on its defaults.
     fn start(start: Start) -> Self {
-        let failed = Event::StartFailed("the core did not start".into());
+        let failed = Event::StartFailed("the core did not start".into(), Remedy::Settings);
         let (events, disk) = match start {
             Start::Session => (
                 [Event::CoreReplaced]
@@ -320,7 +320,7 @@ impl World {
                     }
                     Outcome::Refused => self.events.extend([
                         Event::Settings(Box::new(self.worker.clone())),
-                        Event::StartFailed("the core did not start".into()),
+                        Event::StartFailed("the core did not start".into(), Remedy::Settings),
                     ]),
                 }
                 self.events.push_back(Event::SaveAnswered);
@@ -346,7 +346,7 @@ impl World {
         };
         match &event {
             Event::Settings(_) => self.reported = true,
-            Event::StartFailed(_) => self.failed = true,
+            Event::StartFailed(..) => self.failed = true,
             Event::Core(_) => self.failed = false,
             Event::SaveAnswered => {
                 self.sent.pop_front();
