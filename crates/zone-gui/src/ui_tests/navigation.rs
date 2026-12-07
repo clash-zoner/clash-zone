@@ -496,3 +496,20 @@ fn the_rows_narrow_and_widen_with_the_folding_sidebar(cx: &mut TestAppContext) {
         )
     );
 }
+
+/// The open page's frame starts right below the title bar and ends 8px above the window's foot.
+/// Centred in the window's body, its bottom margin lifted it 4px into the title bar, under the
+/// close button the desktop may have the window draw, whose hover fill then covered its corner.
+#[gpui_kit::test]
+fn the_page_frame_starts_below_the_title_bar(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    let window = ui
+        .cx
+        .update_window(ui.window, |_, window, _| window.viewport_size())
+        .expect("the window closed");
+    let frame = ui.find("page-frame").bounds();
+    assert_eq!(
+        (frame.top(), window.height - frame.bottom()),
+        (px(44.), px(8.))
+    );
+}

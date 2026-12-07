@@ -5,8 +5,9 @@ mod save;
 use std::collections::HashSet;
 
 use gpui_kit::{
-    AnyElement, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    Subscription, Window,
+    AnyElement, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    base::TestSupportExt as _,
     component::{ActiveTheme as _, StyledExt as _},
     div,
 };
@@ -378,13 +379,18 @@ impl Render for AppView {
                     .flex_1()
                     .min_h_0()
                     .h_flex()
+                    // Stretched, not centred: centring the page's frame with its bottom margin
+                    // would lift it into the title bar.
+                    .items_stretch()
                     .child(crate::sidebar::sidebar(self, frame, window, cx))
                     .child(crate::sidebar::edge(cx))
                     .child(
                         div()
+                            .id("page-frame")
+                            .test_support()
+                            .accessibility_id("page-frame")
                             .flex_1()
                             .min_w_0()
-                            .h_full()
                             .mr_2()
                             .mb_2()
                             .rounded_xl()
