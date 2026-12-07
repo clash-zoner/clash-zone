@@ -3,8 +3,9 @@
 //! There are two palettes ([`Palette`]): blue on slate grays, and the coral on warm sand the app
 //! first had. In either, `background` and `popover` are the canvas, `muted` the soft surface,
 //! `accent` the surface card (also a hovered row), `border` and `input` the hairline, and
-//! `primary` the palette's blue or coral. An accent, a [`Preset`] or a color the user picked,
-//! takes the place of the blue or coral and goes on the slate grays. The sidebar's selected row,
+//! `primary` the palette's blue or coral, which also fills a progress bar. An accent, a
+//! [`Preset`] or a color the user picked, takes the place of the blue or coral and goes on the
+//! slate grays. The sidebar's selected row,
 //! `sidebar_accent`, is the canvas: the sidebar lies on the soft surface, where a surface-card box
 //! would barely show in dark mode.
 use gpui_kit::{App, Hsla, Rgba, component::Theme, rgb};
@@ -185,6 +186,7 @@ pub fn apply(palette: Palette, accent: Option<&str>, cx: &mut App) {
         colors.button_primary_hover = pressed;
         colors.button_primary_active = pressed;
         colors.button_primary_foreground = on_primary;
+        colors.progress_bar = primary;
         colors.button = background;
         colors.button_foreground = foreground;
         colors.button_hover = hover;

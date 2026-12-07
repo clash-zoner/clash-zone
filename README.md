@@ -79,6 +79,12 @@ nix profile install github:clash-zoner/clash-zone  # install it
 
 There is no in-app updater; the package manager updates the app.
 
+The mihomo core comes with the package. Where none is found, or to run a newer one, Settings →
+Core downloads the latest release from GitHub's MetaCubeX/mihomo, or from a mirror of it, and
+optionally through a proxy. The download is checked against the checksum GitHub lists before it
+runs. The core the package installed stays in use until the downloaded one is chosen, and "Use
+installed core" goes back to it.
+
 ## Usage
 
 ```sh
@@ -101,6 +107,11 @@ A second launch hands its request to the running app: `clash-zone --toggle-windo
   it, draws every weight as it should.
 - GNOME shows no tray icon without a StatusNotifier host such as the AppIndicator extension; the
   window and the shortcuts still work.
+- A core the app downloaded cannot open TUN where the system gives its own core the rights for it,
+  as the NixOS module's `tunMode` does: TUN needs the installed core there.
+- A core downloaded through a mirror cannot be checked when GitHub's API, which lists the
+  checksums and has no mirror, cannot be reached either; the app asks before installing it.
+- Downloading the core on macOS is untested.
 - The KDE system-proxy backend and everything macOS-specific are tested only against recorded
   command output, not on a real KDE or macOS desktop.
 - One app home at a time holds the system proxy: another one, run with `--home` or as a
