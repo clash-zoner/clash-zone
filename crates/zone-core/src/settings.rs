@@ -3,7 +3,10 @@ use std::{io, net::SocketAddr, path::Path, path::PathBuf};
 use mihomo_client::{LogLevel, Mode};
 use serde::{Deserialize, Serialize};
 
-use crate::atomic::write_atomic;
+use crate::{
+    atomic::write_atomic,
+    core_download::{DownloadMirror, DownloadProxy},
+};
 
 /// Everything the user configures, persisted as `settings.toml`.
 ///
@@ -67,16 +70,16 @@ impl CoreSettings {
 }
 
 /// Where a core download goes when the user asks for one: GitHub, or a mirror of it, directly or
-/// through a proxy. See `core_download`.
+/// through a proxy. See `core_download`. A file with a value that is neither does not load.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct CoreDownloadSettings {
     /// Where GitHub downloads go instead: a prefix put before the full URL, or a template whose
     /// `{path}` stands for the part after `https://github.com/`. Unset for github.com.
-    pub mirror: Option<String>,
+    pub mirror: Option<DownloadMirror>,
     /// The proxy downloads go through, `http://`, `https://`, `socks5://` or `socks5h://` with a
     /// host and port. Unset for direct, then through the running core's mixed port.
-    pub proxy: Option<String>,
+    pub proxy: Option<DownloadProxy>,
 }
 
 /// Where the core comes from.
@@ -423,8 +426,8 @@ mod tests {
                     ..TunSettings::default()
                 },
                 download: CoreDownloadSettings {
-                    mirror: Some("https://mirror.example/{path}".into()),
-                    proxy: Some("socks5h://127.0.0.1:1080".into()),
+                    mirror: Some(DownloadMirror::try_new("https://mirror.example/{path}").unwrap()),
+                    proxy: Some(DownloadProxy::try_new("socks5h://127.0.0.1:1080").unwrap()),
                 },
                 ..CoreSettings::default()
             },

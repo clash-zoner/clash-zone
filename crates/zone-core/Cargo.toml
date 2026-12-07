@@ -15,6 +15,7 @@ getrandom.workspace = true
 httpdate.workspace = true
 mihomo-client.workspace = true
 nix.workspace = true
+nutype.workspace = true
 percent-encoding.workspace = true
 quick-xml.workspace = true
 reqwest.workspace = true

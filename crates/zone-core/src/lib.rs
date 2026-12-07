@@ -36,10 +36,11 @@ pub use backup::{
     import_bytes as import_backup_bytes,
 };
 pub use core_download::{
-    Checksum, CoreDownloadError, Cores, DownloadMirror, DownloadProxy, Installed as InstalledCore,
-    Progress as DownloadProgress, Release as CoreRelease, Source as DownloadSource,
-    Staged as StagedCore, Version as CoreVersion, cores as local_cores, download as download_core,
-    latest as latest_core, release as core_release, sweep as sweep_core_downloads,
+    Checksum, CoreDownloadError, Cores, DownloadMirror, DownloadMirrorError, DownloadProxy,
+    DownloadProxyError, Installed as InstalledCore, Progress as DownloadProgress,
+    Release as CoreRelease, Source as DownloadSource, Staged as StagedCore, Version as CoreVersion,
+    cores as local_cores, download as download_core, latest as latest_core,
+    release as core_release, sweep as sweep_core_downloads,
 };
 pub use critical::Critical;
 pub use deeplink::DeepLink;
