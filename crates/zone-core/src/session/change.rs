@@ -48,9 +48,12 @@ mod tests {
     use super::Change;
     use mihomo_client::LogLevel;
 
-    use crate::settings::{
-        AttachEndpoint, ConfigDelivery, ControllerSettings, CoreDownloadSettings, CoreSettings,
-        CoreSource,
+    use crate::{
+        core_download::{DownloadMirror, DownloadProxy},
+        settings::{
+            AttachEndpoint, ConfigDelivery, ControllerSettings, CoreDownloadSettings, CoreSettings,
+            CoreSource,
+        },
     };
 
     #[test]
@@ -101,8 +104,8 @@ mod tests {
                     &controller(None, None),
                     &CoreSettings {
                         download: CoreDownloadSettings {
-                            mirror: Some("https://gh-proxy.org/".into()),
-                            proxy: Some("http://127.0.0.1:7890".into()),
+                            mirror: Some(DownloadMirror::try_new("https://gh-proxy.org/").unwrap()),
+                            proxy: Some(DownloadProxy::try_new("http://127.0.0.1:7890").unwrap()),
                         },
                         ..controller(None, None)
                     }

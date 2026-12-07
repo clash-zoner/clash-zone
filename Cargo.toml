@@ -84,6 +84,8 @@ aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sy
 # Gunzips a downloaded core, with the backend zip uses.
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 getrandom = "0.4"
+# Newtypes whose constructor and serde check what they hold.
+nutype = { version = "0.8", features = ["serde"] }
 zip = { version = "9.9", default-features = false, features = [
   "deflate-flate2-zlib-rs",
 ] }

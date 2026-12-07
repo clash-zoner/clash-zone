@@ -3,6 +3,7 @@
 
 use std::{fmt, io, path::Path, process::Stdio, time::Duration};
 
+use nutype::nutype;
 use tokio::process::Command;
 
 use super::CoreDownloadError;
@@ -48,17 +49,31 @@ pub(super) async fn of(binary: &Path) -> Result<Version, CoreDownloadError> {
 }
 
 /// A mihomo version such as `v1.19.34`, the same whether a release's tag or a core named it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Version(
-    /// Without the leading `v`, which a release build prints and a build from source does not.
-    String,
-);
+///
+/// It is held trimmed and without the leading `v`, which a release build prints and a build from
+/// source does not, and only as digits, letters, dots and dashes that start with a digit: it goes
+/// into a URL and a file name.
+#[nutype(
+    sanitize(with = |version: String| {
+        let version = version.trim();
+        version.strip_prefix('v').unwrap_or(version).to_owned()
+    }),
+    validate(predicate = |bare: &str| {
+        bare.starts_with(|c: char| c.is_ascii_digit())
+            && bare.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
+    }),
+    derive(Debug, Clone, PartialEq, Eq, AsRef)
+)]
+pub struct Version(String);
 
 impl Version {
     /// The tag `version.txt` names, such as `v1.19.34` and a newline. Anything else, such as a
-    /// mirror's error page, is `None`: the tag goes into a URL and a file name.
+    /// mirror's error page, is `None`.
     pub(super) fn from_tag(text: &str) -> Option<Self> {
-        Self::parse(text.trim().strip_prefix('v')?)
+        match text.trim().starts_with('v') {
+            true => Self::try_new(text).ok(),
+            false => None,
+        }
     }
 
     /// The version in `mihomo -v`'s output, whose first line reads
@@ -70,34 +85,21 @@ impl Version {
             .split_whitespace()
             .collect::<Vec<_>>()[..]
         {
-            ["Mihomo", "Meta", version, ..] => {
-                Self::parse(version.strip_prefix('v').unwrap_or(version))
-            }
+            ["Mihomo", "Meta", version, ..] => Self::try_new(version).ok(),
             _ => None,
         }
     }
 
-    fn parse(bare: &str) -> Option<Self> {
-        Some(bare)
-            .filter(|bare| {
-                bare.starts_with(|c: char| c.is_ascii_digit())
-                    && bare
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
-            })
-            .map(|bare| Self(bare.to_owned()))
-    }
-
     /// The release's tag: `v1.19.34`.
     pub fn tag(&self) -> String {
-        format!("v{}", self.0)
+        format!("v{}", self.as_ref())
     }
 }
 
 /// The tag: `v1.19.34`.
 impl fmt::Display for Version {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "v{}", self.0)
+        write!(f, "v{}", self.as_ref())
     }
 }
 

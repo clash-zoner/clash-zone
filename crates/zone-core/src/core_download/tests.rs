@@ -13,8 +13,8 @@ use aws_lc_rs::digest::{SHA256, digest};
 use flate2::{Compression, write::GzEncoder};
 
 use super::{
-    Checksum, CoreDownloadError, Release, Source, Version, asset::Target, download, latest,
-    release, source::Limits, sweep,
+    Checksum, CoreDownloadError, DownloadMirror, DownloadProxy, Release, Source, Version,
+    asset::Target, download, latest, release, source::Limits, sweep,
 };
 use crate::{
     AppPaths, CoreState, DesktopIntegration, FetchRoute, ProxyAddress, Session,
@@ -196,7 +196,7 @@ async fn a_mirror_gets_githubs_downloads_but_not_its_api() {
         async move {
             let (_dir, paths) = home();
             let settings = CoreDownloadSettings {
-                mirror: Some(mirror),
+                mirror: Some(DownloadMirror::try_new(mirror).unwrap()),
                 proxy: None,
             };
             // Requests that still went to GitHub would fail: nothing answers there.
@@ -253,7 +253,7 @@ async fn a_proxy_takes_every_request_and_without_one_the_mixed_port_takes_what_f
     let set = through(
         CoreDownloadSettings {
             mirror: None,
-            proxy: Some(address.http_url()),
+            proxy: Some(DownloadProxy::try_new(address.http_url()).unwrap()),
         },
         FetchRoute::Direct,
     )

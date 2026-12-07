@@ -35,7 +35,7 @@ use serde::Deserialize;
 use url::Url;
 
 pub use install::{Checksum, Installed, Staged};
-pub use source::{DownloadMirror, DownloadProxy, Source};
+pub use source::{DownloadMirror, DownloadMirrorError, DownloadProxy, DownloadProxyError, Source};
 pub use version::Version;
 
 use self::asset::Target;
@@ -47,12 +47,8 @@ const LISTING_LIMIT: usize = 4 * 1024 * 1024;
 /// Why a core download did not happen, or its core was not installed.
 #[derive(Debug, thiserror::Error)]
 pub enum CoreDownloadError {
-    #[error("the download mirror is not a URL to put before GitHub's or one with {{path}}")]
-    InvalidMirror,
-    #[error(
-        "the download proxy is not an http://, https://, socks5:// or socks5h:// URL with a host"
-    )]
-    InvalidProxy,
+    #[error("the download mirror does not make a URL of {0}")]
+    InvalidMirror(String),
     #[error("a download address is not valid: {0}")]
     Url(#[from] url::ParseError),
     #[error("{host} could not be reached ({failures})")]

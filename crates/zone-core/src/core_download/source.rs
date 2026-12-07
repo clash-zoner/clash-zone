@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use nutype::nutype;
 use reqwest::Response;
 use url::Url;
 
@@ -23,66 +24,56 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a response may go without a byte.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// `core.download.mirror`: where GitHub's downloads go instead.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DownloadMirror {
-    /// Put before the full GitHub URL, a slash between them: `https://gh-proxy.org/` turns
-    /// `https://github.com/MetaCubeX/…` into `https://gh-proxy.org/https://github.com/MetaCubeX/…`.
-    Prefix(String),
-    /// A URL whose `{path}` stands for the part after `https://github.com/`, such as
-    /// `https://mirror.example/{path}`.
-    Template(String),
-}
+/// A path on GitHub a mirror is tried on before it is taken.
+const SAMPLE: &str = "MetaCubeX/mihomo/releases/latest/download/version.txt";
+
+/// `core.download.mirror`: where GitHub's downloads go instead, trimmed.
+///
+/// With `{path}`, it is a URL whose `{path}` stands for the part after `https://github.com/`,
+/// such as `https://mirror.example/{path}`. Without, it is put before the full GitHub URL, a
+/// slash between them: `https://gh-proxy.org/` turns `https://github.com/MetaCubeX/…` into
+/// `https://gh-proxy.org/https://github.com/MetaCubeX/…`. Only one that rewrites a GitHub URL
+/// into an http or https URL with a host is made, or read from the settings.
+#[nutype(
+    sanitize(trim),
+    validate(predicate = |mirror: &str| rewrite(mirror, GITHUB, SAMPLE).is_some()),
+    derive(Debug, Clone, PartialEq, Eq, AsRef, Serialize, Deserialize)
+)]
+pub struct DownloadMirror(String);
 
 impl DownloadMirror {
-    /// The mirror `text` names: a template when it has `{path}`, else a prefix. It is checked by
-    /// rewriting a GitHub URL with it, which has to give an http or https URL with a host.
-    pub fn parse(text: &str) -> Result<Self, CoreDownloadError> {
-        let text = text.trim();
-        let mirror = match text.contains(PATH) {
-            true => Self::Template(text.to_owned()),
-            false => Self::Prefix(text.to_owned()),
-        };
-        mirror
-            .url(
-                &Url::parse(GITHUB)?,
-                "MetaCubeX/mihomo/releases/latest/download/version.txt",
-            )
-            .map(|_| mirror)
-    }
-
     /// `path` on GitHub, whose root is `github`, through this mirror.
     fn url(&self, github: &Url, path: &str) -> Result<Url, CoreDownloadError> {
-        let text = match self {
-            Self::Prefix(prefix) => format!("{}/{github}{path}", prefix.trim_end_matches('/')),
-            Self::Template(template) => template.replace(PATH, path),
-        };
-        Url::parse(&text)
-            .ok()
-            .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
-            .ok_or(CoreDownloadError::InvalidMirror)
+        rewrite(self.as_ref(), github.as_str(), path)
+            .ok_or_else(|| CoreDownloadError::InvalidMirror(path.to_owned()))
     }
 }
 
-/// `core.download.proxy`: the proxy every core download goes through, with its host and port.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DownloadProxy(Url);
-
-impl DownloadProxy {
-    /// The proxy `text` names: an `http://`, `https://`, `socks5://` or `socks5h://` URL with a
-    /// host, which the HTTP client takes as a proxy.
-    pub fn parse(text: &str) -> Result<Self, CoreDownloadError> {
-        Url::parse(text.trim())
-            .ok()
-            .filter(|url| {
-                matches!(url.scheme(), "http" | "https" | "socks5" | "socks5h")
-                    && url.has_host()
-                    && reqwest::Proxy::all(url.as_str()).is_ok()
-            })
-            .map(Self)
-            .ok_or(CoreDownloadError::InvalidProxy)
-    }
+/// `path` on GitHub, whose root is `github`, through `mirror`; `None` when that is not an http
+/// or https URL with a host.
+fn rewrite(mirror: &str, github: &str, path: &str) -> Option<Url> {
+    let text = match mirror.contains(PATH) {
+        true => mirror.replace(PATH, path),
+        false => format!("{}/{github}{path}", mirror.trim_end_matches('/')),
+    };
+    Url::parse(&text)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
 }
+
+/// `core.download.proxy`: the proxy every core download goes through, trimmed. Only an
+/// `http://`, `https://`, `socks5://` or `socks5h://` URL with a host, which the HTTP client
+/// takes as a proxy, is made, or read from the settings.
+#[nutype(
+    sanitize(trim),
+    validate(predicate = |proxy: &str| {
+        Url::parse(proxy).is_ok_and(|url| {
+            matches!(url.scheme(), "http" | "https" | "socks5" | "socks5h") && url.has_host()
+        }) && reqwest::Proxy::all(proxy).is_ok()
+    }),
+    derive(Debug, Clone, PartialEq, Eq, AsRef, Serialize, Deserialize)
+)]
+pub struct DownloadProxy(String);
 
 /// The most a download may take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,23 +110,8 @@ impl Source {
         settings: &CoreDownloadSettings,
         route: FetchRoute,
     ) -> Result<Self, CoreDownloadError> {
-        let set = |value: &Option<String>| {
-            value
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(str::to_owned)
-        };
-        let mirror = set(&settings.mirror)
-            .as_deref()
-            .map(DownloadMirror::parse)
-            .transpose()?;
-        let hops = match set(&settings.proxy)
-            .as_deref()
-            .map(DownloadProxy::parse)
-            .transpose()?
-        {
-            Some(DownloadProxy(proxy)) => vec![Hop::Proxy(proxy.to_string())],
+        let hops = match &settings.proxy {
+            Some(proxy) => vec![Hop::Proxy(proxy.as_ref().to_owned())],
             None => match route {
                 FetchRoute::Direct => vec![Hop::Direct],
                 FetchRoute::ThenViaMixedPort(address) => {
@@ -144,7 +120,7 @@ impl Source {
             },
         };
         Ok(Self {
-            mirror,
+            mirror: settings.mirror.clone(),
             hops,
             github: Url::parse(GITHUB)?,
             api: Url::parse(API)?,
@@ -230,23 +206,22 @@ mod tests {
     use url::Url;
 
     use super::{DownloadMirror, DownloadProxy, GITHUB};
+    use crate::settings::{CoreDownloadSettings, Settings};
 
     #[test]
     fn a_mirror_rewrites_github_urls_as_a_prefix_or_a_template() {
         let rewritten = |text: &str| {
-            DownloadMirror::parse(text)
-                .and_then(|mirror| {
-                    mirror.url(
+            DownloadMirror::try_new(text).ok().map(|mirror| {
+                mirror
+                    .url(
                         &Url::parse(GITHUB).unwrap(),
                         "MetaCubeX/mihomo/releases/download/v1.19.34/version.txt",
                     )
-                })
-                .map(String::from)
-                .map_err(|error| error.to_string())
+                    .unwrap()
+                    .to_string()
+            })
         };
-        let invalid = Err(
-            "the download mirror is not a URL to put before GitHub's or one with {path}".to_owned(),
-        );
+        let invalid = None;
         assert_eq!(
             [
                 "https://gh-proxy.org/",
@@ -259,17 +234,17 @@ mod tests {
             ]
             .map(rewritten),
             [
-                Ok(
+                Some(
                     "https://gh-proxy.org/https://github.com/MetaCubeX/mihomo/releases/download/\
                     v1.19.34/version.txt"
                         .to_owned()
                 ),
-                Ok(
+                Some(
                     "https://gh-proxy.org/https://github.com/MetaCubeX/mihomo/releases/download/\
                     v1.19.34/version.txt"
                         .to_owned()
                 ),
-                Ok(
+                Some(
                     "https://mirror.example/github/MetaCubeX/mihomo/releases/download/v1.19.34/\
                     version.txt"
                         .to_owned()
@@ -279,6 +254,30 @@ mod tests {
                 invalid.clone(),
                 invalid,
             ]
+        );
+    }
+
+    #[test]
+    fn the_settings_file_holds_a_mirror_and_a_proxy_trimmed_and_refuses_others() {
+        let read = |table: &str| {
+            toml::from_str::<Settings>(&format!("[core.download]\n{table}\n"))
+                .map(|settings| settings.core.download)
+                .is_ok_and(|download| {
+                    download
+                        == CoreDownloadSettings {
+                            mirror: Some(DownloadMirror::try_new("https://gh-proxy.org/").unwrap()),
+                            proxy: Some(DownloadProxy::try_new("socks5://127.0.0.1:1080").unwrap()),
+                        }
+                })
+        };
+        assert_eq!(
+            [
+                "mirror = \" https://gh-proxy.org/ \"\nproxy = \"socks5://127.0.0.1:1080 \"",
+                "mirror = \"gh-proxy.org/\"\nproxy = \"socks5://127.0.0.1:1080\"",
+                "mirror = \"https://gh-proxy.org/\"\nproxy = \"127.0.0.1:1080\"",
+            ]
+            .map(read),
+            [true, false, false]
         );
     }
 
@@ -294,7 +293,7 @@ mod tests {
                 "ftp://proxy.example:21",
                 "http://",
             ]
-            .map(|text| DownloadProxy::parse(text).is_ok()),
+            .map(|text| DownloadProxy::try_new(text).is_ok()),
             [true, true, true, true, false, false, false]
         );
     }
