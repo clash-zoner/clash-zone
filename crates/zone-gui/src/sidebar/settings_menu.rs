@@ -8,12 +8,9 @@
 
 use gpui_kit::{
     AnimationExt as _, AnimationPhase, AnyElement, Context, IntoElement, Role, SharedString,
-    SpringAnimation, StyleRefinement, Task, Window,
+    SpringAnimation, Task, Window,
     assets::IconName,
-    component::{
-        ActiveTheme as _, Icon, Sizable as _, StyledExt as _,
-        sidebar::{SidebarItem as _, SidebarMenuItem},
-    },
+    component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, sidebar::SidebarItem as _},
     div, percentage,
     prelude::*,
     px,
@@ -31,14 +28,9 @@ use crate::{
 /// How close to its end the slide counts as finished.
 const SETTLED: f32 = 0.001;
 
-/// Each subpage row's height, with the space below it: the kit's row is 28px tall with its
-/// label, 32px as an icon alone.
-const fn row(layout: SidebarLayout) -> f32 {
-    match layout {
-        SidebarLayout::Expanded => 30.,
-        SidebarLayout::Collapsed => 32.,
-    }
-}
+/// Each subpage row's height, with the space below it: a sidebar row is 28px tall, folded or not
+/// ([`super::item`]).
+const ROW: f32 = 30.;
 
 /// Whether the subpages are shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -131,7 +123,6 @@ pub fn subpages(
     cx: &mut Context<AppView>,
 ) -> Option<AnyElement> {
     let layout = frame.drawn();
-    let words = StyleRefinement::default().opacity(frame.words());
     match view.settings_menu.shown {
         Shown::Closed => return None,
         Shown::Open | Shown::Closing => {}
@@ -154,17 +145,11 @@ pub fn subpages(
         .into_iter()
         .map(|subpage| {
             div()
-                .h(px(row(layout)))
+                .h(px(ROW))
                 .flex_shrink_0()
                 .child(
-                    SidebarMenuItem::new(subpage.title())
-                        .icon(icon(subpage))
-                        .label_style(words.clone())
+                    super::item(subpage.title(), icon(subpage), frame)
                         .active(current == Some(subpage))
-                        .collapsed(match layout {
-                            SidebarLayout::Expanded => false,
-                            SidebarLayout::Collapsed => true,
-                        })
                         .on_click(cx.listener(move |view, _, window, cx| {
                             view.open_settings(subpage, window, cx)
                         }))
@@ -177,7 +162,7 @@ pub fn subpages(
                 .into_any_element()
         })
         .collect();
-    let height = rows.len() as f32 * row(layout);
+    let height = rows.len() as f32 * ROW;
     let border = cx.theme().border;
     Some(
         div()
@@ -216,7 +201,6 @@ pub fn gear(
     window: &mut Window,
     cx: &mut Context<AppView>,
 ) -> AnyElement {
-    let layout = frame.drawn();
     let target = view.settings_menu.target();
     let shown = AnimationPhase(match view.settings_menu.pointer {
         Pointer::Over => 1.,
@@ -230,14 +214,8 @@ pub fn gear(
         };
         cx.notify();
     });
-    let item = SidebarMenuItem::new(t!("nav.settings"))
-        .icon(IconName::Settings)
-        .label_style(StyleRefinement::default().opacity(frame.words()))
+    let item = super::item(t!("nav.settings"), IconName::Settings, frame)
         .active(view.page == Page::Settings)
-        .collapsed(match layout {
-            SidebarLayout::Expanded => false,
-            SidebarLayout::Collapsed => true,
-        })
         // The caret fades in while the pointer is on the row. It points up, where the menu
         // opens, and turns down while it is open.
         .suffix(move |_, _| {

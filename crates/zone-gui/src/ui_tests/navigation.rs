@@ -1,4 +1,6 @@
-use gpui_kit::{AppContext as _, TestAppContext, px, test::TestWindowExt as _};
+use std::time::Duration;
+
+use gpui_kit::{AppContext as _, TestAppContext, point, px, test::TestWindowExt as _};
 use mihomo_client::Traffic;
 use zone_core::{CoreState, Settings, SidebarLayout, Switch, UiSettings};
 
@@ -262,28 +264,10 @@ fn the_core_state_is_top_right_the_fold_button_over_the_sidebar_edge_and_the_gea
     );
 }
 
-/// Whether the sidebar draws its rows with their labels: a row with one is as wide as the unfolded
-/// sidebar, one without as its icon.
+/// Whether the sidebar's rows are as wide as unfolded ones, with room for their labels; folded,
+/// a row is as wide as its icon.
 fn labelled(ui: &mut Ui) -> bool {
     ui.find("nav-home").bounds().size.width > px(100.)
-}
-
-/// Folding keeps the sidebar's rows with their labels while its edge moves over them, then draws
-/// its icons alone; unfolding draws the labels again at once, for the edge to uncover.
-#[gpui_kit::test]
-fn the_sidebar_folds_and_unfolds_under_its_moving_edge(cx: &mut TestAppContext) {
-    let mut ui = Ui::open(cx);
-    ui.cx.update(|cx| cx.set_reduce_motion(false));
-    ui.receive(Event::Settings(Box::default()));
-    ui.receive(Event::Settings(Box::new(with_sidebar(
-        SidebarLayout::Collapsed,
-    ))));
-    let folding = labelled(&mut ui);
-    ui.advance(std::time::Duration::from_secs(1));
-    let folded = labelled(&mut ui);
-    ui.receive(Event::Settings(Box::default()));
-    let unfolding = labelled(&mut ui);
-    assert_eq!((folding, folded, unfolding), (true, false, true));
 }
 
 /// A window that opens on a folded sidebar shows it folded, without folding it first.
@@ -338,5 +322,177 @@ fn the_settings_menu_folds_away_with_the_sidebar(cx: &mut TestAppContext) {
     assert_eq!(
         (unfolded, folded, ui.try_find("nav-settings-data").is_some()),
         (true, false, true)
+    );
+}
+
+/// Drag the sidebar's edge `by` pixels across.
+fn drag_edge(ui: &mut Ui, by: f32) {
+    let from = ui.find("sidebar-edge").bounds().center();
+    ui.act(|window, cx| window.drag(from, point(from.x + px(by), from.y), cx));
+}
+
+/// Dragging the sidebar's edge resizes it within the widths it drags between, which is saved once
+/// the drag stands still. Dragged far enough in, the sidebar folds at once, keeping the width it
+/// had; a drag back out unfolds it that wide, and only a drag past that widens it.
+#[gpui_kit::test]
+fn dragging_the_sidebar_edge_resizes_and_folds_it(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.receive(Event::Core(CoreState::Stopped));
+    ui.receive(Event::Settings(Box::default()));
+    ui.sent();
+    let sidebar = |layout: SidebarLayout, width: u16| Settings {
+        ui: UiSettings {
+            sidebar: layout,
+            sidebar_width: width,
+            ..UiSettings::default()
+        },
+        ..Settings::default()
+    };
+    let answer = |ui: &mut Ui, settings: Settings| {
+        ui.receive(Event::Settings(Box::new(settings)));
+        ui.receive(Event::SaveAnswered);
+    };
+    // A row spans the sidebar but its 8px padding on either side.
+    let width = |ui: &mut Ui| f32::from(ui.find("nav-home").bounds().size.width) + 16.;
+    let start = width(&mut ui);
+    drag_edge(&mut ui, 60.);
+    let (wider, while_dragging) = (width(&mut ui), ui.sent());
+    ui.advance(Duration::from_millis(900));
+    let resized = ui.sent();
+    answer(&mut ui, sidebar(SidebarLayout::Expanded, 248));
+    drag_edge(&mut ui, -200.);
+    let folding = ui.sent();
+    answer(&mut ui, sidebar(SidebarLayout::Collapsed, 248));
+    let folded = width(&mut ui);
+    drag_edge(&mut ui, 60.);
+    let unfolding = ui.sent();
+    answer(&mut ui, sidebar(SidebarLayout::Expanded, 248));
+    let unfolded = width(&mut ui);
+    drag_edge(&mut ui, 200.);
+    let widest = width(&mut ui);
+    ui.advance(Duration::from_millis(900));
+    let widened = ui.sent();
+    assert_eq!(
+        (
+            [start, wider, folded, unfolded, widest],
+            while_dragging,
+            [resized, folding, unfolding, widened]
+        ),
+        (
+            [188., 248., 46., 248., 280.],
+            vec![],
+            [
+                vec![save(
+                    sidebar(SidebarLayout::Expanded, 188),
+                    sidebar(SidebarLayout::Expanded, 248)
+                )],
+                vec![save(
+                    sidebar(SidebarLayout::Expanded, 248),
+                    sidebar(SidebarLayout::Collapsed, 248)
+                )],
+                vec![save(
+                    sidebar(SidebarLayout::Collapsed, 248),
+                    sidebar(SidebarLayout::Expanded, 248)
+                )],
+                vec![save(
+                    sidebar(SidebarLayout::Expanded, 248),
+                    sidebar(SidebarLayout::Expanded, 280)
+                )],
+            ]
+        )
+    );
+}
+
+/// The icons stand where they did once the folded sidebar draws them alone: its rows are as tall
+/// as the unfolded ones, so none moves up or down.
+#[gpui_kit::test]
+fn folding_moves_no_icon_up_or_down(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.receive(Event::Settings(Box::default()));
+    let rows = |ui: &mut Ui| {
+        ["nav-home", "nav-unlock", "nav-settings"].map(|id| ui.find(id).bounds().center().y)
+    };
+    let unfolded = rows(&mut ui);
+    ui.receive(Event::Settings(Box::new(with_sidebar(
+        SidebarLayout::Collapsed,
+    ))));
+    let folded = (labelled(&mut ui), rows(&mut ui));
+    assert_eq!(folded, (false, unfolded));
+}
+
+/// A drag that folds the sidebar folds it from where it drew it: the sidebar does not spring back
+/// out to the wider width it keeps for unfolding again, which the fold button brings back.
+#[gpui_kit::test]
+fn a_dragged_sidebar_folds_from_where_the_drag_drew_it(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.receive(Event::Core(CoreState::Stopped));
+    let wide = |layout: SidebarLayout| Settings {
+        ui: UiSettings {
+            sidebar: layout,
+            sidebar_width: 280,
+            ..UiSettings::default()
+        },
+        ..Settings::default()
+    };
+    ui.receive(Event::Settings(Box::new(wide(SidebarLayout::Expanded))));
+    ui.sent();
+    let width = |ui: &mut Ui| f32::from(ui.find("nav-home").bounds().size.width) + 16.;
+    // The drag moves in steps: down to the narrowest the unfolded sidebar goes, then past where
+    // it folds.
+    drag_edge(&mut ui, -200.);
+    let (folding, drawn) = (ui.sent(), width(&mut ui));
+    ui.receive(Event::Settings(Box::new(wide(SidebarLayout::Collapsed))));
+    ui.receive(Event::SaveAnswered);
+    let folded = width(&mut ui);
+    ui.click("sidebar-toggle");
+    ui.receive(Event::Settings(Box::new(wide(SidebarLayout::Expanded))));
+    let unfolded = width(&mut ui);
+    assert_eq!(
+        (folding, [drawn, folded, unfolded]),
+        (
+            vec![save(
+                wide(SidebarLayout::Expanded),
+                wide(SidebarLayout::Collapsed)
+            )],
+            [160., 46., 280.]
+        )
+    );
+}
+
+/// The rows narrow and widen with the folding sidebar, so the selected row's card keeps ending
+/// where the sidebar's padding starts, unfolded, folding, folded and unfolding: it never runs under
+/// the moving edge to jump back once the sidebar draws its icons alone. Only unfolded rows have
+/// room for their labels.
+#[gpui_kit::test]
+fn the_rows_narrow_and_widen_with_the_folding_sidebar(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    ui.cx.update(|cx| cx.set_reduce_motion(false));
+    ui.receive(Event::Settings(Box::default()));
+    // The edge lies over the sidebar's right padding, where a row ends.
+    let gap = |ui: &mut Ui| {
+        ui.find("sidebar-edge").bounds().left() - ui.find("nav-home").bounds().right()
+    };
+    let unfolded = (gap(&mut ui), labelled(&mut ui));
+    ui.receive(Event::Settings(Box::new(with_sidebar(
+        SidebarLayout::Collapsed,
+    ))));
+    ui.advance(Duration::from_millis(60));
+    let folding = gap(&mut ui);
+    ui.advance(Duration::from_secs(1));
+    let folded = (gap(&mut ui), labelled(&mut ui));
+    ui.receive(Event::Settings(Box::default()));
+    ui.advance(Duration::from_millis(60));
+    let unfolding = gap(&mut ui);
+    ui.advance(Duration::from_secs(1));
+    let again = (gap(&mut ui), labelled(&mut ui));
+    assert_eq!(
+        (unfolded, folding, folded, unfolding, again),
+        (
+            (px(0.), true),
+            px(0.),
+            (px(0.), false),
+            px(0.),
+            (px(0.), true)
+        )
     );
 }

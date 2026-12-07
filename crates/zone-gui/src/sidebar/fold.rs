@@ -2,16 +2,17 @@
 //!
 //! One spring, the window's ([`crate::motion`]), moves the fold from unfolded (1) to folded (0)
 //! and back, and everything that folds follows the one value it has in a frame: the sidebar's
-//! width, the app's name over it in the title bar, and with that the fold button after the name.
+//! width, between the folded one and the unfolded one its edge was dragged to, the app's name over
+//! it in the title bar, and with that the fold button after the name.
 //! The spring is stepped here rather than by an animation element, as the kit's rows take their
 //! labels' style as a value, not from an element to animate.
 //!
-//! While the fold moves, the sidebar keeps what it shows unfolded and its edge cuts it off, so
-//! nothing in it is laid out again on the way. The words (the rows' labels and the app's name)
-//! fade out in the first part of folding, before the edge reaches them, and in the last part of
-//! unfolding, once there is room for them. Folded and at rest, the sidebar draws
-//! its icons alone; it is then as wide as an icon row, whose icon stands where it stood unfolded,
-//! so that step moves nothing.
+//! While the fold moves, the sidebar's rows narrow and widen with it, each keeping its padding and
+//! its label on one line, so the selected row's card stays clear of the edge. The words (the rows'
+//! labels and the app's name) fade out in the first part of folding, before the edge reaches
+//! them, and in the last part of unfolding, once there is room for them. Folded and at rest, the
+//! sidebar draws its icons alone, in rows as wide and as tall as the narrowed ones with each icon
+//! where it stood, so that step moves nothing.
 //!
 //! The layout the worker first reports is taken at once, and so is every layout where the
 //! desktop asks for reduced motion: a window opening on a folded sidebar does not fold it before
@@ -22,14 +23,14 @@ use std::time::Instant;
 use gpui_kit::{Context, Pixels, SpringState, px};
 use zone_core::SidebarLayout;
 
-use super::width;
+use super::FOLDED;
 use crate::{app::AppView, motion::SPRING};
 
 /// How close to its end the fold counts as there, as a share of the whole.
 const SETTLED: f32 = 0.002;
 
 /// How far the fold goes before the words start to show, and over how much of it they fade.
-const WORDS_FROM: f32 = 0.4;
+const WORDS_FROM: f32 = 0.42;
 
 /// Whether the worker has reported the settings, whose layout moves the sidebar from then on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +45,9 @@ pub struct Fold {
     from: SpringState,
     since: Instant,
     reported: Reported,
+    /// How wide a drag of the edge drew the unfolded sidebar as it folded it, which the sidebar
+    /// is drawn at until it unfolds again, rather than at the width the drag kept for that.
+    dragged: Option<f32>,
 }
 
 /// Where the fold is in one frame.
@@ -52,6 +56,8 @@ pub struct Frame {
     /// 1 unfolded, 0 folded.
     phase: f32,
     moving: Moving,
+    /// How wide the sidebar is unfolded.
+    unfolded: f32,
 }
 
 /// Whether the fold is still on its way, which asks for another frame.
@@ -82,6 +88,7 @@ impl Fold {
             from: at_rest(layout),
             since: now,
             reported: Reported::No,
+            dragged: None,
         }
     }
 
@@ -104,7 +111,25 @@ impl Fold {
                 false => self.state(now),
             },
         };
-        (self.target, self.from, self.since, self.reported) = (layout, from, now, reported);
+        let dragged = match (self.target, layout) {
+            (SidebarLayout::Collapsed, SidebarLayout::Expanded) => None,
+            (SidebarLayout::Expanded, SidebarLayout::Expanded | SidebarLayout::Collapsed)
+            | (SidebarLayout::Collapsed, SidebarLayout::Collapsed) => self.dragged,
+        };
+        (
+            self.target,
+            self.from,
+            self.since,
+            self.reported,
+            self.dragged,
+        ) = (layout, from, now, reported, dragged);
+    }
+
+    /// Fold from `width`, where a drag of the edge that is folding the sidebar drew it: the drag
+    /// keeps the width the sidebar had before it for unfolding again, which the sidebar would
+    /// otherwise spring out to before it folds.
+    pub fn dragged(&mut self, width: f32) {
+        self.dragged = Some(width);
     }
 
     /// The layout the fold heads for.
@@ -112,17 +137,21 @@ impl Fold {
         self.target
     }
 
-    pub fn at(&self, now: Instant) -> Frame {
+    /// Where the fold is at `now`, for a sidebar `unfolded` wide unfolded.
+    pub fn at(&self, now: Instant, unfolded: f32) -> Frame {
+        let unfolded = self.dragged.unwrap_or(unfolded);
         let state = self.state(now);
         match SPRING.is_settled(state, phase(self.target), SETTLED) {
             true => Frame {
                 phase: phase(self.target),
                 moving: Moving::No,
+                unfolded,
             },
             // The spring does not overshoot, but its last step may by a hair.
             false => Frame {
                 phase: state.position.clamp(0., 1.),
                 moving: Moving::Yes,
+                unfolded,
             },
         }
     }
@@ -131,11 +160,7 @@ impl Fold {
 impl Frame {
     /// How wide the sidebar is, and the app's name over it.
     pub fn width(self) -> Pixels {
-        let (folded, unfolded) = (
-            width(SidebarLayout::Collapsed),
-            width(SidebarLayout::Expanded),
-        );
-        px(folded + (unfolded - folded) * self.phase)
+        px(FOLDED + (self.unfolded - FOLDED) * self.phase)
     }
 
     /// How opaque the words are.
@@ -173,9 +198,10 @@ mod tests {
             from: at_rest(from),
             since: start,
             reported: Reported::Yes,
+            dragged: None,
         };
         let frames: Vec<_> = (0..200)
-            .map(|step| fold.at(start + Duration::from_millis(5 * step)))
+            .map(|step| fold.at(start + Duration::from_millis(5 * step), 188.))
             .collect();
         let turn = match to {
             SidebarLayout::Collapsed => frames.iter().find(|frame| frame.words() == 0.),

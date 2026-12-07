@@ -1,6 +1,7 @@
 //! Page navigation, with the settings menu at its foot, and the button that folds it to icons.
 //!
-//! The layout is a setting (`ui.sidebar`), so the sidebar comes back as the user left it.
+//! The layout is a setting (`ui.sidebar`), and so is how wide the unfolded sidebar is, which its
+//! edge is dragged to set ([`edge`]), so the sidebar comes back as the user left it.
 //!
 //! Each page is a kit `SidebarMenuItem`, which brings the selected and hovered row, the icon, the
 //! label hidden when folded, and the folded row's tooltip. The rows are rendered one by one rather
@@ -9,6 +10,7 @@
 //! settings page's subpages ([`settings_menu`]). The fold button is a kit `Button` in the title bar
 //! ([`toggle`]), as the kit's `SidebarToggleButton` has a fixed id and no tooltip.
 
+mod edge;
 mod fold;
 mod settings_menu;
 
@@ -23,24 +25,48 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use rust_i18n::t;
-use zone_core::SidebarLayout;
+use zone_core::{SidebarLayout, UiSettings};
 
 pub use self::{
+    edge::{Press, edge, unfolded},
     fold::{Fold, Frame, Moving, Reported},
     settings_menu::SettingsMenu,
 };
 use crate::app::{AppView, Page};
 
-/// How wide the sidebar is, from the window's edge to the page's frame. Folded, it is as wide as
-/// an icon row with the padding on either side, so the icon stands where it does unfolded.
-pub const fn width(layout: SidebarLayout) -> f32 {
-    match layout {
-        SidebarLayout::Expanded => 188.,
-        SidebarLayout::Collapsed => 48.,
+/// How wide the folded sidebar is, from the window's edge to the page's frame: an icon row, the
+/// 14px icon the kit draws at the row's text size with the row's 8px padding on either side, and
+/// the sidebar's own padding around it. The kit centres a folded row's icon, which then stands
+/// where it does unfolded.
+const FOLDED: f32 = 46.;
+
+/// How wide the sidebar is at rest in `ui`, from the window's edge to the page's frame.
+pub fn width(ui: &UiSettings) -> f32 {
+    match ui.sidebar {
+        SidebarLayout::Expanded => unfolded(ui.sidebar_width),
+        SidebarLayout::Collapsed => FOLDED,
     }
+}
+
+/// A row of the sidebar in `frame`, the kit's: 28px tall with its label, and as tall folded,
+/// where the kit would fit it to its icon instead, so no icon moves up or down as the folded
+/// sidebar comes to draw its icons alone. The label fades with the fold and keeps to one line as
+/// the row narrows with the sidebar.
+fn item(label: impl Into<SharedString>, icon: IconName, frame: Frame) -> SidebarMenuItem {
+    SidebarMenuItem::new(label)
+        .icon(icon)
+        .label_style(
+            StyleRefinement::default()
+                .opacity(frame.words())
+                .whitespace_nowrap(),
+        )
+        .collapsed(match frame.drawn() {
+            SidebarLayout::Expanded => false,
+            SidebarLayout::Collapsed => true,
+        })
+        .h_7()
 }
 
 const fn icon(page: Page) -> IconName {
@@ -89,23 +115,14 @@ pub fn sidebar(
     window: &mut Window,
     cx: &mut Context<AppView>,
 ) -> impl IntoElement {
-    // What the sidebar shows lags its layout while it folds ([`fold`]).
-    let layout = frame.drawn();
-    let words = StyleRefinement::default().opacity(frame.words());
     // Settings is the gear at the foot, with its menu.
     let rows: Vec<AnyElement> = Page::ALL
         .into_iter()
         .filter(|page| *page != Page::Settings)
         .map(|page| {
             let key = format!("nav.{}", page.id());
-            SidebarMenuItem::new(t!(&key))
-                .icon(icon(page))
-                .label_style(words.clone())
+            item(t!(&key), icon(page), frame)
                 .active(page == view.page)
-                .collapsed(match layout {
-                    SidebarLayout::Expanded => false,
-                    SidebarLayout::Collapsed => true,
-                })
                 .on_click(cx.listener(move |view, _, window, cx| view.navigate(page, window, cx)))
                 .render(SharedString::from(format!("nav-{}", page.id())), window, cx)
                 .into_any_element()
@@ -117,7 +134,7 @@ pub fn sidebar(
     // window is too short for all of it.
     let content = div()
         .v_flex()
-        .w(px(width(layout)))
+        .w(frame.width())
         .h_full()
         .flex_shrink_0()
         .px_2()

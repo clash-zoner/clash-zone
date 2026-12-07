@@ -257,6 +257,8 @@ pub struct UiSettings {
     /// Home looks up the exit IP and its location through the proxy, from public services.
     pub show_exit_ip: bool,
     pub sidebar: SidebarLayout,
+    /// How wide the unfolded sidebar is, in pixels, as its edge was last dragged.
+    pub sidebar_width: u16,
     pub hotkeys: HotkeySettings,
     /// The connections table's columns as the user left them, in order; empty until they change
     /// something, which leaves the table's own layout.
@@ -274,6 +276,7 @@ impl Default for UiSettings {
             close_to_tray: true,
             show_exit_ip: true,
             sidebar: SidebarLayout::default(),
+            sidebar_width: 188,
             hotkeys: HotkeySettings::default(),
             connection_columns: Vec::new(),
         }

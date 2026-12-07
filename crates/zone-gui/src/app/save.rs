@@ -7,10 +7,10 @@
 //! answered every save, a change builds on the last settings the window sent rather than on the
 //! ones in effect, so a second change made before the first is answered keeps the first (see
 //! [`crate::store::Store::unanswered`]). A click saves at once. A control that changes many
-//! times a second, such
-//! as the accent's sliders while one is dragged or the connection columns while one is resized,
-//! hands its value over as a [`Draft`] instead, and the drafts are saved together once none came
-//! for [`SAVE_DELAY`]. Each save writes and syncs the settings file, so a drag saves once.
+//! times a second, such as the accent's sliders while one is dragged, the connection columns
+//! while one is resized or the sidebar's edge while it is dragged, hands its value over as a
+//! [`Draft`] instead, and the drafts are saved together once none came for [`SAVE_DELAY`]. Each
+//! save writes and syncs the settings file, so a drag saves once.
 //!
 //! The drafts belong to the window, not to the page that made them, and they are saved at once
 //! when the page is left, when the window closes, and with any other save. When the app quits,
@@ -38,6 +38,8 @@ pub enum Draft {
     /// The accent as `#rrggbb`; `None` for the design's own.
     Accent(Option<String>),
     ConnectionColumns(Vec<ColumnPreference>),
+    /// How wide the unfolded sidebar is, in pixels.
+    SidebarWidth(u16),
 }
 
 impl Draft {
@@ -45,6 +47,7 @@ impl Draft {
         match self {
             Self::Accent(accent) => settings.ui.accent = accent,
             Self::ConnectionColumns(columns) => settings.ui.connection_columns = columns,
+            Self::SidebarWidth(width) => settings.ui.sidebar_width = width,
         }
     }
 }
@@ -124,6 +127,19 @@ impl AppView {
             true => {}
             false => self.save(cx, |_| {}),
         }
+    }
+
+    /// How wide the unfolded sidebar is set: as a drag of its edge left it, saved or not yet.
+    pub(crate) fn sidebar_width(&self, cx: &App) -> u16 {
+        self.drafts
+            .pending
+            .0
+            .iter()
+            .find_map(|draft| match draft {
+                Draft::SidebarWidth(width) => Some(*width),
+                Draft::Accent(_) | Draft::ConnectionColumns(_) => None,
+            })
+            .unwrap_or_else(|| self.store.read(cx).settings_to_change().ui.sidebar_width)
     }
 }
 

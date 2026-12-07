@@ -182,7 +182,7 @@ pub fn render(
         true => {
             // As many cards as fit across the window, each at least `CARD_MIN_WIDTH` wide.
             let width: f32 = window.viewport_size().width.into();
-            let sides = crate::sidebar::width(store.settings.ui.sidebar) + SIDE_SPACE;
+            let sides = crate::sidebar::width(&store.settings.ui) + SIDE_SPACE;
             let columns = ((width - sides + layout::GAP) / (CARD_MIN_WIDTH + layout::GAP))
                 .floor()
                 .clamp(1., MAX_COLUMNS) as usize;

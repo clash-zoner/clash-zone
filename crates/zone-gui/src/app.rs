@@ -16,7 +16,7 @@ pub use self::save::Draft;
 use crate::{
     bridge::{Command, Commands, Feed},
     pages::{self, PageStates, settings::Subpage},
-    sidebar::{Fold, Moving, Reported, SettingsMenu},
+    sidebar::{Fold, Moving, Press, Reported, SettingsMenu},
     store::{Startup, Store},
 };
 
@@ -81,6 +81,8 @@ pub struct AppView {
     pub(crate) settings_menu: SettingsMenu,
     /// The sidebar folding and unfolding.
     pub(crate) fold: Fold,
+    /// The last press on the sidebar's edge, which a drag of it starts from.
+    pub(crate) sidebar_press: Option<Press>,
     /// The feeds this window has asked the worker for.
     feeds: HashSet<Feed>,
     /// Settings changes waiting for their control to stand still (see [`save`]).
@@ -153,6 +155,7 @@ impl AppView {
             pages: PageStates::default(),
             settings_menu: SettingsMenu::default(),
             fold: Fold::new(sidebar, cx.background_executor().now()),
+            sidebar_press: None,
             feeds: HashSet::new(),
             drafts: save::Drafts::default(),
             _subscriptions: [observed, closed, desktop],
@@ -358,7 +361,8 @@ impl Render for AppView {
             (Some(_), _) | (None, _) => self.page_body(window, cx),
         };
         // The sidebar folding draws one frame after another until it is at rest.
-        let frame = self.fold.at(cx.background_executor().now());
+        let unfolded = crate::sidebar::unfolded(self.sidebar_width(cx));
+        let frame = self.fold.at(cx.background_executor().now(), unfolded);
         match frame.moving() {
             Moving::Yes => window.request_animation_frame(),
             Moving::No => {}
@@ -375,6 +379,7 @@ impl Render for AppView {
                     .min_h_0()
                     .h_flex()
                     .child(crate::sidebar::sidebar(self, frame, window, cx))
+                    .child(crate::sidebar::edge(cx))
                     .child(
                         div()
                             .flex_1()
