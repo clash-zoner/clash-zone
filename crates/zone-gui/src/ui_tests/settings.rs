@@ -12,7 +12,7 @@ use zone_core::{
 };
 
 use super::{SELECT_ALL, Ui, save};
-use crate::bridge::{Command, Data, Event};
+use crate::bridge::{Command, Data, Event, Remedy};
 
 /// Make the window tall enough to show all of the page, and active: a field that loses focus
 /// only reports it, and so only commits, in an active window.
@@ -854,7 +854,10 @@ fn settings_can_be_fixed_when_the_core_failed_to_start(cx: &mut TestAppContext) 
         ..Settings::default()
     };
     ui.receive(Event::Settings(Box::new(on_disk.clone())));
-    ui.receive(Event::StartFailed("no mihomo binary found".into()));
+    ui.receive(Event::StartFailed(
+        "no mihomo binary found".into(),
+        Remedy::DownloadCore,
+    ));
     prepare(&mut ui);
     ui.click("open-settings");
     ui.frames();
@@ -884,7 +887,10 @@ fn settings_can_be_fixed_when_the_core_failed_to_start(cx: &mut TestAppContext) 
 fn a_settings_file_the_worker_could_not_read_is_saved_over(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     // The settings file did not load, so the worker reports no settings, only the failure.
-    ui.receive(Event::StartFailed("settings file is not valid".into()));
+    ui.receive(Event::StartFailed(
+        "settings file is not valid".into(),
+        Remedy::Settings,
+    ));
     prepare(&mut ui);
     ui.click("open-settings");
     ui.frames();

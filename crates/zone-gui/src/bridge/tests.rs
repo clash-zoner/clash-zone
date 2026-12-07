@@ -40,6 +40,7 @@ use crate::store::Store;
 
 mod attached;
 mod backup;
+mod core_download;
 mod feeds;
 mod generation;
 mod probes;

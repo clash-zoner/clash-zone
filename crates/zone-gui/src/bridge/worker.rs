@@ -9,15 +9,17 @@ use tokio::sync::{
     watch,
 };
 use zone_core::{
-    AppPaths, CoreEvent, CoreSettings, CoreState, Critical, DesktopIntegration, InstanceMessage,
-    PrimaryInstance, Session, Settings, Switch, UnlockCache,
+    AppPaths, CoreEvent, CoreSettings, CoreSource, CoreState, Critical, DesktopIntegration,
+    InstanceMessage, PrimaryInstance, Session, SessionError, Settings, SupervisorError, Switch,
+    UnlockCache, sweep_core_downloads,
 };
 
 use super::{
     autostart,
+    core_download::{CoreDownloads, Fetched},
     feeds::Feeds,
     hotkeys::{Action, Hotkeys, Report},
-    protocol::{Command, Data, Event, Severity, WindowRequest},
+    protocol::{Command, Data, Event, Remedy, Severity, WindowRequest},
     replies::CoreGeneration,
     stop::StopRequests,
     tray::Tray,
@@ -64,6 +66,8 @@ pub(super) struct Worker {
     /// The `/configs` the core reported when last asked, which the tray shows the mode and TUN
     /// from, as the window does; `None` before that and after an ask that failed.
     pub(super) reported: Option<Configs>,
+    /// The core download running, or waiting for the user (`bridge::core_download`).
+    pub(super) downloads: CoreDownloads,
 }
 
 /// What reaches the worker: commands from the window and the tray, and the requests to stop,
@@ -91,11 +95,17 @@ impl Worker {
         let _ = self.events.send(event);
     }
 
-    /// Start the session and publish everything a window shows first.
+    /// Start the session and publish everything a window shows first, or why it did not start.
+    pub(super) async fn start_session(&mut self) {
+        // The window has the reason.
+        let _ = self.try_start_session().await;
+    }
+
+    /// [`Worker::start_session`], returning why the session did not start.
     ///
     /// The core generation stays: no core ran before, or [`Worker::restart_session`] advanced it
     /// before it stopped the last one.
-    pub(super) async fn start_session(&mut self) {
+    pub(super) async fn try_start_session(&mut self) -> Result<(), String> {
         // Critical until the session is kept below, with no await in between: dropped earlier, a
         // core it started would have no owner to stop it.
         let started = {
@@ -112,15 +122,34 @@ impl Worker {
                     self.feeds
                         .restart_all(session.client(), &self.core.replies());
                 }
+                Ok(())
             }
             Err(error) => {
                 tracing::error!(%error, "the session did not start");
                 // No session has settings to publish, but the settings page is how the user
                 // fixes what stopped the core, so it shows what is on disk.
-                if let Ok(settings) = Settings::load(&self.paths.settings_file()) {
-                    self.send(Event::Settings(Box::new(settings)));
+                let settings = Settings::load(&self.paths.settings_file());
+                if let Ok(settings) = &settings {
+                    self.send(Event::Settings(Box::new(settings.clone())));
                 }
-                self.send(Event::StartFailed(error.to_string()));
+                // A core that is not there can be downloaded: none was found, or the downloaded
+                // one the settings name is gone, as from a backup restored on another machine.
+                let downloaded = self.paths.downloaded_core();
+                let remedy = match (&error, settings.map(|settings| settings.core.source)) {
+                    (SessionError::Supervisor(SupervisorError::BinaryNotFound), _) => {
+                        Remedy::DownloadCore
+                    }
+                    (
+                        _,
+                        Ok(CoreSource::Managed {
+                            binary: Some(binary),
+                        }),
+                    ) if binary == downloaded && !downloaded.is_file() => Remedy::DownloadCore,
+                    (_, Ok(_) | Err(_)) => Remedy::Settings,
+                };
+                let reason = error.to_string();
+                self.send(Event::StartFailed(reason.clone(), remedy));
+                Err(reason)
             }
         }
     }
@@ -229,6 +258,10 @@ impl Worker {
                 return;
             }
             (Data::Autostart, _) => Ok(autostart::event(&self.paths)),
+            (Data::CoreRelease, _) => {
+                self.look_up_cores().await;
+                return;
+            }
         };
         match event {
             Ok(event) => self.send(event),
@@ -285,8 +318,12 @@ pub(super) async fn run(
         mut stops,
     } = inbox;
     let (hotkey_reports, mut hotkeys) = tokio::sync::mpsc::unbounded_channel();
+    let (fetched_cores, mut fetched) = tokio::sync::mpsc::unbounded_channel::<Fetched>();
     let critical = Critical::default();
+    // What a download that never finished left, as when the app was killed during one.
+    sweep_core_downloads(&paths);
     let mut worker = Worker {
+        downloads: CoreDownloads::new(fetched_cores),
         tray,
         paths,
         desktop,
@@ -371,6 +408,10 @@ pub(super) async fn run(
                     worker.on_hotkey(report).await;
                     Turn::Continue
                 }
+                Some(core) = fetched.recv() => {
+                    worker.on_core_fetched(core).await;
+                    Turn::Continue
+                }
                 _ = backup_check.tick() => {
                     worker.backup_if_due().await;
                     Turn::Continue
@@ -437,6 +478,8 @@ pub(super) async fn run(
         tracing::warn!(%error, "could not save the settings on the way out");
     }
     worker.feeds.stop_all();
+    // A quit never waits for a download: it is dropped, with what it fetched.
+    worker.downloads.cancel();
     if let Some(session) = worker.session.take() {
         session.shutdown().await;
     }

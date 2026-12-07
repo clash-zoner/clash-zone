@@ -11,8 +11,8 @@ use mihomo_client::{
     RuleProvider, Traffic,
 };
 use zone_core::{
-    CoreState, IpInfo, Profile, ProfileId, ProfileName, RemoteBackup, Settings, Switch,
-    UnlockCheckResult, UnlockRoute, UnlockService, UpdatePolicy,
+    CoreState, CoreVersion, Cores, IpInfo, Profile, ProfileId, ProfileName, RemoteBackup, Settings,
+    Switch, UnlockCheckResult, UnlockRoute, UnlockService, UpdatePolicy,
 };
 
 use super::change::SettingsChange;
@@ -32,6 +32,56 @@ pub enum Data {
     Unlock,
     /// Whether the app starts at login.
     Autostart,
+    /// The cores this machine has, then the latest release's version: `Event::Cores`, then
+    /// `Event::LatestCore`.
+    CoreRelease,
+}
+
+/// What a core download does once it is installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(dead_code, reason = "the Core settings send it, in the next change")]
+pub enum Afterwards {
+    /// Run it, and name it in the settings from now on.
+    UseIt,
+    /// Leave the core that runs; the download only replaces the downloaded copy.
+    KeepCurrent,
+}
+
+/// Where a core download is, as the window shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum DownloadState {
+    /// None runs, or the last was cancelled.
+    #[default]
+    Idle,
+    /// Looking up the latest release.
+    Checking,
+    Downloading {
+        received: u64,
+        total: Option<u64>,
+    },
+    /// Downloaded; the core in it is being checked.
+    Verifying,
+    /// GitHub's API listed no checksum to check it against, as when only a mirror can be reached:
+    /// installed once the user confirms ([`Command::ConfirmUnverifiedCore`]).
+    NeedsConfirmation {
+        version: CoreVersion,
+    },
+    Installed {
+        version: CoreVersion,
+    },
+    /// The downloaded copy is the latest release already.
+    UpToDate {
+        version: CoreVersion,
+    },
+    Failed(String),
+}
+
+/// What the screen shown when the core did not start offers besides the settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Remedy {
+    Settings,
+    /// No core was found, or the downloaded one the settings name is missing: a download.
+    DownloadCore,
 }
 
 /// A realtime stream the window can subscribe to while a page that shows it is open.
@@ -56,6 +106,13 @@ pub enum DelayTarget {
 
 /// Requests from the window to the worker.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the window sends the core download's, in the next change"
+    )
+)]
 pub enum Command {
     Refresh(Data),
     Watch(Feed, Switch),
@@ -115,6 +172,13 @@ pub enum Command {
     DeleteBackup(String),
     /// A `clash://` link the desktop handed the app (macOS delivers them to the running app).
     OpenLink(String),
+    /// Download the latest core, check it and install it in the app's home, then do `Afterwards`
+    /// with it. One runs at a time: another while it does joins it.
+    DownloadCore(Afterwards),
+    /// Install the download that waits because its checksum could not be checked.
+    ConfirmUnverifiedCore,
+    /// Stop the download, or drop the one that waits; nothing it fetched is kept.
+    CancelCoreDownload,
 }
 
 /// Which file of a profile to edit.
@@ -135,8 +199,8 @@ pub enum Severity {
 /// What the worker tells the window.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
-    /// The session could not start; `reason` is shown in place of the pages.
-    StartFailed(String),
+    /// The session could not start: the reason is shown in place of the pages, with what to do.
+    StartFailed(String, Remedy),
     Core(CoreState),
     /// The settings in effect. Sent after every [`Command::SaveSettings`], whether the change was
     /// taken or put back, and whenever something else changed them.
@@ -196,6 +260,11 @@ pub enum Event {
     /// The worker moved to another core. Delay tests, unlock checks and exit-IP lookups still
     /// running against the old one will not report back (see `bridge::replies`).
     CoreReplaced,
+    CoreDownload(DownloadState),
+    /// The cores this machine has.
+    Cores(Cores),
+    /// The latest release's version, or why it could not be looked up.
+    LatestCore(Result<CoreVersion, String>),
 }
 
 /// What another launch, or the tray, asked the window to do.

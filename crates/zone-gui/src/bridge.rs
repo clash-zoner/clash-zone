@@ -4,6 +4,7 @@
 mod autostart;
 mod backup;
 mod change;
+mod core_download;
 mod core_events;
 mod delay;
 mod feeds;
@@ -40,7 +41,10 @@ use tokio::sync::{
 use zone_core::{AppPaths, DesktopIntegration, Instance, InstanceMessage};
 
 pub use change::SettingsChange;
-pub use protocol::{Command, Data, DelayTarget, EditTarget, Event, Feed, Severity, WindowRequest};
+pub use protocol::{
+    Command, Data, DelayTarget, DownloadState, EditTarget, Event, Feed, Remedy, Severity,
+    WindowRequest,
+};
 
 use stop::{Lifecycle, StopRequests};
 use tray::Tray;
