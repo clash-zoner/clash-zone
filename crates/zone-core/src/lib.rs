@@ -62,7 +62,7 @@ pub use runtime::{
     RuntimeError, UNLOCK_GROUP, ValidationError, build as build_runtime_config, promote_last_good,
     restore_last_good, validate as validate_runtime_config, write as write_runtime_config,
 };
-pub use session::{DesktopIntegration, Session, SessionError, Switch};
+pub use session::{DesktopIntegration, Session, SessionError, Switch, TookOver};
 pub use settings::{
     AttachEndpoint, BackupSchedule, BackupSettings, ColumnPreference, ConfigDelivery,
     ControllerSettings, CoreDownloadSettings, CoreSettings, CoreSource, HotkeySettings, Palette,

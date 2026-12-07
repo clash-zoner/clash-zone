@@ -17,7 +17,7 @@ use super::{
     asset::Target, download, latest, release, source::Limits, sweep,
 };
 use crate::{
-    AppPaths, CoreState, DesktopIntegration, FetchRoute, ProxyAddress, Session,
+    AppPaths, CoreState, DesktopIntegration, FetchRoute, ProxyAddress, Session, TookOver,
     fake_http::{FakeRequest, FakeResponse, FakeServer},
     settings::{CoreDownloadSettings, CoreSettings, CoreSource, Settings},
 };
@@ -691,6 +691,7 @@ async fn the_downloaded_core_takes_over_from_the_installed_one() {
     let ran = session
         .run_downloaded_core(&installed)
         .await
+        .map(|took| matches!(took, TookOver::Cleanly))
         .map_err(|error| error.to_string());
     let running = matches!(*session.core_state().borrow(), CoreState::Running { .. });
     let source = session.settings().core.source.clone();
@@ -698,7 +699,7 @@ async fn the_downloaded_core_takes_over_from_the_installed_one() {
     assert_eq!(
         (ran, running, source),
         (
-            Ok(()),
+            Ok(true),
             true,
             CoreSource::Managed {
                 binary: Some(paths.downloaded_core())
@@ -729,5 +730,91 @@ async fn a_downloaded_core_that_does_not_start_puts_the_one_before_back() {
     assert_eq!(
         (ran, running, back, bin(&paths)),
         (false, true, true, vec!["mihomo".to_owned()])
+    );
+}
+
+#[tokio::test]
+async fn a_downloaded_core_that_took_over_stays_when_the_system_proxy_cannot_follow_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use crate::{
+        DesktopProxy, GnomeProxy, ProcessRunner, ProxyOwner, settings::SystemProxySettings,
+    };
+
+    let Some(binary) = mihomo() else { return };
+    let (dir, paths) = home();
+    // A copy downloaded before, which is not the core that comes now: going back would show.
+    fs::create_dir_all(paths.downloaded_core().parent().unwrap()).unwrap();
+    fs::write(paths.downloaded_core(), stand_in(TAG, 0)).unwrap();
+    // A desktop that refuses every proxy setting, so a system proxy wanted on stays off and
+    // fails again once the new core runs.
+    let refusing = dir.path().join("refusing");
+    fs::create_dir_all(&refusing).unwrap();
+    fs::write(refusing.join("gsettings"), "#!/bin/sh\nexit 1\n").unwrap();
+    fs::set_permissions(
+        refusing.join("gsettings"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    let desktop = DesktopIntegration::Backend {
+        proxy: DesktopProxy::Gnome(GnomeProxy::new(ProcessRunner::with_env([(
+            "PATH",
+            refusing.display().to_string(),
+        )]))),
+        owner: ProxyOwner::at(dir.path().join("desktop-proxy.owner")),
+    };
+    let port = || {
+        std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port()
+    };
+    Settings {
+        core: CoreSettings {
+            source: CoreSource::Managed {
+                binary: Some(binary.clone()),
+            },
+            mixed_port: port(),
+            unlock_port: port(),
+            ..CoreSettings::default()
+        },
+        system_proxy: SystemProxySettings {
+            enable: true,
+            ..SystemProxySettings::default()
+        },
+        ..Settings::default()
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+    let mut session = Session::start(paths.clone(), desktop).await.unwrap();
+    let (_server, source, release) = real_release(&binary).await;
+    let installed = download(&source, &paths, &release, |_| {})
+        .await
+        .unwrap()
+        .check(&paths)
+        .await
+        .unwrap()
+        .install(&paths)
+        .unwrap();
+    let ran = session
+        .run_downloaded_core(&installed)
+        .await
+        .map(|took| matches!(took, TookOver::ButNotTheSystemProxy(_)))
+        .map_err(|error| error.to_string());
+    let running = matches!(*session.core_state().borrow(), CoreState::Running { .. });
+    let named = session.settings().core.source.clone();
+    let kept = fs::read(paths.downloaded_core()).unwrap() == fs::read(&binary).unwrap();
+    session.shutdown().await;
+    assert_eq!(
+        (ran, running, named, kept),
+        (
+            Ok(true),
+            true,
+            CoreSource::Managed {
+                binary: Some(paths.downloaded_core())
+            },
+            true
+        )
     );
 }
