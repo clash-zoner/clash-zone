@@ -1,0 +1,418 @@
+# app.yml
+nav.home: Beranda
+nav.proxies: Proksi
+nav.profiles: Profil
+nav.connections: Koneksi
+nav.rules: Aturan
+nav.logs: Log
+nav.unlock: Uji akses
+nav.settings: Pengaturan
+sidebar.collapse: Ciutkan bilah sisi
+sidebar.expand: Bentangkan bilah sisi
+core.running: "Inti %{version}"
+core.attached: "Inti tersambung %{version}"
+core.starting: Memulai inti…
+core.restarting: "Memulai ulang inti (percobaan ke-%{attempt})"
+core.failed: Inti berhenti
+core.stopped: Inti tidak berjalan
+mode.rule: Aturan
+mode.global: Global
+mode.direct: Langsung
+title.system_proxy_on: Proksi sistem
+start_failed.title: Inti gagal dimulai
+start_failed.hint: Periksa pengaturan inti, lalu simpan untuk mencoba lagi.
+start_failed.open_settings: Buka pengaturan
+tray.show: Tampilkan jendela
+tray.system_proxy: Proksi sistem
+tray.tun: Mode TUN
+tray.profiles: Profil
+tray.quit: Keluar
+notice.core_not_running: Inti tidak berjalan.
+notice.bad_link: "Tautan tidak dikenali clash-zone: %{link}"
+notice.update_failed: "Gagal memperbarui %{name}: %{reason}"
+notice.shortcut_taken: "Pintasan %{shortcut} sudah digunakan"
+notice.shortcut_failed: "Gagal mendaftarkan pintasan %{shortcut}: %{reason}"
+notice.unlock_node_busy: "Pengecekan masih berjalan; pilih node lain setelah selesai."
+notice.profile_imported: "%{name} diimpor"
+notice.profile_updated: "%{name} diperbarui"
+notice.config_reloaded: Konfigurasi dimuat ulang
+notice.dns_flushed: Cache DNS dibersihkan
+notice.fakeip_flushed: Cache Fake-IP dibersihkan
+notice.backup_exported: Cadangan disimpan
+notice.backup_restored: Cadangan dipulihkan
+notice.backup_uploaded: Cadangan diunggah
+notice.webdav_not_set: Belum ada server WebDAV yang diatur.
+hotkey.toggle_window: Tampilkan atau sembunyikan jendela clash-zone
+hotkey.toggle_system_proxy: Nyalakan atau matikan proksi sistem
+
+# connections.yml
+connections.filter: Saring menurut host, proses, rantai, atau aturan
+connections.columns: Kolom
+connections.all: Semua
+connections.tcp: TCP
+connections.udp: UDP
+connections.count: "%{count} koneksi"
+connections.reconnecting: Menyambung ulang…
+connections.empty: Tidak ada koneksi.
+connections.details: Detail koneksi
+connections.close: Tutup koneksi
+connections.close_all: Tutup semua
+connections.close_all_title: Tutup semua koneksi?
+connections.close_all_body: Semua koneksi yang terbuka akan diputus; aplikasi akan menyambung ulang dengan sendirinya.
+connections.cancel: Batal
+connections.col.host: Host
+connections.col.network: Jaringan
+connections.col.type: Tipe
+connections.col.chains: Rantai
+connections.col.rule: Aturan
+connections.col.upload: Unggah
+connections.col.download: Unduh
+connections.col.upload_speed: Kecepatan unggah
+connections.col.download_speed: Kecepatan unduh
+connections.col.age: Durasi
+connections.detail.host: Host
+connections.detail.destination: Tujuan
+connections.detail.remote_destination: Tujuan jarak jauh
+connections.detail.source: Sumber
+connections.detail.network: Jaringan
+connections.detail.type: Tipe
+connections.detail.inbound: Inbound
+connections.detail.process: Proses
+connections.detail.process_path: Jalur proses
+connections.detail.dns_mode: Mode DNS
+connections.detail.rule: Aturan
+connections.detail.payload: Isi aturan
+connections.detail.chains: Rantai
+connections.detail.start: Dimulai
+connections.detail.upload: Unggah
+connections.detail.download: Unduh
+connections.detail.id: ID
+
+# home.yml
+home.core: Inti
+home.core_state: Status
+home.core_running: Berjalan
+home.core_attached: Tersambung ke inti eksternal
+home.core_starting: Memulai…
+home.core_restarting: "Memulai ulang (percobaan ke-%{attempt})"
+home.core_failed: "Berhenti: %{reason}"
+home.core_stopped: Tidak berjalan
+home.core_version: Versi
+home.core_memory: Memori
+home.core_restart: Mulai ulang inti
+home.mode: Mode
+home.mode_hint: Aturan mengikuti aturan profil, Global mengirim semua lalu lintas lewat satu grup, dan Langsung tidak memakai proksi.
+home.traffic: Lalu lintas
+home.traffic_upload: Unggah
+home.traffic_download: Unduh
+home.traffic_total: "%{total} di sesi ini"
+home.traffic_waiting: Menunggu data lalu lintas…
+home.traffic_ago: "%{seconds} dtk lalu"
+home.range_1: 1 mnt
+home.range_5: 5 mnt
+home.range_10: 10 mnt
+home.routing: Perutean
+home.system_proxy: Proksi sistem
+home.system_proxy_hint: Arahkan aplikasi di komputer ini ke port proksi lokal.
+home.tun: Mode TUN
+home.tun_hint: Tangkap semua lalu lintas dengan perangkat jaringan virtual. Mungkin perlu hak administrator.
+home.profile: Profil aktif
+home.profile_updated: Diperbarui
+home.profile_usage: Pemakaian
+home.profile_used_of: "%{used} dari %{total}"
+home.profile_used: "%{used} terpakai"
+home.profile_expiry: Kedaluwarsa
+home.profile_no_expiry: Tidak pernah
+home.profile_update: Perbarui sekarang
+home.profile_open: Semua profil
+home.profile_empty: Tidak ada profil aktif
+home.profile_empty_hint: Impor langganan atau berkas lokal di halaman Profil untuk memulai.
+home.profile_empty_action: Buka Profil
+home.proxy: Proksi saat ini
+home.proxy_group: Grup
+home.proxy_selected: Terpilih
+home.proxy_delay: Latensi
+home.proxy_delay_ms: "%{ms} ms"
+home.proxy_testing: Menguji…
+home.proxy_timeout: Waktu habis
+home.proxy_test: Uji latensi
+home.proxy_none: Belum ada grup proksi. Aktifkan profil untuk memuatnya.
+home.ip: IP keluar
+home.ip_refresh: Cek ulang
+home.ip_empty: Belum dicek.
+home.ip_failed: "Pengecekan gagal: %{reason}"
+
+# logs.yml
+logs.search: Cari log
+logs.level.debug: Debug
+logs.level.info: Info
+logs.level.warning: Peringatan
+logs.level.error: Kesalahan
+logs.level.silent: Senyap
+logs.case_sensitive: Cocokkan huruf besar/kecil
+logs.whole_word: Seluruh kata
+logs.regex: Ekspresi reguler
+logs.pause: Jeda
+logs.resume: Lanjutkan
+logs.clear: Bersihkan
+logs.empty: Belum ada baris log.
+
+# profiles.yml
+profiles.url_placeholder: "Tautan langganan (https://…)"
+profiles.import: Impor
+profiles.import_file: Impor berkas
+profiles.import_file_prompt: Pilih konfigurasi YAML
+profiles.new_local: Profil lokal baru
+profiles.update_all: Perbarui semua
+profiles.error.not_url: "Masukkan tautan yang diawali http:// atau https://."
+profiles.error.not_yaml: "Bukan berkas YAML: %{name}"
+profiles.error.unreadable: "Tidak dapat membaca %{name}: %{reason}"
+profiles.error.no_name: Beri nama profil ini.
+profiles.error.no_yaml: Tempel YAML profil.
+profiles.local_form.name: Nama profil
+profiles.local_form.yaml: Tempel konfigurasi YAML di sini
+profiles.local_form.create: Buat
+profiles.local_form.cancel: Batal
+profiles.remote: Jarak jauh
+profiles.local: Lokal
+profiles.active: Aktif
+profiles.updated: "Diperbarui %{age}"
+profiles.age.now: baru saja
+profiles.age.minutes: "%{count} mnt lalu"
+profiles.age.hours: "%{count} jam lalu"
+profiles.age.days: "%{count} hari lalu"
+profiles.update_policy: "Pembaruan: %{interval}"
+profiles.interval.manual: Manual
+profiles.interval.hours: "%{hours} jam"
+profiles.interval.minutes: "%{minutes} mnt"
+profiles.usage: "%{used} dari %{total} terpakai"
+profiles.usage_unlimited: "%{used} terpakai"
+profiles.expires: "Kedaluwarsa %{date}"
+profiles.expired: "Kedaluwarsa sejak %{date}"
+profiles.empty.title: Belum ada profil
+profiles.empty.hint: "Tempel tautan langganan di atas, buka tautan clash://install-config dari penyedia Anda, atau impor berkas YAML."
+profiles.menu.more: Tindakan profil
+profiles.menu.update: Perbarui sekarang
+profiles.menu.edit_yaml: Edit YAML
+profiles.menu.edit_overlay: Edit overlay
+profiles.menu.reload: Muat ulang konfigurasi
+profiles.menu.rename: Ganti nama
+profiles.menu.interval: Interval pembaruan
+profiles.menu.move_up: Pindah ke atas
+profiles.menu.move_down: Pindah ke bawah
+profiles.menu.delete: Hapus
+profiles.rename.title: Ganti nama profil
+profiles.rename.confirm: Ganti nama
+profiles.interval.title: Interval pembaruan
+profiles.interval.hint: "Seberapa sering %{name} diunduh ulang."
+profiles.delete.title: Hapus profil
+profiles.delete.message: "Hapus %{name}? Konfigurasi dan overlay-nya akan dihapus dari komputer ini."
+profiles.dialog.cancel: Batal
+
+# proxies.yml
+proxies.core_stopped: Inti tidak berjalan.
+proxies.core_stopped_hint: Grup proksi akan muncul di sini setelah inti berjalan.
+proxies.no_groups: Belum ada grup proksi.
+proxies.no_groups_hint: Pilih atau impor profil untuk memuat grup proksinya.
+proxies.open_profiles: Buka profil
+proxies.no_match: Tidak ada proksi yang cocok dengan filter.
+proxies.no_match_hint: Coba nama lain, atau hapus filter.
+proxies.filter_placeholder: Saring proksi menurut nama
+proxies.sort: Urutkan proksi
+proxies.sort_config: Urutan konfigurasi
+proxies.sort_name: Nama
+proxies.sort_delay: Latensi
+proxies.test_all: Uji semua
+proxies.test_group: Uji grup
+proxies.unfix: Lepas sematan
+proxies.group_summary: "%{name} · %{kind} · saat ini: %{now} · %{count}"
+proxies.now: "Saat ini: %{name}"
+proxies.testing: Menguji…
+proxies.timeout: Waktu habis
+proxies.untested: Belum diuji
+proxies.delay_ms: "%{ms} ms"
+proxies.providers: "Penyedia (%{count})"
+proxies.providers_title: Penyedia
+proxies.provider_proxies: "%{count} proksi"
+proxies.provider_updated: "Diperbarui %{time}"
+proxies.provider_never: Belum pernah diperbarui
+proxies.provider_traffic: "%{used} dari %{total} terpakai"
+proxies.provider_expires: "Kedaluwarsa %{date}"
+proxies.provider_update: Perbarui
+proxies.provider_healthcheck: Cek kesehatan
+
+# rules.yml
+rules.search: Cari menurut isi, tipe, atau proksi
+rules.section_rules: "Aturan (%{count})"
+rules.section_providers: "Penyedia (%{count})"
+rules.index: "#"
+rules.kind: Tipe
+rules.payload: Isi
+rules.proxy: Proksi
+rules.hits: Kecocokan
+rules.empty: Tidak ada aturan yang cocok.
+rules.no_providers: Profil ini tidak punya penyedia aturan.
+rules.update: Perbarui
+rules.update_all: Perbarui semua
+rules.rule_count: "%{count} aturan"
+
+# settings.yml
+settings.page.data: Data
+settings.page.general: Umum
+settings.core.title: Inti
+settings.core.source: Sumber inti
+settings.core.source_hint: Biarkan clash-zone menjalankan mihomo sendiri, atau sambungkan ke inti yang dijalankan pihak lain.
+settings.core.source_managed: Dikelola
+settings.core.source_attach: Sambungkan
+settings.core.binary: Biner mihomo
+settings.core.binary_hint: Kosongkan untuk memakai CLASH_ZONE_MIHOMO, lalu mihomo di PATH.
+settings.core.browse: Telusuri…
+settings.core.endpoint: Pengontrol
+settings.core.endpoint_hint: Cara menjangkau pengontrol inti.
+settings.core.endpoint_unix: Soket Unix
+settings.core.endpoint_http: HTTP
+settings.core.socket: Jalur soket
+settings.core.socket_hint: Soket Unix pengontrol, misalnya /run/mihomo/mihomo.sock.
+settings.core.url: URL pengontrol
+settings.core.url_hint: "Misalnya http://127.0.0.1:9090."
+settings.core.secret: Kunci rahasia pengontrol
+settings.core.secret_hint: Kunci rahasia yang diminta inti; kosongkan jika tidak ada.
+settings.core.delivery: Pengiriman konfigurasi
+settings.core.delivery_hint: Cara konfigurasi yang dihasilkan sampai ke inti.
+settings.core.delivery_payload: Kirim bersama permintaan muat ulang
+settings.core.delivery_shared_dir: Tulis ke direktori bersama
+settings.core.shared_dir: Direktori bersama
+settings.core.shared_dir_hint: Direktori yang diizinkan SAFE_PATHS inti; konfigurasi ditulis di sini dan tetap ada setelah inti dimulai ulang.
+settings.core.port: Port campuran
+settings.core.port_hint: Port HTTP dan SOCKS tempat inti mendengarkan.
+settings.core.unlock_port: "Port uji akses"
+settings.core.unlock_port_hint: "Port lokal kedua yang dibuka inti, agar uji akses melewati node yang dipilih, apa pun aturannya."
+settings.core.allow_lan: Izinkan LAN
+settings.core.allow_lan_hint: Izinkan perangkat lain di jaringan memakai proksi.
+settings.core.ipv6: IPv6
+settings.core.ipv6_hint: Izinkan inti melakukan resolusi dan koneksi lewat IPv6.
+settings.core.log_level: Level log
+settings.core.log_level_hint: Seberapa banyak yang ditulis inti ke log-nya.
+settings.core.log_debug: Debug
+settings.core.log_info: Info
+settings.core.log_warning: Peringatan
+settings.core.log_error: Kesalahan
+settings.core.log_silent: Senyap
+settings.core.actions: Tindakan inti
+settings.core.restart: Mulai ulang inti
+settings.core.flush_dns: Bersihkan cache DNS
+settings.core.flush_fakeip: Bersihkan cache Fake-IP
+settings.tun.title: TUN dan pengontrol eksternal
+settings.tun.enable: Mode TUN
+settings.tun.enable_hint: Alihkan semua lalu lintas melalui antarmuka jaringan virtual. Mungkin perlu hak akses khusus.
+settings.tun.attach_only_hint: Di macOS, TUN memerlukan inti yang berjalan sebagai root. Ubah sumber inti ke «Sambungkan» dan sambungkan ke inti seperti itu.
+settings.tun.stack: Stack TUN
+settings.tun.stack_hint: Stack jaringan yang dipakai perangkat TUN.
+settings.tun.stack_system: System
+settings.tun.stack_gvisor: gVisor
+settings.tun.stack_mixed: Mixed
+settings.tun.auto_route: Rute otomatis
+settings.tun.auto_route_hint: Atur rute yang mengarahkan lalu lintas ke perangkat TUN.
+settings.tun.auto_detect: Deteksi antarmuka otomatis
+settings.tun.auto_detect_hint: Pilih antarmuka jaringan keluar secara otomatis.
+settings.tun.dns_hijack: Pembajakan DNS
+settings.tun.dns_hijack_hint: "Satu alamat per baris, misalnya any:53. Hanya dipakai selama profil mengaktifkan DNS; jika tidak, tidak ada yang dibajak."
+settings.tun.tcp: Alamat pengontrol TCP
+settings.tun.tcp_hint: "Untuk dasbor eksternal, misalnya 127.0.0.1:9090. Kosongkan untuk mematikannya."
+settings.tun.secret: Kunci rahasia pengontrol TCP
+settings.tun.secret_hint: Dasbor harus mengirim kunci rahasia ini. Kosongkan jika tidak perlu.
+settings.network.title: Jaringan
+settings.network.system_proxy: Proksi sistem
+settings.network.system_proxy_hint: Arahkan pengaturan proksi desktop ke inti.
+settings.network.bypass: Daftar pengecualian
+settings.network.bypass_hint: Host dan jaringan yang tidak melewati proksi, satu per baris.
+settings.network.exit_ip: "Tampilkan IP keluar"
+settings.network.exit_ip_hint: "Selama Beranda terbuka, menanyakan IP dan lokasi Anda ke layanan publik melalui proksi setiap 5 menit."
+settings.subscriptions.title: Langganan
+settings.subscriptions.user_agent: User-Agent
+settings.subscriptions.user_agent_hint: Dikirim saat mengunduh langganan; penyedia memilih format konfigurasi berdasarkan nilai ini.
+settings.subscriptions.update_minutes: Interval pembaruan bawaan
+settings.subscriptions.update_minutes_hint: Dalam menit, untuk langganan baru yang tidak menyebutkan intervalnya sendiri.
+settings.shortcuts.title: Pintasan
+settings.shortcuts.toggle_window: Tampilkan atau sembunyikan jendela
+settings.shortcuts.toggle_system_proxy: Nyalakan atau matikan proksi sistem
+settings.shortcuts.hint: Tombol seperti Ctrl+Alt+P, aktif di mana saja. Kosongkan jika tidak perlu. Di Wayland, desktop akan meminta konfirmasi.
+settings.appearance.title: Tampilan
+settings.appearance.theme: Tema
+settings.appearance.theme_hint: Terang, gelap, atau ikuti desktop.
+settings.appearance.theme_system: Ikuti sistem
+settings.appearance.theme_light: Terang
+settings.appearance.theme_dark: Gelap
+settings.appearance.palette: Warna
+settings.appearance.palette_hint: Skema warna antarmuka.
+settings.appearance.palette_slate: Biru dan abu-abu
+settings.appearance.palette_clay: Koral dan pasir
+settings.appearance.accent: Warna aksen
+settings.appearance.accent_hint: Warna tombol dan sorotan.
+settings.appearance.accent_reset: Atur ulang
+settings.appearance.font: Fon
+settings.appearance.font_hint: Keluarga fon antarmuka.
+settings.appearance.default: Bawaan
+settings.appearance.language: Bahasa
+settings.appearance.language_hint: Bahasa antarmuka.
+settings.appearance.language_system: Ikuti sistem
+settings.appearance.close_to_tray: Tutup ke baki
+settings.appearance.close_to_tray_hint: Menutup jendela membuat aplikasi tetap berjalan di baki sistem.
+settings.login.title: Mulai otomatis
+settings.login.autostart: Jalankan saat masuk
+settings.login.autostart_hint: Jalankan clash-zone saat Anda masuk ke desktop.
+settings.backup.title: Cadangan
+settings.backup.url: Alamat WebDAV
+settings.backup.url_hint: Koleksi tempat menyimpan cadangan. Kosongkan untuk mematikan WebDAV.
+settings.backup.username: Nama pengguna
+settings.backup.username_hint: Akun WebDAV.
+settings.backup.secret: Kata sandi
+settings.backup.secret_hint: Kata sandi akun WebDAV.
+settings.backup.schedule: Pencadangan terjadwal
+settings.backup.schedule_hint: Unggah cadangan ke server secara otomatis selama aplikasi berjalan.
+settings.backup.schedule_off: Mati
+settings.backup.schedule_daily: Harian
+settings.backup.schedule_weekly: Mingguan
+settings.backup.actions: Tindakan cadangan
+settings.backup.upload: Unggah sekarang
+settings.backup.export: Ekspor ke berkas…
+settings.backup.import: Impor dari berkas…
+settings.backup.import_title: Impor cadangan ini?
+settings.backup.import_body: Impor akan mengganti pengaturan dan profil Anda saat ini dengan yang ada di berkas.
+settings.backup.restore: Pulihkan
+settings.backup.restore_title: Pulihkan cadangan ini?
+settings.backup.restore_body: "Memulihkan %{name} akan mengganti pengaturan dan profil Anda saat ini."
+settings.backup.delete: Hapus
+settings.backup.delete_title: Hapus cadangan ini?
+settings.backup.delete_body: "%{name} akan dihapus dari server."
+settings.backup.none: Tidak ada cadangan di server.
+settings.about.title: Tentang
+settings.about.app_version: Versi clash-zone
+settings.about.core_version: Versi inti
+settings.about.core_unknown: Tidak berjalan
+
+# unlock.yml
+unlock.hint: "Dengan perutean inti sendiri, setiap pengecekan mengakses layanan seperti lalu lintas Anda sekarang, menurut mode dan aturannya. Pilih node agar hanya pengecekan yang melewatinya, apa pun aturannya; grup Anda tetap seperti semula."
+unlock.through: "Lewat: %{route}"
+unlock.core_routing: "Perutean inti sendiri"
+unlock.core_off: Mulai inti untuk menjalankan pengecekan.
+unlock.check_all: Cek semua
+unlock.check: Cek
+unlock.not_checked: Belum dicek
+unlock.unlocked: Bisa diakses
+unlock.unlocked_in: "Bisa diakses (%{region})"
+unlock.partial: Sebagian
+unlock.partial_in: "Sebagian (%{region})"
+unlock.blocked: Diblokir
+unlock.unavailable: Tidak diketahui
+unlock.checked_at: "Dicek %{time}"
+unlock.netflix: Netflix
+unlock.disney_plus: Disney+
+unlock.youtube_premium: YouTube Premium
+unlock.spotify: Spotify
+unlock.chatgpt: ChatGPT
+unlock.gemini: Gemini
+unlock.prime_video: Prime Video
+unlock.tiktok: TikTok
+unlock.bilibili_hk: Bilibili (Hong Kong)
+unlock.bilibili_tw: Bilibili (Taiwan)

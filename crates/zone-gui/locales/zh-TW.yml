@@ -1,0 +1,418 @@
+# app.yml
+nav.home: 首頁
+nav.proxies: 代理
+nav.profiles: 設定檔
+nav.connections: 連線
+nav.rules: 規則
+nav.logs: 記錄
+nav.unlock: 解鎖檢測
+nav.settings: 設定
+sidebar.collapse: 收合側邊欄
+sidebar.expand: 展開側邊欄
+core.running: "核心 %{version}"
+core.attached: "已連線至核心 %{version}"
+core.starting: 核心啟動中…
+core.restarting: "核心重新啟動中（第 %{attempt} 次）"
+core.failed: 核心已停止
+core.stopped: 核心未執行
+mode.rule: 規則
+mode.global: 全域
+mode.direct: 直連
+title.system_proxy_on: 系統代理
+start_failed.title: 核心未能啟動
+start_failed.hint: 請檢查核心設定，儲存後會再試一次。
+start_failed.open_settings: 開啟設定
+tray.show: 顯示視窗
+tray.system_proxy: 系統代理
+tray.tun: TUN 模式
+tray.profiles: 設定檔
+tray.quit: 結束
+notice.core_not_running: 核心未執行。
+notice.bad_link: "clash-zone 無法辨識此連結：%{link}"
+notice.update_failed: "無法更新 %{name}：%{reason}"
+notice.shortcut_taken: "快速鍵 %{shortcut} 已被占用"
+notice.shortcut_failed: "無法註冊快速鍵 %{shortcut}：%{reason}"
+notice.unlock_node_busy: "檢測仍在進行，請在結束後再選擇其他節點。"
+notice.profile_imported: "已匯入 %{name}"
+notice.profile_updated: "已更新 %{name}"
+notice.config_reloaded: 已重新載入設定
+notice.dns_flushed: 已清除 DNS 快取
+notice.fakeip_flushed: 已清除 Fake-IP 快取
+notice.backup_exported: 已儲存備份
+notice.backup_restored: 已還原備份
+notice.backup_uploaded: 已上傳備份
+notice.webdav_not_set: 尚未設定 WebDAV 伺服器。
+hotkey.toggle_window: 顯示或隱藏 clash-zone 視窗
+hotkey.toggle_system_proxy: 開啟或關閉系統代理
+
+# connections.yml
+connections.filter: 依主機、處理程序、代理鏈或規則篩選
+connections.columns: 欄位
+connections.all: 全部
+connections.tcp: TCP
+connections.udp: UDP
+connections.count: "%{count} 個連線"
+connections.reconnecting: 重新連線中…
+connections.empty: 目前沒有連線。
+connections.details: 連線詳細資料
+connections.close: 關閉連線
+connections.close_all: 全部關閉
+connections.close_all_title: 要關閉所有連線嗎？
+connections.close_all_body: 所有開啟中的連線都會中斷，應用程式會自行重新連線。
+connections.cancel: 取消
+connections.col.host: 主機
+connections.col.network: 網路
+connections.col.type: 類型
+connections.col.chains: 代理鏈
+connections.col.rule: 規則
+connections.col.upload: 上傳
+connections.col.download: 下載
+connections.col.upload_speed: 上傳速度
+connections.col.download_speed: 下載速度
+connections.col.age: 持續時間
+connections.detail.host: 主機
+connections.detail.destination: 目的地
+connections.detail.remote_destination: 遠端目的地
+connections.detail.source: 來源
+connections.detail.network: 網路
+connections.detail.type: 類型
+connections.detail.inbound: 入站
+connections.detail.process: 處理程序
+connections.detail.process_path: 處理程序路徑
+connections.detail.dns_mode: DNS 模式
+connections.detail.rule: 規則
+connections.detail.payload: 規則內容
+connections.detail.chains: 代理鏈
+connections.detail.start: 開始時間
+connections.detail.upload: 上傳
+connections.detail.download: 下載
+connections.detail.id: ID
+
+# home.yml
+home.core: 核心
+home.core_state: 狀態
+home.core_running: 執行中
+home.core_attached: 已連線至外部核心
+home.core_starting: 啟動中…
+home.core_restarting: "重新啟動中（第 %{attempt} 次）"
+home.core_failed: "已停止：%{reason}"
+home.core_stopped: 未執行
+home.core_version: 版本
+home.core_memory: 記憶體
+home.core_restart: 重新啟動核心
+home.mode: 模式
+home.mode_hint: 規則模式依設定檔中的規則分流，全域模式讓所有流量經由同一個群組，直連模式則不經過代理。
+home.traffic: 流量
+home.traffic_upload: 上傳
+home.traffic_download: 下載
+home.traffic_total: "本次共 %{total}"
+home.traffic_waiting: 正在等待流量資料…
+home.traffic_ago: "%{seconds} 秒前"
+home.range_1: 1 分鐘
+home.range_5: 5 分鐘
+home.range_10: 10 分鐘
+home.routing: 流量接管
+home.system_proxy: 系統代理
+home.system_proxy_hint: 讓這台電腦上的應用程式使用本機代理連接埠。
+home.tun: TUN 模式
+home.tun_hint: 透過虛擬網路裝置接管所有流量，可能需要系統管理員權限。
+home.profile: 目前設定檔
+home.profile_updated: 更新時間
+home.profile_usage: 用量
+home.profile_used_of: "已用 %{used} / 共 %{total}"
+home.profile_used: "已用 %{used}"
+home.profile_expiry: 到期時間
+home.profile_no_expiry: 永不到期
+home.profile_update: 立即更新
+home.profile_open: 所有設定檔
+home.profile_empty: 尚未啟用設定檔
+home.profile_empty_hint: 請到「設定檔」頁面匯入訂閱或本機檔案，即可開始使用。
+home.profile_empty_action: 前往設定檔
+home.proxy: 目前代理
+home.proxy_group: 群組
+home.proxy_selected: 已選節點
+home.proxy_delay: 延遲
+home.proxy_delay_ms: "%{ms} ms"
+home.proxy_testing: 測試中…
+home.proxy_timeout: 逾時
+home.proxy_test: 測試延遲
+home.proxy_none: 尚無代理群組，請先啟用設定檔以載入。
+home.ip: 出口 IP
+home.ip_refresh: 重新查詢
+home.ip_empty: 尚未查詢。
+home.ip_failed: "查詢失敗：%{reason}"
+
+# logs.yml
+logs.search: 搜尋記錄
+logs.level.debug: 偵錯
+logs.level.info: 資訊
+logs.level.warning: 警告
+logs.level.error: 錯誤
+logs.level.silent: 靜默
+logs.case_sensitive: 區分大小寫
+logs.whole_word: 全字比對
+logs.regex: 正規表示式
+logs.pause: 暫停
+logs.resume: 繼續
+logs.clear: 清除
+logs.empty: 尚無記錄。
+
+# profiles.yml
+profiles.url_placeholder: "訂閱連結（https://…）"
+profiles.import: 匯入
+profiles.import_file: 匯入檔案
+profiles.import_file_prompt: 選擇 YAML 設定檔
+profiles.new_local: 新增本機設定檔
+profiles.update_all: 全部更新
+profiles.error.not_url: "請輸入以 http:// 或 https:// 開頭的連結。"
+profiles.error.not_yaml: "不是 YAML 檔案：%{name}"
+profiles.error.unreadable: "無法讀取 %{name}：%{reason}"
+profiles.error.no_name: 請為設定檔命名。
+profiles.error.no_yaml: 請貼上設定檔的 YAML。
+profiles.local_form.name: 設定檔名稱
+profiles.local_form.yaml: 在此貼上 YAML 設定
+profiles.local_form.create: 建立
+profiles.local_form.cancel: 取消
+profiles.remote: 訂閱
+profiles.local: 本機
+profiles.active: 使用中
+profiles.updated: "%{age}更新"
+profiles.age.now: 剛剛
+profiles.age.minutes: "%{count} 分鐘前"
+profiles.age.hours: "%{count} 小時前"
+profiles.age.days: "%{count} 天前"
+profiles.update_policy: "更新：%{interval}"
+profiles.interval.manual: 手動
+profiles.interval.hours: "%{hours} 小時"
+profiles.interval.minutes: "%{minutes} 分鐘"
+profiles.usage: "已用 %{used} / %{total}"
+profiles.usage_unlimited: "已用 %{used}"
+profiles.expires: "%{date} 到期"
+profiles.expired: "已於 %{date} 到期"
+profiles.empty.title: 尚無設定檔
+profiles.empty.hint: "在上方貼上訂閱連結、開啟服務商提供的 clash://install-config 連結，或匯入 YAML 檔案。"
+profiles.menu.more: 設定檔操作
+profiles.menu.update: 立即更新
+profiles.menu.edit_yaml: 編輯 YAML
+profiles.menu.edit_overlay: 編輯覆寫
+profiles.menu.reload: 重新載入設定
+profiles.menu.rename: 重新命名
+profiles.menu.interval: 更新間隔
+profiles.menu.move_up: 上移
+profiles.menu.move_down: 下移
+profiles.menu.delete: 刪除
+profiles.rename.title: 重新命名設定檔
+profiles.rename.confirm: 重新命名
+profiles.interval.title: 更新間隔
+profiles.interval.hint: "%{name} 多久重新下載一次。"
+profiles.delete.title: 刪除設定檔
+profiles.delete.message: "要刪除 %{name} 嗎？其設定與覆寫將從這台電腦移除。"
+profiles.dialog.cancel: 取消
+
+# proxies.yml
+proxies.core_stopped: 核心未執行。
+proxies.core_stopped_hint: 核心執行後，代理群組會顯示在這裡。
+proxies.no_groups: 尚無代理群組。
+proxies.no_groups_hint: 選擇或匯入設定檔，即可載入其中的代理群組。
+proxies.open_profiles: 開啟設定檔
+proxies.no_match: 沒有符合篩選條件的代理。
+proxies.no_match_hint: 請改用其他名稱，或清除篩選條件。
+proxies.filter_placeholder: 依名稱篩選代理
+proxies.sort: 代理排序
+proxies.sort_config: 設定檔順序
+proxies.sort_name: 名稱
+proxies.sort_delay: 延遲
+proxies.test_all: 全部測速
+proxies.test_group: 群組測速
+proxies.unfix: 取消固定
+proxies.group_summary: "%{name} · %{kind} · 目前：%{now} · %{count}"
+proxies.now: "目前：%{name}"
+proxies.testing: 測速中…
+proxies.timeout: 逾時
+proxies.untested: 未測速
+proxies.delay_ms: "%{ms} ms"
+proxies.providers: "代理集（%{count}）"
+proxies.providers_title: 代理集
+proxies.provider_proxies: "%{count} 個代理"
+proxies.provider_updated: "更新於 %{time}"
+proxies.provider_never: 從未更新
+proxies.provider_traffic: "已用 %{used} / %{total}"
+proxies.provider_expires: "%{date} 到期"
+proxies.provider_update: 更新
+proxies.provider_healthcheck: 健康檢查
+
+# rules.yml
+rules.search: 依內容、類型或代理搜尋
+rules.section_rules: "規則（%{count}）"
+rules.section_providers: "規則集（%{count}）"
+rules.index: "#"
+rules.kind: 類型
+rules.payload: 內容
+rules.proxy: 代理
+rules.hits: 命中次數
+rules.empty: 沒有符合的規則。
+rules.no_providers: 此設定檔沒有規則集。
+rules.update: 更新
+rules.update_all: 全部更新
+rules.rule_count: "%{count} 條規則"
+
+# settings.yml
+settings.page.data: 資料
+settings.page.general: 一般
+settings.core.title: 核心
+settings.core.source: 核心來源
+settings.core.source_hint: 由 clash-zone 自行執行 mihomo，或連線至他人執行的核心。
+settings.core.source_managed: 託管
+settings.core.source_attach: 連接外部
+settings.core.binary: mihomo 執行檔
+settings.core.binary_hint: 留空時會先使用 CLASH_ZONE_MIHOMO，再尋找 PATH 中的 mihomo。
+settings.core.browse: 瀏覽…
+settings.core.endpoint: 控制器
+settings.core.endpoint_hint: 連線至核心控制器的方式。
+settings.core.endpoint_unix: Unix 通訊端
+settings.core.endpoint_http: HTTP
+settings.core.socket: 通訊端路徑
+settings.core.socket_hint: 控制器的 Unix 通訊端，例如 /run/mihomo/mihomo.sock。
+settings.core.url: 控制器網址
+settings.core.url_hint: "例如 http://127.0.0.1:9090。"
+settings.core.secret: 控制器金鑰
+settings.core.secret_hint: 核心要求的金鑰；若無則留空。
+settings.core.delivery: 設定傳遞方式
+settings.core.delivery_hint: 產生的設定如何傳給核心。
+settings.core.delivery_payload: 隨重新載入一併傳送
+settings.core.delivery_shared_dir: 寫入共用資料夾
+settings.core.shared_dir: 共用資料夾
+settings.core.shared_dir_hint: 核心 SAFE_PATHS 允許的資料夾；設定會寫入此處，重新啟動後仍會保留。
+settings.core.port: 混合連接埠
+settings.core.port_hint: 核心監聽的 HTTP 與 SOCKS 連接埠。
+settings.core.unlock_port: "解鎖檢測連接埠"
+settings.core.unlock_port_hint: "核心額外開放的本機連接埠，讓解鎖檢測經由你選擇的節點連線，不受規則影響。"
+settings.core.allow_lan: 允許區域網路
+settings.core.allow_lan_hint: 讓網路上的其他裝置使用此代理。
+settings.core.ipv6: IPv6
+settings.core.ipv6_hint: 讓核心透過 IPv6 解析與連線。
+settings.core.log_level: 記錄層級
+settings.core.log_level_hint: 核心寫入記錄的詳細程度。
+settings.core.log_debug: 偵錯
+settings.core.log_info: 資訊
+settings.core.log_warning: 警告
+settings.core.log_error: 錯誤
+settings.core.log_silent: 靜默
+settings.core.actions: 核心操作
+settings.core.restart: 重新啟動核心
+settings.core.flush_dns: 清除 DNS 快取
+settings.core.flush_fakeip: 清除 Fake-IP 快取
+settings.tun.title: TUN 與外部控制器
+settings.tun.enable: TUN 模式
+settings.tun.enable_hint: 透過虛擬網路介面轉送所有流量，可能需要權限。
+settings.tun.attach_only_hint: 在 macOS 上，TUN 需要以 root 身分執行的核心。請將核心來源設為「連接外部」，連接到這樣的核心。
+settings.tun.stack: TUN 堆疊
+settings.tun.stack_hint: TUN 裝置使用的網路堆疊。
+settings.tun.stack_system: System
+settings.tun.stack_gvisor: gVisor
+settings.tun.stack_mixed: Mixed
+settings.tun.auto_route: 自動路由
+settings.tun.auto_route_hint: 自動設定將流量導入 TUN 裝置的路由。
+settings.tun.auto_detect: 自動偵測網路介面
+settings.tun.auto_detect_hint: 自動選擇對外的網路介面。
+settings.tun.dns_hijack: DNS 劫持
+settings.tun.dns_hijack_hint: "每行一個位址，例如 any:53。僅在設定檔啟用 DNS 時生效，否則不會劫持任何請求。"
+settings.tun.tcp: TCP 控制器位址
+settings.tun.tcp_hint: "供外部面板使用，例如 127.0.0.1:9090。留空即關閉。"
+settings.tun.secret: TCP 控制器金鑰
+settings.tun.secret_hint: 面板須提供此金鑰。留空表示不設金鑰。
+settings.network.title: 網路
+settings.network.system_proxy: 系統代理
+settings.network.system_proxy_hint: 將桌面環境的代理設定指向核心。
+settings.network.bypass: 略過清單
+settings.network.bypass_hint: 不經過代理的主機與網段，每行一個。
+settings.network.exit_ip: "顯示出口 IP"
+settings.network.exit_ip_hint: "首頁開啟時，每 5 分鐘透過代理向公共服務查詢你的 IP 與位置。"
+settings.subscriptions.title: 訂閱
+settings.subscriptions.user_agent: User-Agent
+settings.subscriptions.user_agent_hint: 下載訂閱時傳送；服務商會據此決定設定檔格式。
+settings.subscriptions.update_minutes: 預設更新間隔
+settings.subscriptions.update_minutes_hint: 以分鐘為單位，用於未自行指定更新間隔的新訂閱。
+settings.shortcuts.title: 快速鍵
+settings.shortcuts.toggle_window: 顯示或隱藏視窗
+settings.shortcuts.toggle_system_proxy: 開啟或關閉系統代理
+settings.shortcuts.hint: 例如 Ctrl+Alt+P，在任何地方皆可使用。留空表示不設定。在 Wayland 下，桌面環境會要求確認。
+settings.appearance.title: 外觀
+settings.appearance.theme: 主題
+settings.appearance.theme_hint: 淺色、深色，或跟隨桌面。
+settings.appearance.theme_system: 跟隨系統
+settings.appearance.theme_light: 淺色
+settings.appearance.theme_dark: 深色
+settings.appearance.palette: 配色
+settings.appearance.palette_hint: 介面的配色方案。
+settings.appearance.palette_slate: 藍灰
+settings.appearance.palette_clay: 珊瑚與沙
+settings.appearance.accent: 強調色
+settings.appearance.accent_hint: 按鈕與醒目提示的顏色。
+settings.appearance.accent_reset: 還原預設
+settings.appearance.font: 字型
+settings.appearance.font_hint: 介面使用的字型。
+settings.appearance.default: 預設
+settings.appearance.language: 語言
+settings.appearance.language_hint: 介面使用的語言。
+settings.appearance.language_system: 跟隨系統
+settings.appearance.close_to_tray: 關閉時縮到系統匣
+settings.appearance.close_to_tray_hint: 關閉視窗後，應用程式會繼續在系統匣中執行。
+settings.login.title: 開機啟動
+settings.login.autostart: 登入時啟動
+settings.login.autostart_hint: 登入桌面時自動啟動 clash-zone。
+settings.backup.title: 備份
+settings.backup.url: WebDAV 網址
+settings.backup.url_hint: 存放備份的資料夾網址。留空即關閉 WebDAV。
+settings.backup.username: 使用者名稱
+settings.backup.username_hint: WebDAV 帳號。
+settings.backup.secret: 密碼
+settings.backup.secret_hint: WebDAV 帳號的密碼。
+settings.backup.schedule: 排程備份
+settings.backup.schedule_hint: 應用程式執行期間，自動將備份上傳至伺服器。
+settings.backup.schedule_off: 關閉
+settings.backup.schedule_daily: 每天
+settings.backup.schedule_weekly: 每週
+settings.backup.actions: 備份操作
+settings.backup.upload: 立即上傳
+settings.backup.export: 匯出至檔案…
+settings.backup.import: 從檔案匯入…
+settings.backup.import_title: 要匯入此備份嗎？
+settings.backup.import_body: 匯入後，目前的設定與設定檔會被檔案中的內容取代。
+settings.backup.restore: 還原
+settings.backup.restore_title: 要還原此備份嗎？
+settings.backup.restore_body: "還原 %{name} 會取代目前的設定與設定檔。"
+settings.backup.delete: 刪除
+settings.backup.delete_title: 要刪除此備份嗎？
+settings.backup.delete_body: "%{name} 將從伺服器上刪除。"
+settings.backup.none: 伺服器上沒有備份。
+settings.about.title: 關於
+settings.about.app_version: clash-zone 版本
+settings.about.core_version: 核心版本
+settings.about.core_unknown: 未執行
+
+# unlock.yml
+unlock.hint: "依核心自身路由時，檢測會像目前的流量一樣，依模式與規則連線至各服務。選擇節點後，只有檢測會經由該節點，不受規則影響；你的群組維持不變。"
+unlock.through: "經由：%{route}"
+unlock.core_routing: "核心自身路由"
+unlock.core_off: 請先啟動核心再進行檢測。
+unlock.check_all: 全部檢測
+unlock.check: 檢測
+unlock.not_checked: 尚未檢測
+unlock.unlocked: 已解鎖
+unlock.unlocked_in: "已解鎖（%{region}）"
+unlock.partial: 部分解鎖
+unlock.partial_in: "部分解鎖（%{region}）"
+unlock.blocked: 已封鎖
+unlock.unavailable: 無法判斷
+unlock.checked_at: "檢測於 %{time}"
+unlock.netflix: Netflix
+unlock.disney_plus: Disney+
+unlock.youtube_premium: YouTube Premium
+unlock.spotify: Spotify
+unlock.chatgpt: ChatGPT
+unlock.gemini: Gemini
+unlock.prime_video: Prime Video
+unlock.tiktok: TikTok
+unlock.bilibili_hk: Bilibili（香港）
+unlock.bilibili_tw: Bilibili（台灣）

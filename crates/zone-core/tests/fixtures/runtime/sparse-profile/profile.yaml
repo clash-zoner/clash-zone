@@ -1,0 +1,7 @@
+proxy-providers:
+  sub:
+    type: http
+    url: https://example.com/sub
+    path: ./providers/sub.yaml
+    interval: 3600
+rules:

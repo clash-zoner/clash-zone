@@ -1,0 +1,3 @@
+[tun]
+enable = true
+dns-hijack = ["any:53", "tcp://any:53"]

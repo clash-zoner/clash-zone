@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="22 24 156 156" width="40" height="40">
+  <!-- The clash-zone cat of the app's icon (data/io.github.clash_zoner.ClashZone.svg) without its
+       tile, for the title bar; change both together. The eyes and nose are holes, so they show
+       the bar. -->
+  <path fill="#3B7BDB" fill-rule="evenodd" d="M28 126 C28 160 60 172 100 172 C140 172 172 160 172 126 C172 106 166 92 158 82 L154 42 Q152 31 143 37 L118 58 Q100 52 82 58 L57 37 Q48 31 46 42 L42 82 C34 92 28 106 28 126 Z M60 124 A12 15 0 1 0 84 124 A12 15 0 1 0 60 124 Z M116 124 A12 15 0 1 0 140 124 A12 15 0 1 0 116 124 Z M93 140 Q100 136 107 140 Q104 147 100 148 Q96 147 93 140 Z"/>
+</svg>

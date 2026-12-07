@@ -1,0 +1,20 @@
+prepend:
+  rules:
+    - DOMAIN,ads.example.com,REJECT
+  proxy-groups:
+    - { name: PROXY, type: select, proxies: [my-vps, hk-01, jp-01] }
+append:
+  proxies:
+    - { name: my-vps, type: ss, server: vps.example.net, port: 443, cipher: aes-256-gcm, password: pw3 }
+  rules:
+    - GEOSITE,private,DIRECT
+override:
+  unified-delay: true
+  dns:
+    ipv6: false
+    nameserver:
+      - 1.1.1.1
+      - 9.9.9.9
+remove:
+  - log-level
+  - not-in-the-profile

@@ -1,0 +1,158 @@
+_version: 2
+
+profiles.url_placeholder:
+  en: Subscription link (https://…)
+  zh-CN: 订阅链接（https://…）
+profiles.import:
+  en: Import
+  zh-CN: 导入
+profiles.import_file:
+  en: Import file
+  zh-CN: 导入文件
+profiles.import_file_prompt:
+  en: Choose a YAML config
+  zh-CN: 选择 YAML 配置文件
+profiles.new_local:
+  en: New local profile
+  zh-CN: 新建本地配置
+profiles.update_all:
+  en: Update all
+  zh-CN: 全部更新
+
+profiles.error.not_url:
+  en: Enter a link that starts with http:// or https://.
+  zh-CN: 请输入以 http:// 或 https:// 开头的链接。
+profiles.error.not_yaml:
+  en: "Not a YAML file: %{name}"
+  zh-CN: "不是 YAML 文件：%{name}"
+profiles.error.unreadable:
+  en: "Could not read %{name}: %{reason}"
+  zh-CN: "无法读取 %{name}：%{reason}"
+profiles.error.no_name:
+  en: Give the profile a name.
+  zh-CN: 请为配置起个名字。
+profiles.error.no_yaml:
+  en: Paste the profile's YAML.
+  zh-CN: 请粘贴配置的 YAML。
+
+profiles.local_form.name:
+  en: Profile name
+  zh-CN: 配置名称
+profiles.local_form.yaml:
+  en: Paste the YAML config here
+  zh-CN: 在此粘贴 YAML 配置
+profiles.local_form.create:
+  en: Create
+  zh-CN: 创建
+profiles.local_form.cancel:
+  en: Cancel
+  zh-CN: 取消
+
+profiles.remote:
+  en: Remote
+  zh-CN: 订阅
+profiles.local:
+  en: Local
+  zh-CN: 本地
+profiles.active:
+  en: Active
+  zh-CN: 使用中
+profiles.updated:
+  en: "Updated %{age}"
+  zh-CN: "更新于 %{age}"
+profiles.age.now:
+  en: just now
+  zh-CN: 刚刚
+profiles.age.minutes:
+  en: "%{count} min ago"
+  zh-CN: "%{count} 分钟前"
+profiles.age.hours:
+  en: "%{count} h ago"
+  zh-CN: "%{count} 小时前"
+profiles.age.days:
+  en: "%{count} d ago"
+  zh-CN: "%{count} 天前"
+profiles.update_policy:
+  en: "Update: %{interval}"
+  zh-CN: "更新：%{interval}"
+profiles.interval.manual:
+  en: Manual
+  zh-CN: 手动
+profiles.interval.hours:
+  en: "%{hours} h"
+  zh-CN: "%{hours} 小时"
+profiles.interval.minutes:
+  en: "%{minutes} min"
+  zh-CN: "%{minutes} 分钟"
+profiles.usage:
+  en: "%{used} of %{total} used"
+  zh-CN: "已用 %{used} / %{total}"
+profiles.usage_unlimited:
+  en: "%{used} used"
+  zh-CN: "已用 %{used}"
+profiles.expires:
+  en: "Expires %{date}"
+  zh-CN: "到期：%{date}"
+profiles.expired:
+  en: "Expired %{date}"
+  zh-CN: "已于 %{date} 到期"
+
+profiles.empty.title:
+  en: No profiles yet
+  zh-CN: 还没有配置
+profiles.empty.hint:
+  en: Paste a subscription link above, open a clash://install-config link from your provider, or import a YAML file.
+  zh-CN: 在上方粘贴订阅链接，打开服务商提供的 clash://install-config 链接，或导入 YAML 文件。
+
+profiles.menu.more:
+  en: Profile actions
+  zh-CN: 配置操作
+profiles.menu.update:
+  en: Update now
+  zh-CN: 立即更新
+profiles.menu.edit_yaml:
+  en: Edit YAML
+  zh-CN: 编辑 YAML
+profiles.menu.edit_overlay:
+  en: Edit overlay
+  zh-CN: 编辑覆写
+profiles.menu.reload:
+  en: Reload config
+  zh-CN: 重新加载配置
+profiles.menu.rename:
+  en: Rename
+  zh-CN: 重命名
+profiles.menu.interval:
+  en: Update interval
+  zh-CN: 更新间隔
+profiles.menu.move_up:
+  en: Move up
+  zh-CN: 上移
+profiles.menu.move_down:
+  en: Move down
+  zh-CN: 下移
+profiles.menu.delete:
+  en: Delete
+  zh-CN: 删除
+
+profiles.rename.title:
+  en: Rename profile
+  zh-CN: 重命名配置
+profiles.rename.confirm:
+  en: Rename
+  zh-CN: 重命名
+profiles.interval.title:
+  en: Update interval
+  zh-CN: 更新间隔
+profiles.interval.hint:
+  en: "How often %{name} is downloaded again."
+  zh-CN: "多久重新下载一次 %{name}。"
+profiles.delete.title:
+  en: Delete profile
+  zh-CN: 删除配置
+profiles.delete.message:
+  en: "Delete %{name}? Its config and overlay are removed from this computer."
+  zh-CN: "删除 %{name}？其配置和覆写将从此电脑上移除。"
+profiles.dialog.cancel:
+  en: Cancel
+  zh-CN: 取消

@@ -1,0 +1,143 @@
+_version: 2
+
+nav.home:
+  en: Home
+  zh-CN: 首页
+nav.proxies:
+  en: Proxies
+  zh-CN: 代理
+nav.profiles:
+  en: Profiles
+  zh-CN: 配置
+nav.connections:
+  en: Connections
+  zh-CN: 连接
+nav.rules:
+  en: Rules
+  zh-CN: 规则
+nav.logs:
+  en: Logs
+  zh-CN: 日志
+nav.unlock:
+  en: Unlock
+  zh-CN: 解锁检测
+nav.settings:
+  en: Settings
+  zh-CN: 设置
+sidebar.collapse:
+  en: Collapse sidebar
+  zh-CN: 收起侧边栏
+sidebar.expand:
+  en: Expand sidebar
+  zh-CN: 展开侧边栏
+
+core.running:
+  en: "Core %{version}"
+  zh-CN: "内核 %{version}"
+core.attached:
+  en: "Attached core %{version}"
+  zh-CN: "已连接内核 %{version}"
+core.starting:
+  en: Starting core…
+  zh-CN: 内核启动中…
+core.restarting:
+  en: "Restarting core (attempt %{attempt})"
+  zh-CN: "内核重启中（第 %{attempt} 次）"
+core.failed:
+  en: Core stopped
+  zh-CN: 内核已停止
+core.stopped:
+  en: Core not running
+  zh-CN: 内核未运行
+
+mode.rule:
+  en: Rule
+  zh-CN: 规则
+mode.global:
+  en: Global
+  zh-CN: 全局
+mode.direct:
+  en: Direct
+  zh-CN: 直连
+title.system_proxy_on:
+  en: System proxy
+  zh-CN: 系统代理
+
+start_failed.title:
+  en: The core did not start
+  zh-CN: 内核未能启动
+start_failed.hint:
+  en: Check the core settings, then save them to try again.
+  zh-CN: 请检查内核设置，保存后将重新尝试。
+start_failed.open_settings:
+  en: Open settings
+  zh-CN: 打开设置
+
+tray.show:
+  en: Show window
+  zh-CN: 显示窗口
+tray.system_proxy:
+  en: System proxy
+  zh-CN: 系统代理
+tray.tun:
+  en: TUN mode
+  zh-CN: TUN 模式
+tray.profiles:
+  en: Profiles
+  zh-CN: 配置
+tray.quit:
+  en: Quit
+  zh-CN: 退出
+
+notice.core_not_running:
+  en: The core is not running.
+  zh-CN: 内核未运行。
+notice.bad_link:
+  en: "Not a link clash-zone understands: %{link}"
+  zh-CN: "无法识别的链接：%{link}"
+notice.update_failed:
+  en: "Could not update %{name}: %{reason}"
+  zh-CN: "更新 %{name} 失败：%{reason}"
+notice.shortcut_taken:
+  en: "The shortcut %{shortcut} is already in use"
+  zh-CN: "快捷键 %{shortcut} 已被占用"
+notice.shortcut_failed:
+  en: "Could not register the shortcut %{shortcut}: %{reason}"
+  zh-CN: "无法注册快捷键 %{shortcut}：%{reason}"
+notice.unlock_node_busy:
+  en: "The checks are still running; choose another node once they finish."
+  zh-CN: "检测仍在进行，请在结束后再选择其他节点。"
+notice.profile_imported:
+  en: "Imported %{name}"
+  zh-CN: "已导入 %{name}"
+notice.profile_updated:
+  en: "Updated %{name}"
+  zh-CN: "已更新 %{name}"
+notice.config_reloaded:
+  en: Config reloaded
+  zh-CN: 配置已重新加载
+notice.dns_flushed:
+  en: DNS cache cleared
+  zh-CN: DNS 缓存已清除
+notice.fakeip_flushed:
+  en: Fake-IP cache cleared
+  zh-CN: Fake-IP 缓存已清除
+notice.backup_exported:
+  en: Backup saved
+  zh-CN: 备份已保存
+notice.backup_restored:
+  en: Backup restored
+  zh-CN: 备份已恢复
+notice.backup_uploaded:
+  en: Backup uploaded
+  zh-CN: 备份已上传
+notice.webdav_not_set:
+  en: No WebDAV server is set up.
+  zh-CN: 尚未设置 WebDAV 服务器。
+
+hotkey.toggle_window:
+  en: Show or hide the clash-zone window
+  zh-CN: 显示或隐藏 clash-zone 窗口
+hotkey.toggle_system_proxy:
+  en: Turn the system proxy on or off
+  zh-CN: 开启或关闭系统代理

@@ -1,0 +1,418 @@
+# app.yml
+nav.home: الرئيسية
+nav.proxies: الوكلاء
+nav.profiles: ملفات التعريف
+nav.connections: الاتصالات
+nav.rules: القواعد
+nav.logs: السجلات
+nav.unlock: إتاحة الخدمات
+nav.settings: الإعدادات
+sidebar.collapse: طي الشريط الجانبي
+sidebar.expand: توسيع الشريط الجانبي
+core.running: "النواة %{version}"
+core.attached: "متصل بالنواة %{version}"
+core.starting: جارٍ تشغيل النواة…
+core.restarting: "جارٍ إعادة تشغيل النواة (المحاولة %{attempt})"
+core.failed: توقفت النواة
+core.stopped: النواة لا تعمل
+mode.rule: القواعد
+mode.global: شامل
+mode.direct: مباشر
+title.system_proxy_on: وكيل النظام
+start_failed.title: لم يبدأ تشغيل النواة
+start_failed.hint: تحقق من إعدادات النواة، ثم احفظها للمحاولة مرة أخرى.
+start_failed.open_settings: فتح الإعدادات
+tray.show: إظهار النافذة
+tray.system_proxy: وكيل النظام
+tray.tun: وضع TUN
+tray.profiles: ملفات التعريف
+tray.quit: إنهاء
+notice.core_not_running: النواة لا تعمل.
+notice.bad_link: "رابط لا يفهمه clash-zone: %{link}"
+notice.update_failed: "تعذّر تحديث %{name}: %{reason}"
+notice.shortcut_taken: "الاختصار %{shortcut} مستخدم بالفعل"
+notice.shortcut_failed: "تعذّر تسجيل الاختصار %{shortcut}: %{reason}"
+notice.unlock_node_busy: "لا تزال الفحوصات قيد التشغيل؛ اختر عقدة أخرى بعد انتهائها."
+notice.profile_imported: "تم استيراد %{name}"
+notice.profile_updated: "تم تحديث %{name}"
+notice.config_reloaded: تمت إعادة تحميل التكوين
+notice.dns_flushed: تم مسح ذاكرة DNS المؤقتة
+notice.fakeip_flushed: تم مسح ذاكرة Fake-IP المؤقتة
+notice.backup_exported: تم حفظ النسخة الاحتياطية
+notice.backup_restored: تمت استعادة النسخة الاحتياطية
+notice.backup_uploaded: تم رفع النسخة الاحتياطية
+notice.webdav_not_set: لم يتم إعداد خادم WebDAV.
+hotkey.toggle_window: إظهار نافذة clash-zone أو إخفاؤها
+hotkey.toggle_system_proxy: تشغيل وكيل النظام أو إيقافه
+
+# connections.yml
+connections.filter: التصفية حسب المضيف أو العملية أو السلسلة أو القاعدة
+connections.columns: الأعمدة
+connections.all: الكل
+connections.tcp: TCP
+connections.udp: UDP
+connections.count: "الاتصالات: %{count}"
+connections.reconnecting: جارٍ إعادة الاتصال…
+connections.empty: لا توجد اتصالات.
+connections.details: تفاصيل الاتصال
+connections.close: إغلاق الاتصال
+connections.close_all: إغلاق الكل
+connections.close_all_title: إغلاق جميع الاتصالات؟
+connections.close_all_body: سيُقطع كل اتصال مفتوح، وستعيد التطبيقات الاتصال من تلقاء نفسها.
+connections.cancel: إلغاء
+connections.col.host: المضيف
+connections.col.network: الشبكة
+connections.col.type: النوع
+connections.col.chains: السلاسل
+connections.col.rule: القاعدة
+connections.col.upload: الرفع
+connections.col.download: التنزيل
+connections.col.upload_speed: سرعة الرفع
+connections.col.download_speed: سرعة التنزيل
+connections.col.age: المدة
+connections.detail.host: المضيف
+connections.detail.destination: الوجهة
+connections.detail.remote_destination: الوجهة البعيدة
+connections.detail.source: المصدر
+connections.detail.network: الشبكة
+connections.detail.type: النوع
+connections.detail.inbound: المدخل
+connections.detail.process: العملية
+connections.detail.process_path: مسار العملية
+connections.detail.dns_mode: وضع DNS
+connections.detail.rule: القاعدة
+connections.detail.payload: محتوى القاعدة
+connections.detail.chains: السلاسل
+connections.detail.start: وقت البدء
+connections.detail.upload: الرفع
+connections.detail.download: التنزيل
+connections.detail.id: المعرّف
+
+# home.yml
+home.core: النواة
+home.core_state: الحالة
+home.core_running: قيد التشغيل
+home.core_attached: متصل بنواة خارجية
+home.core_starting: جارٍ التشغيل…
+home.core_restarting: "جارٍ إعادة التشغيل (المحاولة %{attempt})"
+home.core_failed: "توقفت: %{reason}"
+home.core_stopped: لا تعمل
+home.core_version: الإصدار
+home.core_memory: الذاكرة
+home.core_restart: إعادة تشغيل النواة
+home.mode: الوضع
+home.mode_hint: وضع القواعد يتبع قواعد ملف التعريف، والوضع الشامل يمرّر كل الحركة عبر مجموعة واحدة، والوضع المباشر يتجاوز الوكيل.
+home.traffic: حركة البيانات
+home.traffic_upload: الرفع
+home.traffic_download: التنزيل
+home.traffic_total: "%{total} في هذه الجلسة"
+home.traffic_waiting: في انتظار بيانات الحركة…
+home.traffic_ago: "منذ %{seconds} ثانية"
+home.range_1: 1 دقيقة
+home.range_5: 5 دقائق
+home.range_10: 10 دقائق
+home.routing: توجيه حركة البيانات
+home.system_proxy: وكيل النظام
+home.system_proxy_hint: يوجّه تطبيقات هذا الحاسوب إلى منفذ الوكيل المحلي.
+home.tun: وضع TUN
+home.tun_hint: يلتقط كل حركة البيانات عبر جهاز شبكة افتراضي. قد يتطلب صلاحيات المسؤول.
+home.profile: ملف التعريف النشط
+home.profile_updated: آخر تحديث
+home.profile_usage: الاستهلاك
+home.profile_used_of: "%{used} من %{total}"
+home.profile_used: "المستهلك: %{used}"
+home.profile_expiry: تاريخ الانتهاء
+home.profile_no_expiry: لا ينتهي
+home.profile_update: التحديث الآن
+home.profile_open: جميع ملفات التعريف
+home.profile_empty: لا يوجد ملف تعريف نشط
+home.profile_empty_hint: للبدء، استورد اشتراكًا أو ملفًا محليًا من صفحة ملفات التعريف.
+home.profile_empty_action: الانتقال إلى ملفات التعريف
+home.proxy: الوكيل الحالي
+home.proxy_group: المجموعة
+home.proxy_selected: المحدد
+home.proxy_delay: زمن الاستجابة
+home.proxy_delay_ms: "%{ms} ms"
+home.proxy_testing: جارٍ الاختبار…
+home.proxy_timeout: انتهت المهلة
+home.proxy_test: اختبار زمن الاستجابة
+home.proxy_none: لا توجد مجموعات وكلاء بعد. فعّل ملف تعريف لتحميلها.
+home.ip: عنوان IP للخروج
+home.ip_refresh: إعادة الفحص
+home.ip_empty: لم يُفحص بعد.
+home.ip_failed: "فشل الفحص: %{reason}"
+
+# logs.yml
+logs.search: البحث في السجلات
+logs.level.debug: تصحيح الأخطاء
+logs.level.info: معلومات
+logs.level.warning: تحذير
+logs.level.error: خطأ
+logs.level.silent: صامت
+logs.case_sensitive: مطابقة حالة الأحرف
+logs.whole_word: الكلمة كاملة
+logs.regex: تعبير نمطي
+logs.pause: إيقاف مؤقت
+logs.resume: استئناف
+logs.clear: مسح
+logs.empty: لا توجد سطور في السجل بعد.
+
+# profiles.yml
+profiles.url_placeholder: "رابط الاشتراك (https://…)"
+profiles.import: استيراد
+profiles.import_file: استيراد ملف
+profiles.import_file_prompt: اختر ملف تكوين YAML
+profiles.new_local: ملف تعريف محلي جديد
+profiles.update_all: تحديث الكل
+profiles.error.not_url: "أدخل رابطًا يبدأ بـ http:// أو https://."
+profiles.error.not_yaml: "ليس ملف YAML: %{name}"
+profiles.error.unreadable: "تعذّرت قراءة %{name}: %{reason}"
+profiles.error.no_name: أدخل اسمًا لملف التعريف.
+profiles.error.no_yaml: الصق YAML الخاص بملف التعريف.
+profiles.local_form.name: اسم ملف التعريف
+profiles.local_form.yaml: الصق تكوين YAML هنا
+profiles.local_form.create: إنشاء
+profiles.local_form.cancel: إلغاء
+profiles.remote: اشتراك
+profiles.local: محلي
+profiles.active: نشط
+profiles.updated: "تم التحديث %{age}"
+profiles.age.now: الآن
+profiles.age.minutes: "منذ %{count} دقيقة"
+profiles.age.hours: "منذ %{count} ساعة"
+profiles.age.days: "منذ %{count} يوم"
+profiles.update_policy: "التحديث: %{interval}"
+profiles.interval.manual: يدوي
+profiles.interval.hours: "%{hours} ساعة"
+profiles.interval.minutes: "%{minutes} دقيقة"
+profiles.usage: "استُهلك %{used} من %{total}"
+profiles.usage_unlimited: "استُهلك %{used}"
+profiles.expires: "ينتهي في %{date}"
+profiles.expired: "انتهى في %{date}"
+profiles.empty.title: لا توجد ملفات تعريف بعد
+profiles.empty.hint: "الصق رابط اشتراك في الأعلى، أو افتح رابط clash://install-config من مزوّدك، أو استورد ملف YAML."
+profiles.menu.more: إجراءات ملف التعريف
+profiles.menu.update: التحديث الآن
+profiles.menu.edit_yaml: تحرير YAML
+profiles.menu.edit_overlay: تحرير طبقة التخصيص
+profiles.menu.reload: إعادة تحميل التكوين
+profiles.menu.rename: إعادة التسمية
+profiles.menu.interval: فترة التحديث
+profiles.menu.move_up: نقل لأعلى
+profiles.menu.move_down: نقل لأسفل
+profiles.menu.delete: حذف
+profiles.rename.title: إعادة تسمية ملف التعريف
+profiles.rename.confirm: إعادة التسمية
+profiles.interval.title: فترة التحديث
+profiles.interval.hint: "كم مرة يُعاد تنزيل %{name}."
+profiles.delete.title: حذف ملف التعريف
+profiles.delete.message: "حذف %{name}؟ سيُزال تكوينه وطبقة تخصيصه من هذا الحاسوب."
+profiles.dialog.cancel: إلغاء
+
+# proxies.yml
+proxies.core_stopped: النواة لا تعمل.
+proxies.core_stopped_hint: ستظهر مجموعات الوكلاء هنا بعد تشغيل النواة.
+proxies.no_groups: لا توجد مجموعات وكلاء بعد.
+proxies.no_groups_hint: اختر ملف تعريف أو استورده لتحميل مجموعات الوكلاء الخاصة به.
+proxies.open_profiles: فتح ملفات التعريف
+proxies.no_match: لا يوجد وكلاء يطابقون عامل التصفية.
+proxies.no_match_hint: جرّب اسمًا آخر، أو امسح عامل التصفية.
+proxies.filter_placeholder: تصفية الوكلاء حسب الاسم
+proxies.sort: ترتيب الوكلاء
+proxies.sort_config: ترتيب التكوين
+proxies.sort_name: الاسم
+proxies.sort_delay: زمن الاستجابة
+proxies.test_all: اختبار الكل
+proxies.test_group: اختبار المجموعة
+proxies.unfix: إلغاء التثبيت
+proxies.group_summary: "%{name} · %{kind} · الحالي: %{now} · %{count}"
+proxies.now: "الحالي: %{name}"
+proxies.testing: جارٍ الاختبار…
+proxies.timeout: انتهت المهلة
+proxies.untested: لم يُختبر
+proxies.delay_ms: "%{ms} ms"
+proxies.providers: "مصادر الوكلاء (%{count})"
+proxies.providers_title: مصادر الوكلاء
+proxies.provider_proxies: "الوكلاء: %{count}"
+proxies.provider_updated: "آخر تحديث: %{time}"
+proxies.provider_never: لم يُحدَّث قط
+proxies.provider_traffic: "استُهلك %{used} من %{total}"
+proxies.provider_expires: "ينتهي في %{date}"
+proxies.provider_update: تحديث
+proxies.provider_healthcheck: فحص الحالة
+
+# rules.yml
+rules.search: البحث حسب المحتوى أو النوع أو الوكيل
+rules.section_rules: "القواعد (%{count})"
+rules.section_providers: "مصادر القواعد (%{count})"
+rules.index: "#"
+rules.kind: النوع
+rules.payload: المحتوى
+rules.proxy: الوكيل
+rules.hits: المطابقات
+rules.empty: لا توجد قواعد مطابقة.
+rules.no_providers: لا يحتوي ملف التعريف هذا على مصادر قواعد.
+rules.update: تحديث
+rules.update_all: تحديث الكل
+rules.rule_count: "القواعد: %{count}"
+
+# settings.yml
+settings.page.data: البيانات
+settings.page.general: عام
+settings.core.title: النواة
+settings.core.source: مصدر النواة
+settings.core.source_hint: دع clash-zone يشغّل mihomo بنفسه، أو اتصل بنواة يشغّلها طرف آخر.
+settings.core.source_managed: مُدار
+settings.core.source_attach: اتصال
+settings.core.binary: ملف mihomo التنفيذي
+settings.core.binary_hint: اتركه فارغًا لاستخدام CLASH_ZONE_MIHOMO، ثم mihomo الموجود في PATH.
+settings.core.browse: استعراض…
+settings.core.endpoint: وحدة التحكم
+settings.core.endpoint_hint: طريقة الوصول إلى وحدة تحكم النواة.
+settings.core.endpoint_unix: مقبس Unix
+settings.core.endpoint_http: HTTP
+settings.core.socket: مسار المقبس
+settings.core.socket_hint: مقبس Unix الخاص بوحدة التحكم، مثل /run/mihomo/mihomo.sock.
+settings.core.url: عنوان URL لوحدة التحكم
+settings.core.url_hint: "على سبيل المثال http://127.0.0.1:9090."
+settings.core.secret: المفتاح السري لوحدة التحكم
+settings.core.secret_hint: المفتاح السري الذي تطلبه النواة؛ اتركه فارغًا إن لم يكن لها مفتاح.
+settings.core.delivery: طريقة تسليم التكوين
+settings.core.delivery_hint: كيف يصل التكوين المُنشأ إلى النواة.
+settings.core.delivery_payload: الإرسال مع طلب إعادة التحميل
+settings.core.delivery_shared_dir: الكتابة في مجلد مشترك
+settings.core.shared_dir: المجلد المشترك
+settings.core.shared_dir_hint: مجلد يسمح به SAFE_PATHS في النواة؛ يُكتب التكوين هنا ويبقى بعد إعادة التشغيل.
+settings.core.port: المنفذ المختلط
+settings.core.port_hint: منفذ HTTP و SOCKS الذي تستمع عليه النواة.
+settings.core.unlock_port: "منفذ فحص إتاحة الخدمات"
+settings.core.unlock_port_hint: "منفذ محلي ثانٍ تفتحه النواة لتمرّ فحوص إتاحة الخدمات عبر العقدة المختارة بغضّ النظر عن القواعد."
+settings.core.allow_lan: السماح للشبكة المحلية
+settings.core.allow_lan_hint: السماح للأجهزة الأخرى على الشبكة باستخدام الوكيل.
+settings.core.ipv6: IPv6
+settings.core.ipv6_hint: السماح للنواة بتحليل الأسماء والاتصال عبر IPv6.
+settings.core.log_level: مستوى السجل
+settings.core.log_level_hint: مقدار ما تكتبه النواة في سجلها.
+settings.core.log_debug: تصحيح الأخطاء
+settings.core.log_info: معلومات
+settings.core.log_warning: تحذير
+settings.core.log_error: خطأ
+settings.core.log_silent: صامت
+settings.core.actions: إجراءات النواة
+settings.core.restart: إعادة تشغيل النواة
+settings.core.flush_dns: مسح ذاكرة DNS المؤقتة
+settings.core.flush_fakeip: مسح ذاكرة Fake-IP المؤقتة
+settings.tun.title: TUN ووحدة التحكم الخارجية
+settings.tun.enable: وضع TUN
+settings.tun.enable_hint: توجيه كل حركة البيانات عبر واجهة شبكة افتراضية. قد يتطلب صلاحيات خاصة.
+settings.tun.attach_only_hint: على macOS يحتاج TUN إلى نواة تعمل بصلاحيات root. اجعل مصدر النواة «اتصال» واتصل بنواة كهذه.
+settings.tun.stack: مكدس TUN
+settings.tun.stack_hint: مكدس الشبكة الذي يستخدمه جهاز TUN.
+settings.tun.stack_system: System
+settings.tun.stack_gvisor: gVisor
+settings.tun.stack_mixed: Mixed
+settings.tun.auto_route: التوجيه التلقائي
+settings.tun.auto_route_hint: إعداد المسارات التي ترسل حركة البيانات إلى جهاز TUN.
+settings.tun.auto_detect: اكتشاف الواجهة تلقائيًا
+settings.tun.auto_detect_hint: اختيار واجهة الشبكة الصادرة تلقائيًا.
+settings.tun.dns_hijack: اختطاف DNS
+settings.tun.dns_hijack_hint: "عنوان واحد في كل سطر، مثل any:53. لا يُستخدم إلا ما دام الملف الشخصي يفعّل DNS؛ وإلا فلن يُعترض أي شيء."
+settings.tun.tcp: عنوان وحدة تحكم TCP
+settings.tun.tcp_hint: "للوحات التحكم الخارجية، مثل 127.0.0.1:9090. اتركه فارغًا لتعطيله."
+settings.tun.secret: المفتاح السري لوحدة تحكم TCP
+settings.tun.secret_hint: يجب أن ترسل لوحات التحكم هذا المفتاح. اتركه فارغًا لعدم استخدام مفتاح.
+settings.network.title: الشبكة
+settings.network.system_proxy: وكيل النظام
+settings.network.system_proxy_hint: توجيه إعدادات الوكيل في سطح المكتب إلى النواة.
+settings.network.bypass: قائمة الاستثناء
+settings.network.bypass_hint: المضيفات والشبكات التي تتجاوز الوكيل، واحد في كل سطر.
+settings.network.exit_ip: "إظهار عنوان IP الخارجي"
+settings.network.exit_ip_hint: "ما دامت الصفحة الرئيسية مفتوحة، تستعلم كل 5 دقائق عبر الوكيل من خدمات عامة عن عنوان IP وموقعك."
+settings.subscriptions.title: الاشتراكات
+settings.subscriptions.user_agent: User-Agent
+settings.subscriptions.user_agent_hint: يُرسل عند تنزيل اشتراك؛ ويختار المزوّدون صيغة التكوين بناءً عليه.
+settings.subscriptions.update_minutes: فترة التحديث الافتراضية
+settings.subscriptions.update_minutes_hint: بالدقائق، للاشتراكات الجديدة التي لا تحدد فترتها الخاصة.
+settings.shortcuts.title: اختصارات لوحة المفاتيح
+settings.shortcuts.toggle_window: إظهار النافذة أو إخفاؤها
+settings.shortcuts.toggle_system_proxy: تشغيل وكيل النظام أو إيقافه
+settings.shortcuts.hint: مفاتيح مثل Ctrl+Alt+P، تعمل في كل مكان. اتركه فارغًا لعدم التعيين. في Wayland يطلب سطح المكتب تأكيدها.
+settings.appearance.title: المظهر
+settings.appearance.theme: السمة
+settings.appearance.theme_hint: فاتح أو داكن أو مطابق لسطح المكتب.
+settings.appearance.theme_system: اتباع النظام
+settings.appearance.theme_light: فاتح
+settings.appearance.theme_dark: داكن
+settings.appearance.palette: الألوان
+settings.appearance.palette_hint: نظام ألوان الواجهة.
+settings.appearance.palette_slate: أزرق ورمادي
+settings.appearance.palette_clay: مرجاني ورملي
+settings.appearance.accent: لون التمييز
+settings.appearance.accent_hint: لون الأزرار والعناصر المميزة.
+settings.appearance.accent_reset: إعادة تعيين
+settings.appearance.font: الخط
+settings.appearance.font_hint: عائلة خط الواجهة.
+settings.appearance.default: الافتراضي
+settings.appearance.language: اللغة
+settings.appearance.language_hint: لغة الواجهة.
+settings.appearance.language_system: اتباع النظام
+settings.appearance.close_to_tray: الإغلاق إلى علبة النظام
+settings.appearance.close_to_tray_hint: عند إغلاق النافذة يستمر التطبيق في العمل من علبة النظام.
+settings.login.title: التشغيل عند تسجيل الدخول
+settings.login.autostart: التشغيل عند تسجيل الدخول
+settings.login.autostart_hint: تشغيل clash-zone عند تسجيل الدخول إلى سطح المكتب.
+settings.backup.title: النسخ الاحتياطي
+settings.backup.url: عنوان WebDAV
+settings.backup.url_hint: المجلد الذي يحفظ النسخ الاحتياطية. اتركه فارغًا لتعطيل WebDAV.
+settings.backup.username: اسم المستخدم
+settings.backup.username_hint: حساب WebDAV.
+settings.backup.secret: كلمة المرور
+settings.backup.secret_hint: كلمة مرور حساب WebDAV.
+settings.backup.schedule: النسخ الاحتياطي المجدول
+settings.backup.schedule_hint: رفع نسخة احتياطية إلى الخادم تلقائيًا أثناء عمل التطبيق.
+settings.backup.schedule_off: معطّل
+settings.backup.schedule_daily: يوميًا
+settings.backup.schedule_weekly: أسبوعيًا
+settings.backup.actions: إجراءات النسخ الاحتياطي
+settings.backup.upload: الرفع الآن
+settings.backup.export: تصدير إلى ملف…
+settings.backup.import: استيراد من ملف…
+settings.backup.import_title: استيراد هذه النسخة الاحتياطية؟
+settings.backup.import_body: يستبدل الاستيراد إعداداتك وملفات تعريفك الحالية بتلك الموجودة في الملف.
+settings.backup.restore: استعادة
+settings.backup.restore_title: استعادة هذه النسخة الاحتياطية؟
+settings.backup.restore_body: "تستبدل استعادة %{name} إعداداتك وملفات تعريفك الحالية."
+settings.backup.delete: حذف
+settings.backup.delete_title: حذف هذه النسخة الاحتياطية؟
+settings.backup.delete_body: "سيُحذف %{name} من الخادم."
+settings.backup.none: لا توجد نسخ احتياطية على الخادم.
+settings.about.title: حول
+settings.about.app_version: إصدار clash-zone
+settings.about.core_version: إصدار النواة
+settings.about.core_unknown: لا تعمل
+
+# unlock.yml
+unlock.hint: "مع توجيه النواة نفسها، يزور كل فحص الخدمة كما تسير حركة المرور الآن، وفق الوضع والقواعد. اختيار عقدة يمرّر الفحوص وحدها عبرها مهما كانت القواعد، وتبقى مجموعاتك كما هي."
+unlock.through: "عبر: %{route}"
+unlock.core_routing: "توجيه النواة نفسها"
+unlock.core_off: شغّل النواة لإجراء الفحوص.
+unlock.check_all: فحص الكل
+unlock.check: فحص
+unlock.not_checked: لم يُفحص بعد
+unlock.unlocked: متاح
+unlock.unlocked_in: "متاح (%{region})"
+unlock.partial: متاح جزئيًا
+unlock.partial_in: "متاح جزئيًا (%{region})"
+unlock.blocked: محظور
+unlock.unavailable: تعذّر التحديد
+unlock.checked_at: "فُحص في %{time}"
+unlock.netflix: Netflix
+unlock.disney_plus: Disney+
+unlock.youtube_premium: YouTube Premium
+unlock.spotify: Spotify
+unlock.chatgpt: ChatGPT
+unlock.gemini: Gemini
+unlock.prime_video: Prime Video
+unlock.tiktok: TikTok
+unlock.bilibili_hk: Bilibili (هونغ كونغ)
+unlock.bilibili_tw: Bilibili (تايوان)

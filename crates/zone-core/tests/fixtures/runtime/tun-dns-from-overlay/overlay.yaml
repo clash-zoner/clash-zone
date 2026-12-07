@@ -1,0 +1,5 @@
+override:
+  dns:
+    enable: true
+    nameserver:
+      - 10.0.0.53

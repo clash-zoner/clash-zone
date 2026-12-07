@@ -1,0 +1,93 @@
+[workspace]
+resolver = "3"
+members = ["crates/clash-zone", "crates/mihomo-client", "crates/zone-core", "crates/zone-gui", "xtask"]
+# The headless crates, so a bare `cargo test` skips the GPUI build; `--workspace` runs everything.
+default-members = ["crates/mihomo-client", "crates/zone-core", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+mihomo-client = { path = "crates/mihomo-client" }
+zone-core = { path = "crates/zone-core" }
+zone-gui = { path = "crates/zone-gui" }
+
+dirs = "6.0"
+ashpd = "0.13"
+futures-util = "0.3"
+global-hotkey = "0.8"
+gpui-kit = "=0.11.0"
+ksni = "0.3"
+httpdate = "1.0"
+libc = "0.2"
+nix = { version = "0.31", default-features = false, features = ["fs", "signal", "socket", "user"] }
+# AppKit bindings for the macOS status item; versions match what GPUI already locks.
+objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+  "std",
+  "objc2-core-foundation",
+  "NSApplication",
+  "NSButton",
+  "NSCell",
+  "NSControl",
+  "NSImage",
+  "NSMenu",
+  "NSMenuItem",
+  "NSResponder",
+  "NSStatusBar",
+  "NSStatusBarButton",
+  "NSStatusItem",
+  "NSView",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+  "std",
+  "NSString",
+] }
+percent-encoding = "2.3"
+proptest = "1.12"
+quick-xml = { version = "0.41", features = ["serialize"] }
+rust-i18n = "4.2.4"
+reqwest = { version = "0.13.5", default-features = false, features = [
+  "json",
+  "query",
+  "rustls",
+] }
+# The same crypto provider and verifier reqwest uses, for the controller's WebSocket streams.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+rustls-platform-verifier = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml_ng = "0.10"
+tempfile = "3.27"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+tokio-tungstenite = "0.28"
+toml = "1.1"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+url = "2.5"
+base64 = "0.23"
+getrandom = "0.4"
+zip = { version = "9.9", default-features = false, features = [
+  "deflate-flate2-zlib-rs",
+] }
+
+[workspace.lints.rust]
+# `deny`, not `forbid`: `forbid` cannot be lifted, and the macOS status item
+# (`zone-gui/src/menu_bar/mac.rs`) must call AppKit through `unsafe` objc2 APIs.
+# That module alone allows it; unsafe code anywhere else is still a compile error.
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+# A desktop app ships one binary: smaller and faster beats build time here. Fat LTO against
+# thin: 50.0 MB instead of 53.9 MB on disk, 6 MB less RSS at Home idle, a 14 instead of 11 minute
+# build.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

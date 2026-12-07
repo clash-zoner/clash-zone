@@ -1,0 +1,164 @@
+_version: 2
+
+home.core:
+  en: Core
+  zh-CN: 内核
+home.core_state:
+  en: State
+  zh-CN: 状态
+home.core_running:
+  en: Running
+  zh-CN: 运行中
+home.core_attached:
+  en: Attached to an external core
+  zh-CN: 已连接外部内核
+home.core_starting:
+  en: Starting…
+  zh-CN: 启动中…
+home.core_restarting:
+  en: "Restarting (attempt %{attempt})"
+  zh-CN: "重启中（第 %{attempt} 次）"
+home.core_failed:
+  en: "Stopped: %{reason}"
+  zh-CN: "已停止：%{reason}"
+home.core_stopped:
+  en: Not running
+  zh-CN: 未运行
+home.core_version:
+  en: Version
+  zh-CN: 版本
+home.core_memory:
+  en: Memory
+  zh-CN: 内存占用
+home.core_restart:
+  en: Restart core
+  zh-CN: 重启内核
+
+home.mode:
+  en: Mode
+  zh-CN: 模式
+home.mode_hint:
+  en: Rule follows the profile's rules, Global sends everything through one group, and Direct skips the proxy.
+  zh-CN: 规则模式按配置中的规则分流，全局模式让所有流量走同一个策略组，直连模式不经过代理。
+
+home.traffic:
+  en: Traffic
+  zh-CN: 流量
+home.traffic_upload:
+  en: Upload
+  zh-CN: 上传
+home.traffic_download:
+  en: Download
+  zh-CN: 下载
+home.traffic_total:
+  en: "%{total} this session"
+  zh-CN: "本次共 %{total}"
+home.traffic_waiting:
+  en: Waiting for traffic data…
+  zh-CN: 等待流量数据…
+home.traffic_ago:
+  en: "%{seconds} s ago"
+  zh-CN: "%{seconds} 秒前"
+home.range_1:
+  en: 1 min
+  zh-CN: 1 分钟
+home.range_5:
+  en: 5 min
+  zh-CN: 5 分钟
+home.range_10:
+  en: 10 min
+  zh-CN: 10 分钟
+
+home.routing:
+  en: Routing
+  zh-CN: 流量接管
+home.system_proxy:
+  en: System proxy
+  zh-CN: 系统代理
+home.system_proxy_hint:
+  en: Point this computer's apps at the local proxy port.
+  zh-CN: 让本机应用通过本地代理端口上网。
+home.tun:
+  en: TUN mode
+  zh-CN: TUN 模式
+home.tun_hint:
+  en: Capture all traffic with a virtual network device. May need administrator rights.
+  zh-CN: 通过虚拟网卡接管全部流量，可能需要管理员权限。
+
+home.profile:
+  en: Active profile
+  zh-CN: 当前配置
+home.profile_updated:
+  en: Updated
+  zh-CN: 更新于
+home.profile_usage:
+  en: Usage
+  zh-CN: 流量用量
+home.profile_used_of:
+  en: "%{used} of %{total}"
+  zh-CN: "已用 %{used} / 共 %{total}"
+home.profile_used:
+  en: "%{used} used"
+  zh-CN: "已用 %{used}"
+home.profile_expiry:
+  en: Expires
+  zh-CN: 到期时间
+home.profile_no_expiry:
+  en: Never
+  zh-CN: 长期有效
+home.profile_update:
+  en: Update now
+  zh-CN: 立即更新
+home.profile_open:
+  en: All profiles
+  zh-CN: 全部配置
+home.profile_empty:
+  en: No active profile
+  zh-CN: 尚未启用配置
+home.profile_empty_hint:
+  en: Import a subscription or a local file on the Profiles page to get started.
+  zh-CN: 请到「配置」页面导入订阅或本地文件。
+home.profile_empty_action:
+  en: Go to Profiles
+  zh-CN: 前往配置
+
+home.proxy:
+  en: Current proxy
+  zh-CN: 当前代理
+home.proxy_group:
+  en: Group
+  zh-CN: 策略组
+home.proxy_selected:
+  en: Selected
+  zh-CN: 当前节点
+home.proxy_delay:
+  en: Delay
+  zh-CN: 延迟
+home.proxy_delay_ms:
+  en: "%{ms} ms"
+  zh-CN: "%{ms} ms"
+home.proxy_testing:
+  en: Testing…
+  zh-CN: 测试中…
+home.proxy_timeout:
+  en: Timed out
+  zh-CN: 超时
+home.proxy_test:
+  en: Test delay
+  zh-CN: 测试延迟
+home.proxy_none:
+  en: No proxy groups yet. Activate a profile to load them.
+  zh-CN: 暂无策略组，请先启用一份配置。
+
+home.ip:
+  en: Exit IP
+  zh-CN: 出口 IP
+home.ip_refresh:
+  en: Look up again
+  zh-CN: 重新检测
+home.ip_empty:
+  en: Not looked up yet.
+  zh-CN: 尚未检测。
+home.ip_failed:
+  en: "Lookup failed: %{reason}"
+  zh-CN: "检测失败：%{reason}"

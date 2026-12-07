@@ -1,0 +1,41 @@
+_version: 2
+
+rules.search:
+  en: Search by payload, type or proxy
+  zh-CN: 按内容、类型或代理搜索
+rules.section_rules:
+  en: "Rules (%{count})"
+  zh-CN: "规则（%{count}）"
+rules.section_providers:
+  en: "Providers (%{count})"
+  zh-CN: "规则集（%{count}）"
+rules.index:
+  en: "#"
+  zh-CN: "#"
+rules.kind:
+  en: Type
+  zh-CN: 类型
+rules.payload:
+  en: Payload
+  zh-CN: 内容
+rules.proxy:
+  en: Proxy
+  zh-CN: 代理
+rules.hits:
+  en: Hits
+  zh-CN: 命中
+rules.empty:
+  en: No rules match.
+  zh-CN: 没有匹配的规则。
+rules.no_providers:
+  en: This profile has no rule providers.
+  zh-CN: 当前配置没有规则集。
+rules.update:
+  en: Update
+  zh-CN: 更新
+rules.update_all:
+  en: Update all
+  zh-CN: 全部更新
+rules.rule_count:
+  en: "%{count} rules"
+  zh-CN: "%{count} 条规则"

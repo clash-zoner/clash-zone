@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Clash Zone
+GenericName=Proxy Client
+Comment=A native desktop client for the mihomo proxy core
+Exec=clash-zone %u
+Icon=io.github.clash_zoner.ClashZone
+Terminal=false
+Categories=Network;
+Keywords=Proxy;Clash;Mihomo;
+MimeType=x-scheme-handler/clash;x-scheme-handler/clash-zone;
+StartupWMClass=io.github.clash_zoner.ClashZone

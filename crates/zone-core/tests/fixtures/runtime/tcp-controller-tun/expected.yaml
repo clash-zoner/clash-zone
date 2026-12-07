@@ -1,0 +1,25 @@
+mixed-port: 7890
+allow-lan: true
+mode: global
+log-level: warning
+ipv6: true
+external-controller-unix: /zone-home/core/mihomo.sock
+external-controller: 127.0.0.1:9090
+secret: s3cret
+tun:
+  enable: true
+  stack: system
+  auto-route: true
+  auto-detect-interface: true
+  device: utun9
+  strict-route: true
+  mtu: 1400
+  dns-hijack: []
+proxies:
+  - { name: a, type: ss, server: a.example.com, port: 8388, cipher: aes-128-gcm, password: pw }
+rules:
+  - MATCH,a
+proxy-groups:
+  - { name: clash-zone-unlock, type: select, include-all: true, hidden: true }
+listeners:
+  - { name: clash-zone-unlock, type: mixed, listen: 127.0.0.1, port: 7889, proxy: clash-zone-unlock, users: [] }
