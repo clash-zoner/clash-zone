@@ -80,11 +80,14 @@ pub enum CoreDownloadError {
     Io(#[from] io::Error),
 }
 
-/// How far a download has come: the bytes received, of `total` where the server said.
+/// How far a download has come.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Progress {
-    pub received: u64,
-    pub total: Option<u64>,
+pub enum Progress {
+    /// The bytes received, of `total` where the server or GitHub's API said.
+    Receiving { received: u64, total: Option<u64> },
+    /// All of it came, whether its size was known or not: it is being checked and unpacked, and
+    /// the core in it run with `-v` and `-t`.
+    Checking,
 }
 
 /// The asset of a release that runs on this machine, and what GitHub's API lists for it.

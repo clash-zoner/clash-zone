@@ -331,17 +331,17 @@ async fn fetch(
         .map_err(|error| error.to_string())?;
     // A step is a percent, or a MiB when the size is unknown: the window redraws for each.
     let shown = Cell::new(None);
-    let progress = move |DownloadProgress { received, total }: DownloadProgress| {
-        let step = match total {
-            Some(total @ 1..) => received * 100 / total,
-            Some(0) | None => received / (1024 * 1024),
-        };
-        if shown.replace(Some(step)) != Some(step) {
-            state(DownloadState::Downloading { received, total });
+    let progress = move |progress| match progress {
+        DownloadProgress::Receiving { received, total } => {
+            let step = match total {
+                Some(total @ 1..) => received * 100 / total,
+                Some(0) | None => received / (1024 * 1024),
+            };
+            if shown.replace(Some(step)) != Some(step) {
+                state(DownloadState::Downloading { received, total });
+            }
         }
-        if total == Some(received) {
-            state(DownloadState::Verifying);
-        }
+        DownloadProgress::Checking => state(DownloadState::Verifying),
     };
     download_core(source, paths, &release, progress)
         .await
