@@ -1,13 +1,27 @@
-//! Where a core download goes: GitHub or the mirror the user set, and the proxy on the way.
+//! Where a core download goes: GitHub or the mirror the user set, and the hops on the way, the
+//! proxy the user set or else directly, then through the running core's mixed port.
 
+use std::time::Duration;
+
+use reqwest::Response;
 use url::Url;
 
 use super::CoreDownloadError;
+use crate::{FetchRoute, error_chain::error_chain, http::Hop, settings::CoreDownloadSettings};
 
 /// What a mirror template's `{path}` stands for: the part of a GitHub URL after its root.
 const PATH: &str = "{path}";
 /// GitHub's root, whose URLs a mirror rewrites.
-pub(super) const GITHUB: &str = "https://github.com/";
+const GITHUB: &str = "https://github.com/";
+/// GitHub's API, which lists a release's digests and which no prefix mirror serves.
+const API: &str = "https://api.github.com/";
+/// Sent with every request: GitHub's API refuses requests without one.
+const USER_AGENT: &str = "clash-zone";
+/// How long a hop may take to connect, so that a GitHub that is blocked falls through to the next
+/// hop this soon rather than after a whole download's timeout.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a response may go without a byte.
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// `core.download.mirror`: where GitHub's downloads go instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,17 +43,16 @@ impl DownloadMirror {
             true => Self::Template(text.to_owned()),
             false => Self::Prefix(text.to_owned()),
         };
-        let github = Url::parse(GITHUB).map_err(|_| CoreDownloadError::InvalidMirror)?;
         mirror
             .url(
-                &github,
+                &Url::parse(GITHUB)?,
                 "MetaCubeX/mihomo/releases/latest/download/version.txt",
             )
             .map(|_| mirror)
     }
 
     /// `path` on GitHub, whose root is `github`, through this mirror.
-    pub(super) fn url(&self, github: &Url, path: &str) -> Result<Url, CoreDownloadError> {
+    fn url(&self, github: &Url, path: &str) -> Result<Url, CoreDownloadError> {
         let text = match self {
             Self::Prefix(prefix) => format!("{}/{github}{path}", prefix.trim_end_matches('/')),
             Self::Template(template) => template.replace(PATH, path),
@@ -68,6 +81,147 @@ impl DownloadProxy {
             })
             .map(Self)
             .ok_or(CoreDownloadError::InvalidProxy)
+    }
+}
+
+/// The most a download may take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Limits {
+    /// The `.gz` as it comes in.
+    pub download: u64,
+    /// The core it unpacks to.
+    pub core: u64,
+}
+
+impl Limits {
+    /// A core is about 25 MiB packed and 40 MiB unpacked.
+    const CORE: Self = Self {
+        download: 64 * 1024 * 1024,
+        core: 128 * 1024 * 1024,
+    };
+}
+
+/// Where one core download goes and the way there, as the settings had them when it started.
+#[derive(Debug, Clone)]
+pub struct Source {
+    mirror: Option<DownloadMirror>,
+    /// Tried in order for each request, until one answers.
+    hops: Vec<Hop>,
+    github: Url,
+    api: Url,
+    pub(super) limits: Limits,
+}
+
+impl Source {
+    /// The way `settings` set: GitHub or their mirror, through their proxy, or along `route`
+    /// when they set none, which is directly and then through the running core's mixed port.
+    pub fn new(
+        settings: &CoreDownloadSettings,
+        route: FetchRoute,
+    ) -> Result<Self, CoreDownloadError> {
+        let set = |value: &Option<String>| {
+            value
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+        };
+        let mirror = set(&settings.mirror)
+            .as_deref()
+            .map(DownloadMirror::parse)
+            .transpose()?;
+        let hops = match set(&settings.proxy)
+            .as_deref()
+            .map(DownloadProxy::parse)
+            .transpose()?
+        {
+            Some(DownloadProxy(proxy)) => vec![Hop::Proxy(proxy.to_string())],
+            None => match route {
+                FetchRoute::Direct => vec![Hop::Direct],
+                FetchRoute::ThenViaMixedPort(address) => {
+                    vec![Hop::Direct, Hop::Proxy(address.http_url())]
+                }
+            },
+        };
+        Ok(Self {
+            mirror,
+            hops,
+            github: Url::parse(GITHUB)?,
+            api: Url::parse(API)?,
+            limits: Limits::CORE,
+        })
+    }
+
+    /// This source with GitHub and its API at `github` and `api`, and `limits`.
+    #[cfg(test)]
+    pub(super) fn at(self, github: &str, api: &str, limits: Limits) -> Self {
+        Self {
+            github: Url::parse(github).unwrap(),
+            api: Url::parse(api).unwrap(),
+            limits,
+            ..self
+        }
+    }
+
+    /// `path` on GitHub, such as `MetaCubeX/mihomo/releases/…`, through the mirror.
+    pub(super) fn github(&self, path: &str) -> Result<Url, CoreDownloadError> {
+        match &self.mirror {
+            Some(mirror) => mirror.url(&self.github, path),
+            None => Ok(self.github.join(path)?),
+        }
+    }
+
+    /// `path` on GitHub's API, which no mirror stands in for.
+    pub(super) fn api(&self, path: &str) -> Result<Url, CoreDownloadError> {
+        Ok(self.api.join(path)?)
+    }
+
+    /// The answer to a GET of `url` from the first hop that gets a successful one. A hop that
+    /// fails to connect, times out or gets an error status passes it on to the next; the error
+    /// says how each failed.
+    pub(super) async fn get(&self, url: &Url) -> Result<Response, CoreDownloadError> {
+        let mut failures = Vec::new();
+        for hop in &self.hops {
+            let answer = async {
+                let response = hop
+                    .client()?
+                    .user_agent(USER_AGENT)
+                    .connect_timeout(CONNECT_TIMEOUT)
+                    .read_timeout(READ_TIMEOUT)
+                    .build()?
+                    .get(url.clone())
+                    .send()
+                    .await?;
+                response.error_for_status()
+            }
+            .await;
+            match answer {
+                Ok(response) => return Ok(response),
+                Err(error) => {
+                    let way = match hop {
+                        Hop::Direct => "directly".to_owned(),
+                        // Only the host and port: the URL may hold the proxy's password.
+                        Hop::Proxy(proxy) => Url::parse(proxy).map_or_else(
+                            |_| "through the proxy".to_owned(),
+                            |proxy| {
+                                format!(
+                                    "through {}:{}",
+                                    proxy.host_str().unwrap_or_default(),
+                                    proxy.port_or_known_default().unwrap_or_default()
+                                )
+                            },
+                        ),
+                    };
+                    let reason = error_chain(&error.without_url());
+                    tracing::warn!(host = url.host_str(), way, "{reason}");
+                    failures.push(format!("{way}: {reason}"));
+                }
+            }
+        }
+        Err(CoreDownloadError::Unreachable {
+            host: url.host_str().unwrap_or_default().to_owned(),
+            failures: failures.join("; "),
+        })
     }
 }
 
