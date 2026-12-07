@@ -94,6 +94,11 @@ A second launch hands its request to the running app: `clash-zone --toggle-windo
 ## Known limits
 
 - Arabic and Persian are translated but laid out left to right; the pages are not mirrored.
+- On Linux, Chinese, Japanese and Korean text is drawn hairline-thin when the only CJK font
+  installed is a variable one, such as nixpkgs' `noto-fonts-cjk-sans`: GPUI's text renderer draws
+  a variable font at its default weight, which for Noto Sans CJK is Thin. The static build,
+  `noto-fonts-cjk-sans-static` on NixOS, installed in place of the variable one rather than beside
+  it, draws every weight as it should.
 - GNOME shows no tray icon without a StatusNotifier host such as the AppIndicator extension; the
   window and the shortcuts still work.
 - The KDE system-proxy backend and everything macOS-specific are tested only against recorded
