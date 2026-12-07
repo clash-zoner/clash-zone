@@ -22,6 +22,9 @@ title.system_proxy_on: System-Proxy
 start_failed.title: Der Kern konnte nicht starten
 start_failed.hint: Kerneinstellungen prüfen und speichern, um es erneut zu versuchen.
 start_failed.open_settings: Einstellungen öffnen
+start_failed.download_hint: "Es wurde kein Kern gefunden. Den neuesten von GitHub herunterladen; Spiegel und Proxy dafür stehen in den Einstellungen."
+start_failed.download: "mihomo %{version} herunterladen"
+start_failed.download_any: "mihomo herunterladen"
 tray.show: Fenster anzeigen
 tray.system_proxy: System-Proxy
 tray.tun: TUN-Modus
@@ -304,6 +307,32 @@ settings.core.actions: Kernaktionen
 settings.core.restart: Kern neu starten
 settings.core.flush_dns: DNS-Cache leeren
 settings.core.flush_fakeip: Fake-IP-Cache leeren
+settings.core.in_use: "Verwendeter Kern"
+settings.core.installed_core: "Installierter Kern, %{version}"
+settings.core.downloaded_core: "Heruntergeladener Kern %{version}"
+settings.core.chosen_core: "Die unten festgelegte mihomo-Programmdatei"
+settings.core.no_core: "Kein installierter Kern gefunden"
+settings.core.version_unknown: "Version unbekannt"
+settings.core.latest: "Neueste Version: %{version}"
+settings.core.download: "Neuesten Kern herunterladen"
+settings.core.check_update: "Nach Aktualisierung suchen"
+settings.core.update_copy: "Heruntergeladene Kopie aktualisieren"
+settings.core.use_installed: "Installierten Kern verwenden"
+settings.core.checking: "Neueste Version wird gesucht …"
+settings.core.downloading: "Kern wird heruntergeladen: %{progress}"
+settings.core.verifying: "Download wird geprüft …"
+settings.core.unverified: "Die Prüfsumme von GitHub konnte nicht abgerufen werden, daher lässt sich %{version} nicht prüfen. Trotzdem installieren?"
+settings.core.install_anyway: "Trotzdem installieren"
+settings.core.cancel: "Abbrechen"
+settings.core.installed: "%{version} installiert."
+settings.core.up_to_date: "%{version} ist die neueste Version."
+settings.core.download_failed: "Download fehlgeschlagen: %{reason}"
+settings.core.mirror: "Download-Spiegel"
+settings.core.mirror_hint: "Wohin GitHubs Downloads stattdessen gehen: ein Präfix wie https://gh-proxy.org/ oder eine URL mit {path}. Ein Spiegel liefert ein Programm, das die App ausführt, daher nur einen vertrauenswürdigen verwenden."
+settings.core.proxy: "Download-Proxy"
+settings.core.proxy_hint: "Ein http://- oder socks5://-Proxy mit Host und Port. Leer: direkt, danach über den laufenden Kern."
+settings.core.tun_title: "TUN-Modus"
+settings.core.tun_note: "TUN braucht den Kern des Systems, der die Netzwerkrechte hat; der heruntergeladene Kern kann das TUN-Gerät nicht öffnen."
 settings.tun.title: TUN und externer Controller
 settings.tun.enable: TUN-Modus
 settings.tun.enable_hint: Den gesamten Verkehr über eine virtuelle Netzwerkschnittstelle leiten. Erfordert eventuell erweiterte Rechte.

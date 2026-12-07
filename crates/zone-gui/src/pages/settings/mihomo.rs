@@ -6,10 +6,13 @@
 //! and only once it is complete, so choosing "Attach" before typing an endpoint does not try to
 //! attach to nothing; the controls hold the unfinished form meanwhile.
 
+mod download;
+
 use std::{num::NonZeroU16, path::PathBuf};
 
 use gpui_kit::{
     AnyElement, App, Context, PathPromptOptions,
+    base::TestSupportExt as _,
     component::{StyledExt as _, button::Button},
     div,
     prelude::*,
@@ -19,11 +22,12 @@ use mihomo_client::LogLevel;
 use rust_i18n::t;
 use zone_core::{AttachEndpoint, ConfigDelivery, CoreSource, Settings, Switch};
 
+pub use self::download::offer as download_offer;
 use super::widgets::{
     Binder, Choice, Invalid, Kind, Pick, Text, field_row, pick_row, picked, save, section, setting,
     switch_row, titled, toggled,
 };
-use crate::{app::AppView, bridge::Command};
+use crate::{app::AppView, bridge::Command, store::Store};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SourceKind {
@@ -55,6 +59,7 @@ pub struct Controls {
     port: Text,
     unlock_port: Text,
     log_level: Pick<LogLevel>,
+    download: download::Controls,
 }
 
 /// The source the controls describe, or `None` while it is unfinished.
@@ -104,6 +109,7 @@ fn commit_source(view: &mut AppView, cx: &mut Context<AppView>) {
 impl Controls {
     pub fn new(binder: &mut Binder) -> Self {
         Self {
+            download: download::Controls::new(binder),
             source: binder.pick(
                 vec![
                     Choice::named("settings.core.source_managed", SourceKind::Managed),
@@ -266,21 +272,37 @@ impl Controls {
     }
 }
 
-pub fn render(controls: &Controls, settings: &Settings, cx: &Context<AppView>) -> AnyElement {
+pub fn render(
+    controls: &Controls,
+    settings: &Settings,
+    store: &Store,
+    cx: &Context<AppView>,
+) -> AnyElement {
     let source_rows = match picked(&controls.source, cx).unwrap_or(SourceKind::Managed) {
-        // The binary to run, typed or picked in the system's file dialog.
-        SourceKind::Managed => vec![setting(
+        // The binary to run, typed or picked in the system's file dialog; the app's own download
+        // is shown by name, not by its path in the app's home. Then the download's rows.
+        SourceKind::Managed => [setting(
             t!("settings.core.binary"),
             t!("settings.core.binary_hint"),
             div()
                 .h_flex()
                 .gap_2()
                 .child(
-                    div().w(px(260.)).child(
-                        controls
-                            .binary
-                            .render("settings-core-binary", t!("settings.core.binary")),
-                    ),
+                    div()
+                        .w(px(260.))
+                        .child(match download::downloaded_binary(settings, store) {
+                            Some(name) => div()
+                                .id("settings-core-binary-downloaded")
+                                .test_support()
+                                .accessibility_id("settings-core-binary-downloaded")
+                                .aria_label(name.clone())
+                                .text_sm()
+                                .child(name)
+                                .into_any_element(),
+                            None => controls
+                                .binary
+                                .render("settings-core-binary", t!("settings.core.binary")),
+                        }),
                 )
                 .child(
                     Button::new("settings-core-browse")
@@ -313,7 +335,10 @@ pub fn render(controls: &Controls, settings: &Settings, cx: &Context<AppView>) -
                         })),
                 ),
             cx,
-        )],
+        )]
+        .into_iter()
+        .chain(download::rows(&controls.download, settings, store, cx))
+        .collect::<Vec<_>>(),
         SourceKind::Attach => {
             let endpoint = picked(&controls.endpoint, cx).unwrap_or(EndpointKind::Unix);
             let delivery = picked(&controls.delivery, cx).unwrap_or(DeliveryKind::Payload);

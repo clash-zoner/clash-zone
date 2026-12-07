@@ -39,7 +39,6 @@ pub enum Data {
 
 /// What a core download does once it is installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(dead_code, reason = "the Core settings send it, in the next change")]
 pub enum Afterwards {
     /// Run it, and name it in the settings from now on.
     UseIt,
@@ -106,13 +105,6 @@ pub enum DelayTarget {
 
 /// Requests from the window to the worker.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the window sends the core download's, in the next change"
-    )
-)]
 pub enum Command {
     Refresh(Data),
     Watch(Feed, Switch),

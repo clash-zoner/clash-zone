@@ -25,7 +25,7 @@ fn prepare(ui: &mut Ui) {
 /// Open `subpage` of the settings page through the sidebar's settings menu, with `settings` as the
 /// worker reported them, after the core's state as the worker does, and forget what opening it
 /// asked for.
-fn open(ui: &mut Ui, settings: &Settings, subpage: &str) {
+pub(super) fn open(ui: &mut Ui, settings: &Settings, subpage: &str) {
     prepare(ui);
     ui.receive(Event::Core(CoreState::Stopped));
     ui.receive(Event::Settings(Box::new(settings.clone())));
@@ -54,7 +54,7 @@ fn applied(ui: &mut Ui, save: Command) -> Settings {
 }
 
 /// The one command the page sent, which must be a save.
-fn saved(ui: &mut Ui) -> Settings {
+pub(super) fn saved(ui: &mut Ui) -> Settings {
     match <[Command; 1]>::try_from(ui.sent()) {
         Ok([save]) => applied(ui, save),
         Err(sent) => panic!("expected one SaveSettings, got {sent:?}"),
@@ -70,7 +70,7 @@ fn choose(ui: &mut Ui, select: &str, keys: &[&str]) {
 }
 
 /// Replace a field's text and commit it with Enter.
-fn enter(ui: &mut Ui, field: &str, text: &str) {
+pub(super) fn enter(ui: &mut Ui, field: &str, text: &str) {
     ui.retype(field, text);
     ui.press("enter");
 }
@@ -104,7 +104,7 @@ fn saved_server(ui: &mut Ui) -> Settings {
 }
 
 #[gpui_kit::test]
-fn opening_asks_for_the_backups_and_the_login_entry(cx: &mut TestAppContext) {
+fn opening_asks_for_the_backups_the_login_entry_and_the_cores(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     ui.sent();
     ui.click("nav-settings");
@@ -116,6 +116,7 @@ fn opening_asks_for_the_backups_and_the_login_entry(cx: &mut TestAppContext) {
         vec![
             Command::Refresh(Data::Autostart),
             Command::Refresh(Data::Backups),
+            Command::Refresh(Data::CoreRelease),
             Command::Watch(crate::bridge::Feed::Memory, Switch::Off),
         ]
     );

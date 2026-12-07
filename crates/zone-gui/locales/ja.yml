@@ -22,6 +22,9 @@ title.system_proxy_on: システムプロキシ
 start_failed.title: コアを起動できませんでした
 start_failed.hint: コアの設定を確認してください。保存すると再試行します。
 start_failed.open_settings: 設定を開く
+start_failed.download_hint: "コアが見つかりません。GitHub から最新のコアをダウンロードできます。ミラーとプロキシは設定にあります。"
+start_failed.download: "mihomo %{version} をダウンロード"
+start_failed.download_any: "mihomo をダウンロード"
 tray.show: ウィンドウを表示
 tray.system_proxy: システムプロキシ
 tray.tun: TUN モード
@@ -304,6 +307,32 @@ settings.core.actions: コアの操作
 settings.core.restart: コアを再起動
 settings.core.flush_dns: DNS キャッシュをクリア
 settings.core.flush_fakeip: Fake-IP キャッシュをクリア
+settings.core.in_use: "使用中のコア"
+settings.core.installed_core: "インストール済みのコア、%{version}"
+settings.core.downloaded_core: "ダウンロードしたコア %{version}"
+settings.core.chosen_core: "下で設定した mihomo 実行ファイル"
+settings.core.no_core: "インストール済みのコアが見つかりません"
+settings.core.version_unknown: "バージョン不明"
+settings.core.latest: "最新リリース：%{version}"
+settings.core.download: "最新のコアをダウンロード"
+settings.core.check_update: "アップデートを確認"
+settings.core.update_copy: "ダウンロード済みのコピーを更新"
+settings.core.use_installed: "インストール済みのコアを使う"
+settings.core.checking: "最新リリースを確認しています…"
+settings.core.downloading: "コアをダウンロードしています：%{progress}"
+settings.core.verifying: "ダウンロードを確認しています…"
+settings.core.unverified: "GitHub のチェックサムを取得できなかったため、%{version} を検証できません。それでもインストールしますか？"
+settings.core.install_anyway: "それでもインストール"
+settings.core.cancel: "キャンセル"
+settings.core.installed: "%{version} をインストールしました。"
+settings.core.up_to_date: "%{version} が最新リリースです。"
+settings.core.download_failed: "ダウンロードに失敗しました：%{reason}"
+settings.core.mirror: "ダウンロードミラー"
+settings.core.mirror_hint: "GitHub の代わりにダウンロードする場所。https://gh-proxy.org/ のような接頭辞か、{path} を含む URL です。ミラーはアプリが実行するプログラムを配信するので、信頼できるものを使ってください。"
+settings.core.proxy: "ダウンロードプロキシ"
+settings.core.proxy_hint: "ホストとポートを含む http:// または socks5:// のプロキシ。空欄なら直接、次に実行中のコア経由でダウンロードします。"
+settings.core.tun_title: "TUN モード"
+settings.core.tun_note: "TUN にはネットワーク権限を持つシステムのコアが必要です。ダウンロードしたコアは TUN デバイスを開けません。"
 settings.tun.title: TUN と外部コントローラー
 settings.tun.enable: TUN モード
 settings.tun.enable_hint: 仮想ネットワークインターフェースですべての通信を転送します。権限が必要な場合があります。

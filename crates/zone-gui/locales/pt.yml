@@ -22,6 +22,9 @@ title.system_proxy_on: Proxy do sistema
 start_failed.title: O núcleo não iniciou
 start_failed.hint: Verifique as configurações do núcleo e salve-as para tentar novamente.
 start_failed.open_settings: Abrir configurações
+start_failed.download_hint: "Nenhum núcleo foi encontrado. Baixe o mais recente do GitHub; o espelho e o proxy ficam nas configurações."
+start_failed.download: "Baixar mihomo %{version}"
+start_failed.download_any: "Baixar mihomo"
 tray.show: Mostrar janela
 tray.system_proxy: Proxy do sistema
 tray.tun: Modo TUN
@@ -304,6 +307,32 @@ settings.core.actions: Ações do núcleo
 settings.core.restart: Reiniciar núcleo
 settings.core.flush_dns: Limpar cache de DNS
 settings.core.flush_fakeip: Limpar cache de Fake-IP
+settings.core.in_use: "Núcleo em uso"
+settings.core.installed_core: "O núcleo instalado, %{version}"
+settings.core.downloaded_core: "Núcleo baixado %{version}"
+settings.core.chosen_core: "O executável do mihomo definido abaixo"
+settings.core.no_core: "Nenhum núcleo instalado foi encontrado"
+settings.core.version_unknown: "versão desconhecida"
+settings.core.latest: "Versão mais recente: %{version}"
+settings.core.download: "Baixar o núcleo mais recente"
+settings.core.check_update: "Verificar atualização"
+settings.core.update_copy: "Atualizar a cópia baixada"
+settings.core.use_installed: "Usar o núcleo instalado"
+settings.core.checking: "Procurando a versão mais recente…"
+settings.core.downloading: "Baixando o núcleo: %{progress}"
+settings.core.verifying: "Verificando o download…"
+settings.core.unverified: "Não foi possível obter a soma de verificação do GitHub, então %{version} não pode ser verificado. Instalar mesmo assim?"
+settings.core.install_anyway: "Instalar mesmo assim"
+settings.core.cancel: "Cancelar"
+settings.core.installed: "%{version} instalado."
+settings.core.up_to_date: "%{version} é a versão mais recente."
+settings.core.download_failed: "O download falhou: %{reason}"
+settings.core.mirror: "Espelho de download"
+settings.core.mirror_hint: "Para onde vão os downloads do GitHub: um prefixo como https://gh-proxy.org/ ou uma URL com {path}. Um espelho fornece um programa que o app executa; use apenas um de confiança."
+settings.core.proxy: "Proxy de download"
+settings.core.proxy_hint: "Um proxy http:// ou socks5:// com host e porta. Se vazio: direto e depois pelo núcleo em execução."
+settings.core.tun_title: "Modo TUN"
+settings.core.tun_note: "O TUN precisa do núcleo do sistema, que tem as permissões de rede; o núcleo baixado não consegue abrir o dispositivo TUN."
 settings.tun.title: TUN e controlador externo
 settings.tun.enable: Modo TUN
 settings.tun.enable_hint: Roteia todo o tráfego por uma interface de rede virtual. Pode exigir privilégios.

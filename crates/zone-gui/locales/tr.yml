@@ -22,6 +22,9 @@ title.system_proxy_on: Sistem proxy'si
 start_failed.title: Çekirdek başlamadı
 start_failed.hint: Çekirdek ayarlarını kontrol edin, ardından yeniden denemek için kaydedin.
 start_failed.open_settings: Ayarları aç
+start_failed.download_hint: "Çekirdek bulunamadı. En sonuncusunu GitHub'dan indirin; yansı ve proxy ayarlardadır."
+start_failed.download: "mihomo %{version} indir"
+start_failed.download_any: "mihomo indir"
 tray.show: Pencereyi göster
 tray.system_proxy: Sistem proxy'si
 tray.tun: TUN modu
@@ -304,6 +307,32 @@ settings.core.actions: Çekirdek işlemleri
 settings.core.restart: Çekirdeği yeniden başlat
 settings.core.flush_dns: DNS önbelleğini temizle
 settings.core.flush_fakeip: Fake-IP önbelleğini temizle
+settings.core.in_use: "Kullanılan çekirdek"
+settings.core.installed_core: "Yüklü çekirdek, %{version}"
+settings.core.downloaded_core: "İndirilen çekirdek %{version}"
+settings.core.chosen_core: "Aşağıda ayarlanan mihomo dosyası"
+settings.core.no_core: "Yüklü çekirdek bulunamadı"
+settings.core.version_unknown: "sürüm bilinmiyor"
+settings.core.latest: "En son sürüm: %{version}"
+settings.core.download: "En son çekirdeği indir"
+settings.core.check_update: "Güncellemeyi denetle"
+settings.core.update_copy: "İndirilen kopyayı güncelle"
+settings.core.use_installed: "Yüklü çekirdeği kullan"
+settings.core.checking: "En son sürüm aranıyor…"
+settings.core.downloading: "Çekirdek indiriliyor: %{progress}"
+settings.core.verifying: "İndirme denetleniyor…"
+settings.core.unverified: "GitHub'ın sağlama toplamı alınamadı, bu yüzden %{version} doğrulanamıyor. Yine de yüklensin mi?"
+settings.core.install_anyway: "Yine de yükle"
+settings.core.cancel: "İptal"
+settings.core.installed: "%{version} yüklendi."
+settings.core.up_to_date: "%{version} en son sürüm."
+settings.core.download_failed: "İndirme başarısız oldu: %{reason}"
+settings.core.mirror: "İndirme yansısı"
+settings.core.mirror_hint: "GitHub indirmelerinin yerine gideceği yer: https://gh-proxy.org/ gibi bir önek ya da {path} içeren bir URL. Yansı, uygulamanın çalıştıracağı bir programı sunar; yalnızca güvendiğiniz birini kullanın."
+settings.core.proxy: "İndirme proxy'si"
+settings.core.proxy_hint: "Ana makine ve bağlantı noktasıyla bir http:// veya socks5:// proxy'si. Boşsa: doğrudan, sonra çalışan çekirdek üzerinden."
+settings.core.tun_title: "TUN modu"
+settings.core.tun_note: "TUN, ağ yetkilerine sahip sistem çekirdeğini gerektirir; indirilen çekirdek TUN aygıtını açamaz."
 settings.tun.title: TUN ve harici denetleyici
 settings.tun.enable: TUN modu
 settings.tun.enable_hint: Tüm trafiği sanal bir ağ arabirimi üzerinden yönlendirir. Yetki gerekebilir.

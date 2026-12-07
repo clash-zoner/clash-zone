@@ -6,6 +6,7 @@
 
 mod appearance;
 mod connections;
+mod core_download;
 mod home;
 mod logs;
 mod navigation;

@@ -104,8 +104,11 @@ pub struct Cores {
     /// The core found without a path in the settings: the system's, or the one the app was
     /// packaged with.
     pub installed: Option<Version>,
-    /// The app's own download, at [`AppPaths::downloaded_core`].
+    /// The app's own download, at `download_path`.
     pub downloaded: Option<Version>,
+    /// Where the app keeps the core it downloads ([`AppPaths::downloaded_core`]), there or not:
+    /// the settings name it as `core.source`'s binary while it runs.
+    pub download_path: PathBuf,
     /// Whether the system wraps its core with the rights TUN needs, as the NixOS module's TUN mode
     /// does: a downloaded core has no such rights, and cannot open the TUN device.
     pub tun_wrapper: bool,
@@ -178,14 +181,15 @@ pub async fn cores(paths: &AppPaths) -> Cores {
         Some(binary) => version::of(&binary).await.ok(),
         None => None,
     };
-    let downloaded = paths.downloaded_core();
-    let downloaded = match downloaded.is_file() {
-        true => version::of(&downloaded).await.ok(),
+    let download_path = paths.downloaded_core();
+    let downloaded = match download_path.is_file() {
+        true => version::of(&download_path).await.ok(),
         false => None,
     };
     Cores {
         installed,
         downloaded,
+        download_path,
         tun_wrapper: std::path::Path::new(supervisor::TUN_WRAPPER).is_file(),
     }
 }

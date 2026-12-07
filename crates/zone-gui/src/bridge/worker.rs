@@ -149,6 +149,11 @@ impl Worker {
                 };
                 let reason = error.to_string();
                 self.send(Event::StartFailed(reason.clone(), remedy));
+                // The download it offers names the latest release.
+                match remedy {
+                    Remedy::DownloadCore => self.look_up_cores().await,
+                    Remedy::Settings => {}
+                }
                 Err(reason)
             }
         }

@@ -22,6 +22,9 @@ title.system_proxy_on: Системный прокси
 start_failed.title: Ядро не запустилось
 start_failed.hint: Проверьте настройки ядра и сохраните их, чтобы повторить попытку.
 start_failed.open_settings: Открыть настройки
+start_failed.download_hint: "Ядро не найдено. Загрузите последнее с GitHub; зеркало и прокси для загрузки находятся в настройках."
+start_failed.download: "Загрузить mihomo %{version}"
+start_failed.download_any: "Загрузить mihomo"
 tray.show: Показать окно
 tray.system_proxy: Системный прокси
 tray.tun: Режим TUN
@@ -304,6 +307,32 @@ settings.core.actions: Действия с ядром
 settings.core.restart: Перезапустить ядро
 settings.core.flush_dns: Очистить кэш DNS
 settings.core.flush_fakeip: Очистить кэш Fake-IP
+settings.core.in_use: "Используемое ядро"
+settings.core.installed_core: "Установленное ядро, %{version}"
+settings.core.downloaded_core: "Загруженное ядро %{version}"
+settings.core.chosen_core: "Исполняемый файл mihomo, указанный ниже"
+settings.core.no_core: "Установленное ядро не найдено"
+settings.core.version_unknown: "версия неизвестна"
+settings.core.latest: "Последний выпуск: %{version}"
+settings.core.download: "Загрузить последнее ядро"
+settings.core.check_update: "Проверить обновление"
+settings.core.update_copy: "Обновить загруженную копию"
+settings.core.use_installed: "Использовать установленное ядро"
+settings.core.checking: "Поиск последнего выпуска…"
+settings.core.downloading: "Загрузка ядра: %{progress}"
+settings.core.verifying: "Проверка загрузки…"
+settings.core.unverified: "Не удалось получить контрольную сумму с GitHub, поэтому проверить %{version} нельзя. Всё равно установить?"
+settings.core.install_anyway: "Всё равно установить"
+settings.core.cancel: "Отмена"
+settings.core.installed: "Установлено: %{version}."
+settings.core.up_to_date: "%{version} — последний выпуск."
+settings.core.download_failed: "Загрузка не удалась: %{reason}"
+settings.core.mirror: "Зеркало загрузки"
+settings.core.mirror_hint: "Куда вместо GitHub идут загрузки: префикс вроде https://gh-proxy.org/ или URL с {path}. Зеркало отдаёт программу, которую запускает приложение, поэтому используйте только надёжное."
+settings.core.proxy: "Прокси для загрузки"
+settings.core.proxy_hint: "Прокси http:// или socks5:// с хостом и портом. Если пусто: напрямую, затем через работающее ядро."
+settings.core.tun_title: "Режим TUN"
+settings.core.tun_note: "Для TUN нужно системное ядро с сетевыми правами; загруженное ядро не может открыть устройство TUN."
 settings.tun.title: TUN и внешний контроллер
 settings.tun.enable: Режим TUN
 settings.tun.enable_hint: Направлять весь трафик через виртуальный сетевой интерфейс. Могут потребоваться повышенные права.

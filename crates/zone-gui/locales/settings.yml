@@ -135,6 +135,84 @@ settings.core.flush_dns:
 settings.core.flush_fakeip:
   en: Flush fake-IP
   zh-CN: 清除 Fake-IP 缓存
+settings.core.in_use:
+  en: Core in use
+  zh-CN: 使用中的内核
+settings.core.installed_core:
+  en: The installed core, %{version}
+  zh-CN: 已安装的内核，%{version}
+settings.core.downloaded_core:
+  en: Downloaded core %{version}
+  zh-CN: 已下载的内核 %{version}
+settings.core.chosen_core:
+  en: The mihomo binary set below
+  zh-CN: 下方设置的 mihomo 程序
+settings.core.no_core:
+  en: No installed core was found
+  zh-CN: 未找到已安装的内核
+settings.core.version_unknown:
+  en: version unknown
+  zh-CN: 版本未知
+settings.core.latest:
+  en: "Latest release: %{version}"
+  zh-CN: 最新版本：%{version}
+settings.core.download:
+  en: Download latest core
+  zh-CN: 下载最新内核
+settings.core.check_update:
+  en: Check for update
+  zh-CN: 检查更新
+settings.core.update_copy:
+  en: Update the downloaded copy
+  zh-CN: 更新已下载的内核
+settings.core.use_installed:
+  en: Use installed core
+  zh-CN: 使用已安装的内核
+settings.core.checking:
+  en: Looking up the latest release…
+  zh-CN: 正在查找最新版本…
+settings.core.downloading:
+  en: "Downloading the core: %{progress}"
+  zh-CN: 正在下载内核：%{progress}
+settings.core.verifying:
+  en: Checking the download…
+  zh-CN: 正在检查下载的内核…
+settings.core.unverified:
+  en: GitHub's checksum could not be fetched, so %{version} cannot be checked. Install it anyway?
+  zh-CN: 无法获取 GitHub 提供的校验值，因此无法校验 %{version}。仍要安装吗？
+settings.core.install_anyway:
+  en: Install anyway
+  zh-CN: 仍然安装
+settings.core.cancel:
+  en: Cancel
+  zh-CN: 取消
+settings.core.installed:
+  en: Installed %{version}.
+  zh-CN: 已安装 %{version}。
+settings.core.up_to_date:
+  en: "%{version} is the latest release."
+  zh-CN: "%{version} 已是最新版本。"
+settings.core.download_failed:
+  en: "The download failed: %{reason}"
+  zh-CN: 下载失败：%{reason}
+settings.core.mirror:
+  en: Download mirror
+  zh-CN: 下载镜像
+settings.core.mirror_hint:
+  en: Where GitHub's downloads go instead, a prefix such as https://gh-proxy.org/ or a URL with {path}. A mirror serves a program the app runs, so use one you trust.
+  zh-CN: 代替 GitHub 的下载地址，可以是 https://gh-proxy.org/ 这样的前缀，或包含 {path} 的 URL。镜像提供的是应用会运行的程序，请使用可信的镜像。
+settings.core.proxy:
+  en: Download proxy
+  zh-CN: 下载代理
+settings.core.proxy_hint:
+  en: An http:// or socks5:// proxy with host and port. When empty, downloads go directly, then through the running core.
+  zh-CN: 带主机和端口的 http:// 或 socks5:// 代理。留空时直接下载，失败后经由运行中的内核下载。
+settings.core.tun_title:
+  en: TUN mode
+  zh-CN: TUN 模式
+settings.core.tun_note:
+  en: TUN needs the system's core, which has the network rights; the downloaded core cannot open the TUN device.
+  zh-CN: TUN 需要系统提供的内核，它拥有所需的网络权限；下载的内核无法打开 TUN 设备。
 
 settings.tun.title:
   en: TUN and external controller

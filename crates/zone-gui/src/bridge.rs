@@ -42,8 +42,8 @@ use zone_core::{AppPaths, DesktopIntegration, Instance, InstanceMessage};
 
 pub use change::SettingsChange;
 pub use protocol::{
-    Command, Data, DelayTarget, DownloadState, EditTarget, Event, Feed, Remedy, Severity,
-    WindowRequest,
+    Afterwards, Command, Data, DelayTarget, DownloadState, EditTarget, Event, Feed, Remedy,
+    Severity, WindowRequest,
 };
 
 use stop::{Lifecycle, StopRequests};

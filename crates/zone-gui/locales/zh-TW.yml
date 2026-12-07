@@ -22,6 +22,9 @@ title.system_proxy_on: 系統代理
 start_failed.title: 核心未能啟動
 start_failed.hint: 請檢查核心設定，儲存後會再試一次。
 start_failed.open_settings: 開啟設定
+start_failed.download_hint: "找不到核心。可以從 GitHub 下載最新的核心；下載鏡像和代理可在設定中設定。"
+start_failed.download: "下載 mihomo %{version}"
+start_failed.download_any: "下載 mihomo"
 tray.show: 顯示視窗
 tray.system_proxy: 系統代理
 tray.tun: TUN 模式
@@ -304,6 +307,32 @@ settings.core.actions: 核心操作
 settings.core.restart: 重新啟動核心
 settings.core.flush_dns: 清除 DNS 快取
 settings.core.flush_fakeip: 清除 Fake-IP 快取
+settings.core.in_use: "使用中的核心"
+settings.core.installed_core: "已安裝的核心，%{version}"
+settings.core.downloaded_core: "已下載的核心 %{version}"
+settings.core.chosen_core: "下方設定的 mihomo 執行檔"
+settings.core.no_core: "找不到已安裝的核心"
+settings.core.version_unknown: "版本不明"
+settings.core.latest: "最新版本：%{version}"
+settings.core.download: "下載最新核心"
+settings.core.check_update: "檢查更新"
+settings.core.update_copy: "更新已下載的核心"
+settings.core.use_installed: "使用已安裝的核心"
+settings.core.checking: "正在查詢最新版本…"
+settings.core.downloading: "正在下載核心：%{progress}"
+settings.core.verifying: "正在檢查下載的核心…"
+settings.core.unverified: "無法取得 GitHub 提供的校驗值，因此無法驗證 %{version}。仍要安裝嗎？"
+settings.core.install_anyway: "仍要安裝"
+settings.core.cancel: "取消"
+settings.core.installed: "已安裝 %{version}。"
+settings.core.up_to_date: "%{version} 已是最新版本。"
+settings.core.download_failed: "下載失敗：%{reason}"
+settings.core.mirror: "下載鏡像"
+settings.core.mirror_hint: "取代 GitHub 的下載位址，可以是 https://gh-proxy.org/ 這類前綴，或含有 {path} 的 URL。鏡像提供的是應用程式會執行的程式，請使用可信任的鏡像。"
+settings.core.proxy: "下載代理"
+settings.core.proxy_hint: "含主機和連接埠的 http:// 或 socks5:// 代理。留空時直接下載，失敗後經由執行中的核心下載。"
+settings.core.tun_title: "TUN 模式"
+settings.core.tun_note: "TUN 需要系統提供的核心，它擁有所需的網路權限；下載的核心無法開啟 TUN 裝置。"
 settings.tun.title: TUN 與外部控制器
 settings.tun.enable: TUN 模式
 settings.tun.enable_hint: 透過虛擬網路介面轉送所有流量，可能需要權限。

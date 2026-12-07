@@ -72,6 +72,15 @@ start_failed.hint:
 start_failed.open_settings:
   en: Open settings
   zh-CN: 打开设置
+start_failed.download_hint:
+  en: No core was found. Download the latest one from GitHub; its mirror and proxy are in the settings.
+  zh-CN: 未找到内核。可以从 GitHub 下载最新的内核；下载镜像和代理可在设置中配置。
+start_failed.download:
+  en: Download mihomo %{version}
+  zh-CN: 下载 mihomo %{version}
+start_failed.download_any:
+  en: Download mihomo
+  zh-CN: 下载 mihomo
 
 tray.show:
   en: Show window
