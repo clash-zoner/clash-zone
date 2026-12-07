@@ -1,7 +1,51 @@
 //! mihomo's versions: a release's tag, as `version.txt` names it, and what a core reports with
 //! `-v`.
 
-use std::fmt;
+use std::{fmt, io, path::Path, process::Stdio, time::Duration};
+
+use tokio::process::Command;
+
+use super::CoreDownloadError;
+
+/// How long `mihomo -v` may take; it prints and exits at once.
+const REPORT_WITHIN: Duration = Duration::from_secs(10);
+/// How often a core just written is run again while the system says it is still being written:
+/// another thread's child can hold it open for writing between its fork and its exec.
+const BUSY_RETRIES: u32 = 20;
+
+/// The version the core at `binary` reports with `-v`.
+pub(super) async fn of(binary: &Path) -> Result<Version, CoreDownloadError> {
+    let mut busy = 0;
+    let output = loop {
+        let run = tokio::time::timeout(
+            REPORT_WITHIN,
+            Command::new(binary)
+                .arg("-v")
+                .stdin(Stdio::null())
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .map_err(|_| CoreDownloadError::NoReport(binary.to_owned()))?;
+        match run {
+            Err(error)
+                if error.kind() == io::ErrorKind::ExecutableFileBusy && busy < BUSY_RETRIES =>
+            {
+                busy += 1;
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            Err(source) => {
+                return Err(CoreDownloadError::Run {
+                    binary: binary.to_owned(),
+                    source,
+                });
+            }
+            Ok(output) => break output,
+        }
+    };
+    Version::reported(&String::from_utf8_lossy(&output.stdout))
+        .ok_or_else(|| CoreDownloadError::NoReport(binary.to_owned()))
+}
 
 /// A mihomo version such as `v1.19.34`, the same whether a release's tag or a core named it.
 #[derive(Debug, Clone, PartialEq, Eq)]

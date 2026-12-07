@@ -67,9 +67,10 @@ impl Session {
         }
     }
 
-    /// Fetch subscriptions directly, then through the mixed listener the core serves; only
-    /// directly when the core has none this machine can reach, or does not answer.
-    pub(super) async fn fetch_route(&self) -> FetchRoute {
+    /// Fetch subscriptions, and a core download the user set no proxy for, directly, then through
+    /// the mixed listener the core serves; only directly when the core has none this machine can
+    /// reach, or does not answer.
+    pub async fn fetch_route(&self) -> FetchRoute {
         match self.mixed_address().await {
             Ok(address) => FetchRoute::ThenViaMixedPort(address),
             Err(error) => {

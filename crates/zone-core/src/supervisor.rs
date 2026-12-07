@@ -30,7 +30,7 @@ use crate::{
 };
 
 /// The mihomo the NixOS module wraps with network capabilities for TUN.
-const TUN_WRAPPER: &str = "/run/wrappers/bin/clash-zone-mihomo";
+pub(crate) const TUN_WRAPPER: &str = "/run/wrappers/bin/clash-zone-mihomo";
 /// Set by the Nix package's wrapper to the packaged mihomo.
 const BINARY_ENV: &str = "CLASH_ZONE_MIHOMO";
 

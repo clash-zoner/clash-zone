@@ -4,6 +4,7 @@
 mod change;
 mod compose;
 mod detect;
+mod downloaded;
 mod launch;
 mod listening;
 mod mode;
