@@ -489,3 +489,42 @@ fn the_page_says_so_when_the_core_is_not_running_or_has_no_groups(cx: &mut TestA
         )
     );
 }
+
+/// A member's card is its option throughout, delay badge included, so the option's hover fill
+/// covers the whole card rather than stopping where the badge starts.
+#[gpui_kit::test]
+fn a_member_s_option_spans_its_card_and_holds_its_delay(cx: &mut TestAppContext) {
+    let mut ui = open_page(cx);
+    let (option, delay) = (
+        ui.find("member-Pick/jp").bounds(),
+        ui.find("delay-Pick/jp").bounds(),
+    );
+    assert_eq!(option.intersect(&delay), delay);
+}
+
+/// A name too long for its card gives way to the delay badge, which stays on the card.
+#[gpui_kit::test]
+fn a_long_member_name_gives_way_to_its_delay(cx: &mut TestAppContext) {
+    let long = "新加坡BGP3[x1|Vless|Reality] through Tokyo, Osaka and Hong Kong";
+    let mut ui = Ui::open(cx);
+    ui.receive(Event::Core(CoreState::Running {
+        version: "1.19.34".into(),
+    }));
+    ui.receive(Event::Proxies(BTreeMap::from([
+        (
+            "GLOBAL".into(),
+            proxy("GLOBAL", ProxyKind::Selector, &["Pick"], None, &[]),
+        ),
+        (
+            "Pick".into(),
+            proxy("Pick", ProxyKind::Selector, &[long], Some(long), &[]),
+        ),
+        (long.into(), proxy(long, ProxyKind::Trojan, &[], None, &[])),
+    ])));
+    ui.click("nav-proxies");
+    let (option, delay) = (
+        ui.find(&format!("member-Pick/{long}")).bounds(),
+        ui.find(&format!("delay-Pick/{long}")).bounds(),
+    );
+    assert_eq!(option.intersect(&delay), delay);
+}

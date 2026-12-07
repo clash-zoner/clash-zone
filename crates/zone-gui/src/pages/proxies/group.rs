@@ -252,9 +252,11 @@ fn card(
         SharedString::from(format!("delay-{}/{member}", group.name)),
         SharedString::from(format!("kind-{}/{member}", group.name)),
     );
+    // The badge lies on the member's option: its click must not select the member too.
     let test = {
         let member = member.to_owned();
         cx.listener(move |view, _, _, cx| {
+            cx.stop_propagation();
             view.store.update(cx, |store, cx| {
                 store.mark_testing([member.clone()]);
                 cx.notify();
@@ -267,7 +269,7 @@ fn card(
         .accessibility_id(delay_id)
         .ghost()
         .small()
-        .mr_2()
+        .flex_shrink_0()
         .on_click(test);
     // It shows the delay of the last test, colored by how long that took.
     let delay = match store.delay(member, jiff::Timestamp::now()) {
@@ -296,8 +298,9 @@ fn card(
             .accessibility_label(t!("proxies.untested")),
     };
     // The kit's list item brings the hovered and selected fills; standing alone, outside a kit
-    // `List`, it needs its option role and selected state spelled out. Its left corners follow the
-    // card's, so its fill does not square them off.
+    // `List`, it needs its option role and selected state spelled out. It fills the card, corners
+    // and delay badge included, so its fill covers the whole card; the name gives way to the
+    // badge, which keeps 8px from the card's edge.
     let option = ListItem::new(card_id.clone())
         .accessibility_id(card_id)
         .accessibility_label(member.to_owned())
@@ -308,25 +311,34 @@ fn card(
         .min_w_0()
         .h_full()
         .overflow_hidden()
-        .rounded_l_lg()
+        .rounded_lg()
+        .pr_2()
         .child(
             div()
-                .v_flex()
+                .h_flex()
                 .w_full()
                 .min_w_0()
-                .overflow_hidden()
-                .child(div().truncate().text_sm().child(member.to_owned()))
+                .gap_2()
                 .child(
                     div()
-                        .id(kind_id.clone())
-                        .test_support()
-                        .accessibility_id(kind_id)
-                        .aria_label(kind)
-                        .truncate()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(kind),
-                ),
+                        .v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .child(div().truncate().text_sm().child(member.to_owned()))
+                        .child(
+                            div()
+                                .id(kind_id.clone())
+                                .test_support()
+                                .accessibility_id(kind_id)
+                                .aria_label(kind)
+                                .truncate()
+                                .text_xs()
+                                .text_color(theme.muted_foreground)
+                                .child(kind),
+                        ),
+                )
+                .child(delay),
         )
         .when(selectable, |option| {
             let (group, member) = (group.name.clone(), member.to_owned());
@@ -356,5 +368,4 @@ fn card(
             false => theme.background,
         })
         .child(option)
-        .child(delay)
 }
