@@ -22,6 +22,9 @@ title.system_proxy_on: Система проксие
 start_failed.title: Үзәк эшли башламады
 start_failed.hint: Үзәк көйләүләрен тикшерегез, аннары кабат тырышып карау өчен аларны саклагыз.
 start_failed.open_settings: Көйләүләрне ачу
+start_failed.download_hint: "Үзәк табылмады. Соңгысын GitHub'тан йөкләгез; көзге һәм прокси көйләүләрдә."
+start_failed.download: "mihomo %{version} йөкләү"
+start_failed.download_any: "mihomo йөкләү"
 tray.show: Тәрәзәне күрсәтү
 tray.system_proxy: Система проксие
 tray.tun: TUN режимы
@@ -304,6 +307,32 @@ settings.core.actions: Үзәк гамәлләре
 settings.core.restart: Үзәкне яңадан эшләтү
 settings.core.flush_dns: DNS кэшын чистарту
 settings.core.flush_fakeip: Fake-IP кэшын чистарту
+settings.core.in_use: "Кулланылган үзәк"
+settings.core.installed_core: "Урнаштырылган үзәк, %{version}"
+settings.core.downloaded_core: "Йөкләнгән үзәк %{version}"
+settings.core.chosen_core: "Түбәндә күрсәтелгән mihomo файлы"
+settings.core.no_core: "Урнаштырылган үзәк табылмады"
+settings.core.version_unknown: "версия билгесез"
+settings.core.latest: "Соңгы чыгарылыш: %{version}"
+settings.core.download: "Соңгы үзәкне йөкләү"
+settings.core.check_update: "Яңартуны тикшерү"
+settings.core.update_copy: "Йөкләнгән күчермәне яңарту"
+settings.core.use_installed: "Урнаштырылган үзәкне куллану"
+settings.core.checking: "Соңгы чыгарылыш эзләнә…"
+settings.core.downloading: "Үзәк йөкләнә: %{progress}"
+settings.core.verifying: "Йөкләнгән файл тикшерелә…"
+settings.core.unverified: "GitHub контроль суммасын алып булмады, шуңа күрә %{version} тикшереп булмый. Барыбер урнаштырыргамы?"
+settings.core.install_anyway: "Барыбер урнаштыру"
+settings.core.cancel: "Баш тарту"
+settings.core.installed: "%{version} урнаштырылды."
+settings.core.up_to_date: "%{version} — соңгы чыгарылыш."
+settings.core.download_failed: "Йөкләү барып чыкмады: %{reason}"
+settings.core.mirror: "Йөкләү көзгесе"
+settings.core.mirror_hint: "GitHub урынына йөкләүләр бара торган урын: https://gh-proxy.org/ кебек префикс яки {path} булган URL. Көзге кушымта эшләтә торган программаны бирә, шуңа күрә ышанычлысын гына кулланыгыз."
+settings.core.proxy: "Йөкләү прокси"
+settings.core.proxy_hint: "Хост һәм порт белән http:// яки socks5:// прокси. Буш булса: туры, аннары эшләүче үзәк аша."
+settings.core.tun_title: "TUN режимы"
+settings.core.tun_note: "TUN өчен челтәр хокуклары булган система үзәге кирәк; йөкләнгән үзәк TUN җайланмасын ача алмый."
 settings.tun.title: TUN һәм тышкы контроллер
 settings.tun.enable: TUN режимы
 settings.tun.enable_hint: Бөтен трафикны виртуаль челтәр интерфейсы аша үткәрә. Махсус хокуклар кирәк булырга мөмкин.

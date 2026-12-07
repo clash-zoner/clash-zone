@@ -22,6 +22,9 @@ title.system_proxy_on: وكيل النظام
 start_failed.title: لم يبدأ تشغيل النواة
 start_failed.hint: تحقق من إعدادات النواة، ثم احفظها للمحاولة مرة أخرى.
 start_failed.open_settings: فتح الإعدادات
+start_failed.download_hint: "لم يُعثر على نواة. نزّل أحدثها من GitHub؛ تجد المرآة والوكيل في الإعدادات."
+start_failed.download: "تنزيل mihomo %{version}"
+start_failed.download_any: "تنزيل mihomo"
 tray.show: إظهار النافذة
 tray.system_proxy: وكيل النظام
 tray.tun: وضع TUN
@@ -304,6 +307,32 @@ settings.core.actions: إجراءات النواة
 settings.core.restart: إعادة تشغيل النواة
 settings.core.flush_dns: مسح ذاكرة DNS المؤقتة
 settings.core.flush_fakeip: مسح ذاكرة Fake-IP المؤقتة
+settings.core.in_use: "النواة المستخدمة"
+settings.core.installed_core: "النواة المثبتة، %{version}"
+settings.core.downloaded_core: "النواة المنزّلة %{version}"
+settings.core.chosen_core: "ملف mihomo التنفيذي المحدد أدناه"
+settings.core.no_core: "لم يُعثر على نواة مثبتة"
+settings.core.version_unknown: "الإصدار غير معروف"
+settings.core.latest: "أحدث إصدار: %{version}"
+settings.core.download: "تنزيل أحدث نواة"
+settings.core.check_update: "التحقق من وجود تحديث"
+settings.core.update_copy: "تحديث النسخة المنزّلة"
+settings.core.use_installed: "استخدام النواة المثبتة"
+settings.core.checking: "جارٍ البحث عن أحدث إصدار…"
+settings.core.downloading: "جارٍ تنزيل النواة: %{progress}"
+settings.core.verifying: "جارٍ فحص التنزيل…"
+settings.core.unverified: "تعذّر جلب المجموع الاختباري من GitHub، لذا لا يمكن التحقق من %{version}. هل تريد تثبيته على أي حال؟"
+settings.core.install_anyway: "التثبيت على أي حال"
+settings.core.cancel: "إلغاء"
+settings.core.installed: "تم تثبيت %{version}."
+settings.core.up_to_date: "%{version} هو أحدث إصدار."
+settings.core.download_failed: "فشل التنزيل: %{reason}"
+settings.core.mirror: "مرآة التنزيل"
+settings.core.mirror_hint: "البديل الذي تذهب إليه تنزيلات GitHub: بادئة مثل https://gh-proxy.org/ أو عنوان URL يحتوي على {path}. تقدّم المرآة برنامجًا يشغّله التطبيق، فاستخدم مرآة موثوقة فقط."
+settings.core.proxy: "وكيل التنزيل"
+settings.core.proxy_hint: "وكيل http:// أو socks5:// مع المضيف والمنفذ. إذا تُرك فارغًا: مباشرةً، ثم عبر النواة العاملة."
+settings.core.tun_title: "وضع TUN"
+settings.core.tun_note: "يحتاج TUN إلى نواة النظام التي تملك صلاحيات الشبكة؛ لا تستطيع النواة المنزّلة فتح جهاز TUN."
 settings.tun.title: TUN ووحدة التحكم الخارجية
 settings.tun.enable: وضع TUN
 settings.tun.enable_hint: توجيه كل حركة البيانات عبر واجهة شبكة افتراضية. قد يتطلب صلاحيات خاصة.

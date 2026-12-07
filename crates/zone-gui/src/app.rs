@@ -15,7 +15,7 @@ use zone_core::{SidebarLayout, Switch, ThemeMode};
 
 pub use self::save::Draft;
 use crate::{
-    bridge::{Command, Commands, Feed},
+    bridge::{Command, Commands, Data, Feed},
     pages::{self, PageStates, settings::Subpage},
     sidebar::{Fold, Moving, Press, Reported, SettingsMenu},
     store::{Startup, Store},
@@ -213,6 +213,12 @@ impl AppView {
             Some(left) if left != subpage => self.flush(cx),
             Some(_) | None => {}
         }
+        // The Core subpage shows the cores this machine has and the latest release, which can
+        // change while the app runs: they are looked up whenever it is opened.
+        match subpage {
+            Subpage::Core => self.commands.send(Command::Refresh(Data::CoreRelease)),
+            Subpage::General | Subpage::Data | Subpage::About => {}
+        }
         cx.notify();
     }
 
@@ -354,11 +360,13 @@ impl AppView {
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let failed = match &self.store.read(cx).startup {
-            Startup::Failed(reason, _) => Some(reason.clone()),
+            Startup::Failed(reason, remedy) => Some((reason.clone(), *remedy)),
             Startup::Starting | Startup::Ready => None,
         };
         let body = match (failed, self.page) {
-            (Some(reason), Page::Home) => crate::chrome::start_failed(reason, cx),
+            (Some((reason, remedy)), Page::Home) => {
+                crate::chrome::start_failed(reason, remedy, self, cx)
+            }
             (Some(_), _) | (None, _) => self.page_body(window, cx),
         };
         // The sidebar folding draws one frame after another until it is at rest.

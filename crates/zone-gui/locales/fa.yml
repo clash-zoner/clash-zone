@@ -22,6 +22,9 @@ title.system_proxy_on: پروکسی سیستم
 start_failed.title: هسته راه‌اندازی نشد
 start_failed.hint: تنظیمات هسته را بررسی کنید، سپس برای تلاش دوباره آن‌ها را ذخیره کنید.
 start_failed.open_settings: باز کردن تنظیمات
+start_failed.download_hint: "هیچ هسته‌ای پیدا نشد. آخرین هسته را از GitHub دانلود کنید؛ آینه و پراکسی آن در تنظیمات است."
+start_failed.download: "دانلود mihomo %{version}"
+start_failed.download_any: "دانلود mihomo"
 tray.show: نمایش پنجره
 tray.system_proxy: پروکسی سیستم
 tray.tun: حالت TUN
@@ -304,6 +307,32 @@ settings.core.actions: عملیات هسته
 settings.core.restart: راه‌اندازی دوباره هسته
 settings.core.flush_dns: پاک کردن حافظه نهان DNS
 settings.core.flush_fakeip: پاک کردن حافظه نهان Fake-IP
+settings.core.in_use: "هسته در حال استفاده"
+settings.core.installed_core: "هسته نصب‌شده، %{version}"
+settings.core.downloaded_core: "هسته دانلودشده %{version}"
+settings.core.chosen_core: "فایل اجرایی mihomo که در پایین تنظیم شده"
+settings.core.no_core: "هیچ هسته نصب‌شده‌ای پیدا نشد"
+settings.core.version_unknown: "نسخه نامشخص"
+settings.core.latest: "آخرین نسخه: %{version}"
+settings.core.download: "دانلود آخرین هسته"
+settings.core.check_update: "بررسی به‌روزرسانی"
+settings.core.update_copy: "به‌روزرسانی نسخه دانلودشده"
+settings.core.use_installed: "استفاده از هسته نصب‌شده"
+settings.core.checking: "در حال یافتن آخرین نسخه…"
+settings.core.downloading: "در حال دانلود هسته: %{progress}"
+settings.core.verifying: "در حال بررسی دانلود…"
+settings.core.unverified: "چک‌سام GitHub دریافت نشد، پس %{version} قابل بررسی نیست. با این حال نصب شود؟"
+settings.core.install_anyway: "با این حال نصب کن"
+settings.core.cancel: "لغو"
+settings.core.installed: "%{version} نصب شد."
+settings.core.up_to_date: "%{version} آخرین نسخه است."
+settings.core.download_failed: "دانلود ناموفق بود: %{reason}"
+settings.core.mirror: "آینه دانلود"
+settings.core.mirror_hint: "جایی که دانلودهای GitHub به جای آن انجام می‌شود: پیشوندی مانند https://gh-proxy.org/ یا URLی با {path}. آینه فایلی اجرایی را ارائه می‌دهد که این برنامه اجرا می‌کند، پس فقط از آینه‌ای مطمئن استفاده کنید."
+settings.core.proxy: "پراکسی دانلود"
+settings.core.proxy_hint: "پراکسی http:// یا socks5:// با میزبان و درگاه. اگر خالی باشد: مستقیم، سپس از طریق هسته در حال اجرا."
+settings.core.tun_title: "حالت TUN"
+settings.core.tun_note: "TUN به هسته سیستم نیاز دارد که مجوزهای شبکه را دارد؛ هسته دانلودشده نمی‌تواند دستگاه TUN را باز کند."
 settings.tun.title: TUN و کنترلر خارجی
 settings.tun.enable: حالت TUN
 settings.tun.enable_hint: همه ترافیک را از یک رابط شبکه مجازی عبور می‌دهد. ممکن است به دسترسی ویژه نیاز داشته باشد.

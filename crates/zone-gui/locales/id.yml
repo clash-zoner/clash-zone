@@ -22,6 +22,9 @@ title.system_proxy_on: Proksi sistem
 start_failed.title: Inti gagal dimulai
 start_failed.hint: Periksa pengaturan inti, lalu simpan untuk mencoba lagi.
 start_failed.open_settings: Buka pengaturan
+start_failed.download_hint: "Tidak ada inti yang ditemukan. Unduh yang terbaru dari GitHub; mirror dan proksinya ada di pengaturan."
+start_failed.download: "Unduh mihomo %{version}"
+start_failed.download_any: "Unduh mihomo"
 tray.show: Tampilkan jendela
 tray.system_proxy: Proksi sistem
 tray.tun: Mode TUN
@@ -304,6 +307,32 @@ settings.core.actions: Tindakan inti
 settings.core.restart: Mulai ulang inti
 settings.core.flush_dns: Bersihkan cache DNS
 settings.core.flush_fakeip: Bersihkan cache Fake-IP
+settings.core.in_use: "Inti yang digunakan"
+settings.core.installed_core: "Inti terpasang, %{version}"
+settings.core.downloaded_core: "Inti unduhan %{version}"
+settings.core.chosen_core: "Berkas mihomo yang diatur di bawah"
+settings.core.no_core: "Tidak ditemukan inti terpasang"
+settings.core.version_unknown: "versi tidak diketahui"
+settings.core.latest: "Rilis terbaru: %{version}"
+settings.core.download: "Unduh inti terbaru"
+settings.core.check_update: "Periksa pembaruan"
+settings.core.update_copy: "Perbarui salinan unduhan"
+settings.core.use_installed: "Gunakan inti terpasang"
+settings.core.checking: "Mencari rilis terbaru…"
+settings.core.downloading: "Mengunduh inti: %{progress}"
+settings.core.verifying: "Memeriksa unduhan…"
+settings.core.unverified: "Checksum dari GitHub tidak dapat diambil, jadi %{version} tidak dapat diperiksa. Tetap pasang?"
+settings.core.install_anyway: "Tetap pasang"
+settings.core.cancel: "Batal"
+settings.core.installed: "%{version} terpasang."
+settings.core.up_to_date: "%{version} adalah rilis terbaru."
+settings.core.download_failed: "Unduhan gagal: %{reason}"
+settings.core.mirror: "Mirror unduhan"
+settings.core.mirror_hint: "Tujuan pengganti unduhan GitHub: awalan seperti https://gh-proxy.org/ atau URL dengan {path}. Mirror menyajikan program yang dijalankan aplikasi, jadi gunakan yang tepercaya."
+settings.core.proxy: "Proksi unduhan"
+settings.core.proxy_hint: "Proksi http:// atau socks5:// dengan host dan port. Jika kosong: langsung, lalu melalui inti yang berjalan."
+settings.core.tun_title: "Mode TUN"
+settings.core.tun_note: "TUN memerlukan inti sistem yang memiliki hak jaringan; inti unduhan tidak dapat membuka perangkat TUN."
 settings.tun.title: TUN dan pengontrol eksternal
 settings.tun.enable: Mode TUN
 settings.tun.enable_hint: Alihkan semua lalu lintas melalui antarmuka jaringan virtual. Mungkin perlu hak akses khusus.

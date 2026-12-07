@@ -38,7 +38,7 @@ use gpui_kit::{
 use rust_i18n::t;
 use zone_core::{Settings, SidebarLayout};
 
-pub use self::sections::Subpage;
+pub use self::{mihomo::download_offer, sections::Subpage};
 use self::{
     sections::Section,
     widgets::{Binder, Fill},
@@ -128,7 +128,7 @@ pub fn render(
     let shown_sections = subpage.sections();
     let cards = shown_sections.iter().filter_map(|section| {
         let card = match section {
-            Section::Core => Some(mihomo::render(&state.mihomo, shown, cx)),
+            Section::Core => Some(mihomo::render(&state.mihomo, shown, store, cx)),
             Section::Tun => Some(tun::render(&state.tun, shown, cx)),
             Section::Network => Some(network::render(&state.network, store, cx)),
             Section::Subscriptions => Some(subscriptions::render(&state.subscriptions, cx)),

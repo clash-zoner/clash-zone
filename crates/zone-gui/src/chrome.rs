@@ -20,7 +20,7 @@ use gpui_kit::{
 use rust_i18n::t;
 use zone_core::{CoreState, SidebarLayout, Switch};
 
-use crate::{app::AppView, pages::settings::Subpage, sidebar::Frame};
+use crate::{app::AppView, bridge::Remedy, pages::settings::Subpage, sidebar::Frame};
 
 /// The app's mark, the cat of its icon without the tile.
 static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
@@ -157,14 +157,35 @@ pub fn title_bar(view: &AppView, frame: Frame, cx: &Context<AppView>) -> impl In
 }
 
 /// Shown in place of the home page when the core could not start: the reason, and the way to
-/// settings, where saving starts it again.
-pub fn start_failed(reason: String, cx: &Context<AppView>) -> AnyElement {
+/// settings, where saving starts it again. When no core was there to start, a download of the
+/// latest release comes first; the settings hold its mirror and proxy.
+pub fn start_failed(
+    reason: String,
+    remedy: Remedy,
+    view: &AppView,
+    cx: &Context<AppView>,
+) -> AnyElement {
+    let (hint, offer) = match remedy {
+        Remedy::DownloadCore => (
+            t!("start_failed.download_hint"),
+            Some(crate::pages::settings::download_offer(
+                view.store.read(cx),
+                cx,
+            )),
+        ),
+        Remedy::Settings => (t!("start_failed.hint"), None),
+    };
+    let settings = Button::new("open-settings")
+        .label(t!("start_failed.open_settings"))
+        .on_click(cx.listener(|view, _, window, cx| {
+            view.open_settings(Subpage::Core, window, cx);
+        }));
     div()
         .v_flex()
         .gap_4()
         .p_6()
         .child(crate::pages::title(t!("start_failed.title")))
-        .child(t!("start_failed.hint").to_string())
+        .child(hint.to_string())
         .child(
             div()
                 .id("start-failed-reason")
@@ -177,15 +198,10 @@ pub fn start_failed(reason: String, cx: &Context<AppView>) -> AnyElement {
                 .text_sm()
                 .child(reason),
         )
-        .child(
-            div().child(
-                Button::new("open-settings")
-                    .primary()
-                    .label(t!("start_failed.open_settings"))
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.open_settings(Subpage::Core, window, cx);
-                    })),
-            ),
-        )
+        .children(offer)
+        .child(div().child(match remedy {
+            Remedy::Settings => settings.primary(),
+            Remedy::DownloadCore => settings,
+        }))
         .into_any_element()
 }
