@@ -10,7 +10,7 @@
 //! It goes the way the settings say: through their mirror and proxy, and without a proxy directly,
 //! then through the running core's mixed port, or directly only when no session runs.
 
-use std::cell::Cell;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use tokio::{sync::mpsc::UnboundedSender, task::JoinHandle};
 use zone_core::{
@@ -329,15 +329,16 @@ async fn fetch(
     let release = core_release(source, latest)
         .await
         .map_err(|error| error.to_string())?;
-    // A step is a percent, or a MiB when the size is unknown: the window redraws for each.
-    let shown = Cell::new(None);
+    // A step is a percent, or a MiB when the size is unknown: the window redraws for each. The
+    // step shown last, none at first, is shared by the hops a download may go through.
+    let shown = AtomicU64::new(u64::MAX);
     let progress = move |progress| match progress {
         DownloadProgress::Receiving { received, total } => {
             let step = match total {
                 Some(total @ 1..) => received * 100 / total,
                 Some(0) | None => received / (1024 * 1024),
             };
-            if shown.replace(Some(step)) != Some(step) {
+            if shown.swap(step, Ordering::Relaxed) != step {
                 state(DownloadState::Downloading { received, total });
             }
         }

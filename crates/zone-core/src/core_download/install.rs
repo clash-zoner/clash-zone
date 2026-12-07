@@ -95,35 +95,42 @@ pub(super) async fn stage(
     let packed = Scratch(Some(dir.join(format!("{name}.part"))));
     let core = Scratch(Some(dir.join(&name)));
     let limits = source.limits;
-    let mut response = source.get(&release.url).await?;
-    let total = response.content_length().or(release.size);
-    match total.is_none_or(|total| total <= limits.download) {
-        true => {}
-        false => return Err(CoreDownloadError::TooLarge(limits.download)),
-    }
-    let mut file = tokio::fs::File::create(packed.path()).await?;
-    let mut digest = Context::new(&SHA256);
-    let mut received = 0_u64;
-    progress(Progress::Receiving { received, total });
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| CoreDownloadError::Interrupted(error.without_url()))?
-    {
-        received += chunk.len() as u64;
-        match received <= limits.download {
-            true => {}
-            false => return Err(CoreDownloadError::TooLarge(limits.download)),
-        }
-        digest.update(&chunk);
-        file.write_all(&chunk).await?;
-        progress(Progress::Receiving { received, total });
-    }
-    file.flush().await?;
-    drop(file);
+    // A hop whose answer breaks off hands the download to the next, which writes it over.
+    let digest = source
+        .fetch(&release.url, |mut response| {
+            let (progress, packed) = (&progress, packed.path());
+            async move {
+                let total = response.content_length().or(release.size);
+                match total.is_none_or(|total| total <= limits.download) {
+                    true => {}
+                    false => return Err(CoreDownloadError::TooLarge(limits.download)),
+                }
+                let mut file = tokio::fs::File::create(packed).await?;
+                let mut digest = Context::new(&SHA256);
+                let mut received = 0_u64;
+                progress(Progress::Receiving { received, total });
+                while let Some(chunk) = response
+                    .chunk()
+                    .await
+                    .map_err(|error| CoreDownloadError::Interrupted(error.without_url()))?
+                {
+                    received += chunk.len() as u64;
+                    match received <= limits.download {
+                        true => {}
+                        false => return Err(CoreDownloadError::TooLarge(limits.download)),
+                    }
+                    digest.update(&chunk);
+                    file.write_all(&chunk).await?;
+                    progress(Progress::Receiving { received, total });
+                }
+                file.flush().await?;
+                Ok(digest.finish())
+            }
+        })
+        .await?;
     progress(Progress::Checking);
     let checksum = match release.digest {
-        Some(expected) => match digest.finish().as_ref() == expected.as_slice() {
+        Some(expected) => match digest.as_ref() == expected.as_slice() {
             true => Checksum::Matched,
             false => return Err(CoreDownloadError::DigestMismatch),
         },

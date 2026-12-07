@@ -389,16 +389,23 @@ async fn a_download_that_fails_a_check_leaves_the_core_before_and_nothing_else()
     );
 }
 
-/// GitHub at a server that answers without a length and closes the connection where the body
-/// ends, as a mirror may: `version.txt`, and the release's asset, the `.gz` of `core`.
-async fn without_length(core: &[u8]) -> String {
+/// A server that writes `answer`'s bytes for each request head as they are, then closes the
+/// connection: what the fake HTTP server, which always sends whole bodies of a known length,
+/// cannot. Returns its URL and the request heads it got.
+async fn raw(
+    answer: impl Fn(&str) -> Vec<u8> + Send + Sync + 'static,
+) -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-    let packed = Arc::new(gzip(core));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/", listener.local_addr().unwrap());
+    let (answer, heads) = (
+        Arc::new(answer),
+        Arc::new(std::sync::Mutex::new(Vec::new())),
+    );
+    let asked = Arc::clone(&heads);
     tokio::spawn(async move {
         while let Ok((mut stream, _)) = listener.accept().await {
-            let packed = Arc::clone(&packed);
+            let (answer, asked) = (Arc::clone(&answer), Arc::clone(&asked));
             tokio::spawn(async move {
                 let mut head = Vec::new();
                 let mut chunk = [0_u8; 1024];
@@ -408,19 +415,83 @@ async fn without_length(core: &[u8]) -> String {
                         Ok(read) => head.extend_from_slice(&chunk[..read]),
                     }
                 }
-                let body = match String::from_utf8_lossy(&head).contains("/version.txt ") {
-                    true => format!("{TAG}\n").into_bytes(),
-                    false => packed.to_vec(),
-                };
-                let _ = stream
-                    .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n")
-                    .await;
-                let _ = stream.write_all(&body).await;
+                let head = String::from_utf8_lossy(&head).into_owned();
+                let _ = stream.write_all(&answer(&head)).await;
+                asked.lock().unwrap().push(head);
                 let _ = stream.shutdown().await;
             });
         }
     });
+    (url, heads)
+}
+
+/// GitHub at a server that answers without a length and closes the connection where the body
+/// ends, as a mirror may: `version.txt`, and the release's asset, the `.gz` of `core`.
+async fn without_length(core: &[u8]) -> String {
+    let packed = gzip(core);
+    let (url, _) = raw(move |head| {
+        let body = match head.contains("/version.txt ") {
+            true => format!("{TAG}\n").into_bytes(),
+            false => packed.clone(),
+        };
+        [
+            b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".as_slice(),
+            &body,
+        ]
+        .concat()
+    })
+    .await;
     url
+}
+
+/// A server whose every answer promises a body of a kilobyte and breaks off after ten bytes.
+async fn breaking_off() -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
+    raw(|_| {
+        b"HTTP/1.1 200 OK\r\nContent-Length: 1024\r\nConnection: close\r\n\r\n0123456789".to_vec()
+    })
+    .await
+}
+
+#[tokio::test]
+async fn an_answer_that_breaks_off_directly_is_fetched_again_through_the_mixed_port() {
+    let (_dir, paths) = home();
+    let (direct, asked_directly) = breaking_off().await;
+    let proxy = Github::of(&stand_in(TAG, 0)).serve().await;
+    let address = ProxyAddress::loopback(url::Url::parse(&proxy.url("/")).unwrap().port().unwrap());
+    // GitHub and its API both answer directly, and break off every time.
+    let source = Source::new(
+        &CoreDownloadSettings::default(),
+        FetchRoute::ThenViaMixedPort(address),
+    )
+    .unwrap()
+    .at(&direct, &direct, LIMITS);
+    let checksum = fetch(&source, &paths)
+        .await
+        .map(|staged| staged.checksum())
+        .map_err(|error| error.to_string());
+    assert_eq!(
+        (
+            checksum,
+            asked_directly.lock().unwrap().len(),
+            proxy.requests().len()
+        ),
+        (Ok(Checksum::Matched), 3, 3)
+    );
+}
+
+#[tokio::test]
+async fn an_api_listing_that_breaks_off_leaves_the_download_unverified() {
+    let (_dir, paths) = home();
+    let github = Github::of(&stand_in(TAG, 0)).serve().await;
+    let (api, _) = breaking_off().await;
+    let source = Source::new(&CoreDownloadSettings::default(), FetchRoute::Direct)
+        .unwrap()
+        .at(&github.url("/"), &api, LIMITS);
+    let staged = fetch(&source, &paths).await.unwrap();
+    assert_eq!(
+        (staged.version().tag(), staged.checksum()),
+        (TAG.to_owned(), Checksum::Unknown)
+    );
 }
 
 #[tokio::test]
