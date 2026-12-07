@@ -33,6 +33,8 @@ pub struct CoreSettings {
     pub ipv6: bool,
     pub tun: TunSettings,
     pub controller: ControllerSettings,
+    /// Where the core is downloaded from when the user asks for it; no running core reads it.
+    pub download: CoreDownloadSettings,
 }
 
 impl Default for CoreSettings {
@@ -48,8 +50,33 @@ impl Default for CoreSettings {
             ipv6: false,
             tun: TunSettings::default(),
             controller: ControllerSettings::default(),
+            download: CoreDownloadSettings::default(),
         }
     }
+}
+
+impl CoreSettings {
+    /// Whether a core runs alike under both: they differ at most in where the core is downloaded
+    /// from, which no running core reads, so a change of that alone leaves the core alone.
+    pub fn runs_alike(&self, other: &Self) -> bool {
+        Self {
+            download: other.download.clone(),
+            ..self.clone()
+        } == *other
+    }
+}
+
+/// Where a core download goes when the user asks for one: GitHub, or a mirror of it, directly or
+/// through a proxy. See `core_download`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct CoreDownloadSettings {
+    /// Where GitHub downloads go instead: a prefix put before the full URL, or a template whose
+    /// `{path}` stands for the part after `https://github.com/`. Unset for github.com.
+    pub mirror: Option<String>,
+    /// The proxy downloads go through, `http://`, `https://`, `socks5://` or `socks5h://` with a
+    /// host and port. Unset for direct, then through the running core's mixed port.
+    pub proxy: Option<String>,
 }
 
 /// Where the core comes from.
@@ -394,6 +421,10 @@ mod tests {
                     enable: true,
                     stack: TunStack::System,
                     ..TunSettings::default()
+                },
+                download: CoreDownloadSettings {
+                    mirror: Some("https://mirror.example/{path}".into()),
+                    proxy: Some("socks5h://127.0.0.1:1080".into()),
                 },
                 ..CoreSettings::default()
             },

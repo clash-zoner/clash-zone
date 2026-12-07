@@ -429,7 +429,7 @@ impl Session {
         // accepts: any change of the core's settings can move that, such as LAN access closing
         // the address this machine reached it at.
         let proxy_may_move = previous.system_proxy.bypass != self.settings.system_proxy.bypass
-            || previous.core != self.settings.core;
+            || !previous.core.runs_alike(&self.settings.core);
         let changed = match change {
             Change::Relaunch => self.relaunch(previous).await,
             Change::Reload => {

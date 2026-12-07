@@ -7,6 +7,7 @@
 mod atomic;
 mod autostart;
 mod backup;
+mod core_download;
 mod critical;
 mod deeplink;
 mod error_chain;
@@ -33,6 +34,7 @@ pub use backup::{
     export_bytes as export_backup_bytes, import as import_backup,
     import_bytes as import_backup_bytes,
 };
+pub use core_download::{CoreDownloadError, DownloadMirror, DownloadProxy};
 pub use critical::Critical;
 pub use deeplink::DeepLink;
 pub use events::{CoreEvent, CoreState};
@@ -56,9 +58,9 @@ pub use runtime::{
 pub use session::{DesktopIntegration, Session, SessionError, Switch};
 pub use settings::{
     AttachEndpoint, BackupSchedule, BackupSettings, ColumnPreference, ConfigDelivery,
-    ControllerSettings, CoreSettings, CoreSource, HotkeySettings, Palette, ProfileSettings,
-    Settings, SettingsError, SidebarLayout, SystemProxySettings, ThemeMode, TunSettings, TunStack,
-    UiSettings, WebDavSettings,
+    ControllerSettings, CoreDownloadSettings, CoreSettings, CoreSource, HotkeySettings, Palette,
+    ProfileSettings, Settings, SettingsError, SidebarLayout, SystemProxySettings, ThemeMode,
+    TunSettings, TunStack, UiSettings, WebDavSettings,
 };
 pub use supervisor::{Ownership, Supervisor, SupervisorError};
 pub use sysproxy::{

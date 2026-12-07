@@ -109,6 +109,12 @@ impl AppPaths {
         self.core_home().join("runtime.yaml")
     }
 
+    /// The mihomo the app downloaded when the user asked it to, which runs only once chosen as
+    /// `core.source`'s binary.
+    pub fn downloaded_core(&self) -> PathBuf {
+        self.home.join("bin").join("mihomo")
+    }
+
     /// The managed core's controller socket.
     pub fn controller_socket(&self) -> PathBuf {
         self.socket_among(&socket_bases(), &self.core_home(), CONTROLLER_SOCKET)
