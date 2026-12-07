@@ -343,13 +343,19 @@ settings.appearance.theme_hint: Terang, gelap, atau ikuti desktop.
 settings.appearance.theme_system: Ikuti sistem
 settings.appearance.theme_light: Terang
 settings.appearance.theme_dark: Gelap
-settings.appearance.palette: Warna
-settings.appearance.palette_hint: Skema warna antarmuka.
 settings.appearance.palette_slate: Biru dan abu-abu
 settings.appearance.palette_clay: Koral dan pasir
 settings.appearance.accent: Warna aksen
 settings.appearance.accent_hint: Warna tombol dan sorotan.
-settings.appearance.accent_reset: Atur ulang
+settings.appearance.accent_violet: Ungu
+settings.appearance.accent_rose: Merah muda
+settings.appearance.accent_teal: Hijau toska
+settings.appearance.accent_graphite: Grafit
+settings.appearance.accent_custom: Kustom
+settings.appearance.accent_pick: Pilih warna kustom
+settings.appearance.accent_hue: Rona
+settings.appearance.accent_saturation: Saturasi
+settings.appearance.accent_lightness: Kecerahan
 settings.appearance.font: Fon
 settings.appearance.font_hint: Keluarga fon antarmuka.
 settings.appearance.default: Bawaan

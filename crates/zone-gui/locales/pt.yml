@@ -343,13 +343,19 @@ settings.appearance.theme_hint: Claro, escuro ou seguir a área de trabalho.
 settings.appearance.theme_system: Seguir o sistema
 settings.appearance.theme_light: Claro
 settings.appearance.theme_dark: Escuro
-settings.appearance.palette: Cores
-settings.appearance.palette_hint: O esquema de cores da interface.
 settings.appearance.palette_slate: Azul e cinza
 settings.appearance.palette_clay: Coral e areia
 settings.appearance.accent: Cor de destaque
 settings.appearance.accent_hint: A cor dos botões e dos destaques.
-settings.appearance.accent_reset: Redefinir
+settings.appearance.accent_violet: Violeta
+settings.appearance.accent_rose: Rosa
+settings.appearance.accent_teal: Azul-petróleo
+settings.appearance.accent_graphite: Grafite
+settings.appearance.accent_custom: Personalizada
+settings.appearance.accent_pick: Escolher uma cor personalizada
+settings.appearance.accent_hue: Matiz
+settings.appearance.accent_saturation: Saturação
+settings.appearance.accent_lightness: Luminosidade
 settings.appearance.font: Fonte
 settings.appearance.font_hint: A família de fontes da interface.
 settings.appearance.default: Padrão

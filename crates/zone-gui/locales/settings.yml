@@ -263,12 +263,6 @@ settings.appearance.theme_light:
 settings.appearance.theme_dark:
   en: Dark
   zh-CN: 深色
-settings.appearance.palette:
-  en: Colors
-  zh-CN: 配色
-settings.appearance.palette_hint:
-  en: The color scheme of the interface.
-  zh-CN: 界面的配色方案。
 settings.appearance.palette_slate:
   en: Blue and gray
   zh-CN: 蓝灰
@@ -281,9 +275,33 @@ settings.appearance.accent:
 settings.appearance.accent_hint:
   en: The color of buttons and highlights.
   zh-CN: 按钮和高亮使用的颜色。
-settings.appearance.accent_reset:
-  en: Reset
-  zh-CN: 恢复默认
+settings.appearance.accent_violet:
+  en: Violet
+  zh-CN: 紫罗兰
+settings.appearance.accent_rose:
+  en: Rose
+  zh-CN: 玫红
+settings.appearance.accent_teal:
+  en: Teal
+  zh-CN: 青绿
+settings.appearance.accent_graphite:
+  en: Graphite
+  zh-CN: 石墨
+settings.appearance.accent_custom:
+  en: Custom
+  zh-CN: 自定义
+settings.appearance.accent_pick:
+  en: Choose a custom color
+  zh-CN: 选择自定义颜色
+settings.appearance.accent_hue:
+  en: Hue
+  zh-CN: 色相
+settings.appearance.accent_saturation:
+  en: Saturation
+  zh-CN: 饱和度
+settings.appearance.accent_lightness:
+  en: Lightness
+  zh-CN: 亮度
 settings.appearance.font:
   en: Font
   zh-CN: 字体

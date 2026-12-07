@@ -1,11 +1,14 @@
 use std::{net::SocketAddr, path::PathBuf, time::Duration};
 
-use gpui_kit::{AppContext as _, TestAppContext, point, px, size, test::TestWindowExt as _};
+use gpui_kit::{
+    AppContext as _, Pixels, Point, TestAppContext, point, px, size, test::TestWindowExt as _,
+};
 use mihomo_client::LogLevel;
 use zone_core::{
     AttachEndpoint, BackupSchedule, BackupSettings, ConfigDelivery, ControllerSettings,
-    CoreSettings, CoreSource, CoreState, HotkeySettings, ProfileSettings, RemoteBackup, Settings,
-    Switch, SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings, WebDavSettings,
+    CoreSettings, CoreSource, CoreState, HotkeySettings, Palette, ProfileSettings, RemoteBackup,
+    Settings, Switch, SystemProxySettings, ThemeMode, TunSettings, TunStack, UiSettings,
+    WebDavSettings,
 };
 
 use super::{SELECT_ALL, Ui, save};
@@ -77,6 +80,19 @@ fn enter(ui: &mut Ui, field: &str, text: &str) {
 fn leave(ui: &mut Ui, field: &str, text: &str, to: &str) {
     ui.retype(field, text);
     ui.click(to);
+}
+
+/// The middle of the hue slider's thumb in the open custom color panel, whose sliders are, top to
+/// bottom, hue, saturation and lightness.
+fn hue_thumb(ui: &mut Ui) -> Point<Pixels> {
+    ui.cx
+        .update_window(ui.window, |_, window, cx| {
+            window.render_frame(cx);
+            window.find_all(("slider-thumb", 0_u32))[0]
+                .bounds()
+                .center()
+        })
+        .expect("the window closed")
 }
 
 /// A save of the WebDAV server, which the page follows by looking at what the server holds.
@@ -606,7 +622,7 @@ fn the_theme_and_language_selects_save_the_settings(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_accent_resets_and_closing_to_the_tray_switches(cx: &mut TestAppContext) {
+fn the_blue_swatch_clears_the_accent_and_closing_to_the_tray_switches(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     let customized = Settings {
         ui: UiSettings {
@@ -616,7 +632,7 @@ fn the_accent_resets_and_closing_to_the_tray_switches(cx: &mut TestAppContext) {
         ..Settings::default()
     };
     open(&mut ui, &customized, "general");
-    ui.click("settings-accent-reset");
+    ui.click("settings-accent-slate");
     let reset = saved(&mut ui);
     ui.click("settings-close-to-tray");
     let tray = saved(&mut ui);
@@ -646,19 +662,8 @@ fn dragging_the_accent_saves_once_it_stands_still(cx: &mut TestAppContext) {
         ..Settings::default()
     };
     open(&mut ui, &customized, "general");
-    ui.click("settings-accent");
-    // The picker's second tab holds its sliders; the kit numbers its tabs.
-    ui.act(|window, cx| window.within("mode").click(1_usize, cx));
-    let hue = ui
-        .cx
-        .update_window(ui.window, |_, window, cx| {
-            window.render_frame(cx);
-            // Each slider's thumb, top to bottom: hue, saturation, lightness, alpha.
-            window.find_all(("slider-thumb", 0_u32))[0]
-                .bounds()
-                .center()
-        })
-        .expect("the window closed");
+    ui.click("settings-accent-pick");
+    let hue = hue_thumb(&mut ui);
     // Past the end of the track, which takes the hue round to red.
     ui.act(|window, cx| window.drag(hue, point(hue.x + px(400.), hue.y), cx));
     let while_dragging = ui.sent();
@@ -941,22 +946,100 @@ fn the_exit_ip_switch_saves_the_setting(cx: &mut TestAppContext) {
     );
 }
 
+/// The coral swatch saves its palette without an accent; a preset's saves the preset as the accent
+/// and leaves the palette, whose grays an accent does not take.
 #[gpui_kit::test]
-fn the_palette_select_saves_the_settings(cx: &mut TestAppContext) {
+fn a_swatch_saves_its_colors(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     open(&mut ui, &Settings::default(), "general");
-    choose(&mut ui, "settings-palette", &["down"]);
+    ui.click("settings-accent-clay");
+    let coral = saved(&mut ui);
+    ui.click("settings-accent-violet");
+    let violet = saved(&mut ui);
+    let colors = |palette: Palette, accent: Option<&str>| Settings {
+        ui: UiSettings {
+            palette,
+            accent: accent.map(str::to_owned),
+            ..UiSettings::default()
+        },
+        ..Settings::default()
+    };
     assert_eq!(
-        ui.sent(),
-        vec![save(
-            Settings::default(),
-            Settings {
-                ui: UiSettings {
-                    palette: zone_core::Palette::Clay,
-                    ..UiSettings::default()
-                },
-                ..Settings::default()
-            }
-        )]
+        [coral, violet],
+        [
+            colors(Palette::Clay, None),
+            colors(Palette::Clay, Some("#8057c7"))
+        ]
+    );
+}
+
+/// A color picked in the custom panel joins the swatches once the panel closes, even when it was
+/// saved before: a swatch joining the row while the panel is open would move the plus button, and
+/// the panel with it, under the pointer. It stays once a preset is chosen, so choosing it again
+/// brings it back.
+#[gpui_kit::test]
+fn a_picked_color_joins_the_swatches_once_the_panel_closes(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default(), "general");
+    let custom = |ui: &mut Ui| ui.try_find("settings-accent-custom").is_some();
+    let before = custom(&mut ui);
+    ui.click("settings-accent-pick");
+    let hue = hue_thumb(&mut ui);
+    // Past the end of the track, which takes the default blue round to red.
+    ui.act(|window, cx| window.drag(hue, point(hue.x + px(400.), hue.y), cx));
+    ui.advance(Duration::from_millis(900));
+    let picked = saved(&mut ui);
+    let while_open = custom(&mut ui);
+    ui.click("settings-accent-pick");
+    let closed = custom(&mut ui);
+    ui.click("settings-accent-teal");
+    let teal = saved(&mut ui);
+    let kept = custom(&mut ui);
+    ui.click("settings-accent-custom");
+    let again = saved(&mut ui);
+    let accent = |accent: &str| Settings {
+        ui: UiSettings {
+            accent: Some(accent.to_owned()),
+            ..UiSettings::default()
+        },
+        ..Settings::default()
+    };
+    assert_eq!(
+        ([before, while_open, closed, kept], [picked, teal, again]),
+        (
+            [false, false, true, true],
+            [accent("#db3b3b"), accent("#268487"), accent("#db3b3b")]
+        )
+    );
+}
+
+/// Enter in the custom panel's hex field closes the panel and saves the color at once, which then
+/// joins the swatches; Escape closes it and saves a drag at once too.
+#[gpui_kit::test]
+fn the_custom_panel_saves_as_enter_or_escape_closes_it(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(cx);
+    open(&mut ui, &Settings::default(), "general");
+    ui.click("settings-accent-pick");
+    enter(&mut ui, "settings-accent-hex", "#123456");
+    let entered = saved(&mut ui);
+    let shut = |ui: &mut Ui| ui.try_find("settings-accent-hex").is_none();
+    let entered_shut = shut(&mut ui);
+    let joined = ui.try_find("settings-accent-custom").is_some();
+    ui.click("settings-accent-pick");
+    let hue = hue_thumb(&mut ui);
+    ui.act(|window, cx| window.drag(hue, point(hue.x + px(400.), hue.y), cx));
+    ui.press("escape");
+    let dragged = saved(&mut ui);
+    let escaped_shut = shut(&mut ui);
+    let accent = |accent: &str| Settings {
+        ui: UiSettings {
+            accent: Some(accent.to_owned()),
+            ..UiSettings::default()
+        },
+        ..Settings::default()
+    };
+    assert_eq!(
+        ([entered, dragged], [entered_shut, joined, escaped_shut]),
+        ([accent("#123456"), accent("#561212")], [true, true, true])
     );
 }

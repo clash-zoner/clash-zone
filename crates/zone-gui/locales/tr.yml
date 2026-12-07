@@ -343,13 +343,19 @@ settings.appearance.theme_hint: Açık, koyu veya masaüstünü izle.
 settings.appearance.theme_system: Sistemi izle
 settings.appearance.theme_light: Açık
 settings.appearance.theme_dark: Koyu
-settings.appearance.palette: Renkler
-settings.appearance.palette_hint: Arayüzün renk şeması.
 settings.appearance.palette_slate: Mavi ve gri
 settings.appearance.palette_clay: Mercan ve kum
 settings.appearance.accent: Vurgu rengi
 settings.appearance.accent_hint: Düğmelerin ve vurguların rengi.
-settings.appearance.accent_reset: Sıfırla
+settings.appearance.accent_violet: Mor
+settings.appearance.accent_rose: Pembe
+settings.appearance.accent_teal: Petrol mavisi
+settings.appearance.accent_graphite: Grafit
+settings.appearance.accent_custom: Özel
+settings.appearance.accent_pick: Özel renk seç
+settings.appearance.accent_hue: Ton
+settings.appearance.accent_saturation: Doygunluk
+settings.appearance.accent_lightness: Açıklık
 settings.appearance.font: Yazı tipi
 settings.appearance.font_hint: Arayüzün yazı tipi ailesi.
 settings.appearance.default: Varsayılan

@@ -343,13 +343,19 @@ settings.appearance.theme_hint: روشن، تیره یا پیروی از دسک�
 settings.appearance.theme_system: پیروی از سیستم
 settings.appearance.theme_light: روشن
 settings.appearance.theme_dark: تیره
-settings.appearance.palette: رنگ‌ها
-settings.appearance.palette_hint: طرح رنگ رابط کاربری.
 settings.appearance.palette_slate: آبی و خاکستری
 settings.appearance.palette_clay: مرجانی و شنی
 settings.appearance.accent: رنگ تأکیدی
 settings.appearance.accent_hint: رنگ دکمه‌ها و بخش‌های برجسته.
-settings.appearance.accent_reset: بازنشانی
+settings.appearance.accent_violet: بنفش
+settings.appearance.accent_rose: صورتی
+settings.appearance.accent_teal: سبزآبی
+settings.appearance.accent_graphite: گرافیتی
+settings.appearance.accent_custom: سفارشی
+settings.appearance.accent_pick: انتخاب رنگ سفارشی
+settings.appearance.accent_hue: فام
+settings.appearance.accent_saturation: اشباع
+settings.appearance.accent_lightness: روشنایی
 settings.appearance.font: قلم
 settings.appearance.font_hint: خانواده قلم رابط کاربری.
 settings.appearance.default: پیش‌فرض

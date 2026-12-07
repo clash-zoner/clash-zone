@@ -343,13 +343,19 @@ settings.appearance.theme_hint: 밝게, 어둡게 또는 데스크톱 설정을 
 settings.appearance.theme_system: 시스템 설정
 settings.appearance.theme_light: 밝게
 settings.appearance.theme_dark: 어둡게
-settings.appearance.palette: 색상
-settings.appearance.palette_hint: 인터페이스의 색 구성표.
 settings.appearance.palette_slate: 파랑과 회색
 settings.appearance.palette_clay: 코랄과 샌드
 settings.appearance.accent: 강조 색상
 settings.appearance.accent_hint: 버튼과 강조 표시에 쓰이는 색상입니다.
-settings.appearance.accent_reset: 초기화
+settings.appearance.accent_violet: 바이올렛
+settings.appearance.accent_rose: 로즈
+settings.appearance.accent_teal: 틸
+settings.appearance.accent_graphite: 그래파이트
+settings.appearance.accent_custom: 사용자 지정
+settings.appearance.accent_pick: 사용자 지정 색상 선택
+settings.appearance.accent_hue: 색조
+settings.appearance.accent_saturation: 채도
+settings.appearance.accent_lightness: 밝기
 settings.appearance.font: 글꼴
 settings.appearance.font_hint: 인터페이스의 글꼴입니다.
 settings.appearance.default: 기본값

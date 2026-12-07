@@ -247,9 +247,10 @@ pub struct UiSettings {
     /// A locale such as `zh-CN`; the system locale when unset.
     pub language: Option<String>,
     pub theme: ThemeMode,
-    /// The interface's colors.
+    /// The interface's colors while no accent is set.
     pub palette: Palette,
-    /// Primary color as `#rrggbb`; the palette's own when unset.
+    /// Primary color as `#rrggbb`, which puts the interface on the slate grays whatever the
+    /// palette; the palette's own when unset.
     pub accent: Option<String>,
     pub font_family: Option<String>,
     pub close_to_tray: bool,

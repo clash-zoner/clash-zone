@@ -343,13 +343,19 @@ settings.appearance.theme_hint: Светлая, тёмная или как в с
 settings.appearance.theme_system: Как в системе
 settings.appearance.theme_light: Светлая
 settings.appearance.theme_dark: Тёмная
-settings.appearance.palette: Цвета
-settings.appearance.palette_hint: Цветовая схема интерфейса.
 settings.appearance.palette_slate: Синий и серый
 settings.appearance.palette_clay: Коралловый и песочный
 settings.appearance.accent: Акцентный цвет
 settings.appearance.accent_hint: Цвет кнопок и выделений.
-settings.appearance.accent_reset: Сбросить
+settings.appearance.accent_violet: Фиолетовый
+settings.appearance.accent_rose: Розовый
+settings.appearance.accent_teal: Бирюзовый
+settings.appearance.accent_graphite: Графитовый
+settings.appearance.accent_custom: Свой цвет
+settings.appearance.accent_pick: Выбрать свой цвет
+settings.appearance.accent_hue: Оттенок
+settings.appearance.accent_saturation: Насыщенность
+settings.appearance.accent_lightness: Светлота
 settings.appearance.font: Шрифт
 settings.appearance.font_hint: Семейство шрифтов интерфейса.
 settings.appearance.default: По умолчанию

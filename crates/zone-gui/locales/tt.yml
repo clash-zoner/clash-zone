@@ -343,13 +343,19 @@ settings.appearance.theme_hint: Якты, караңгы яки эш өстәл�
 settings.appearance.theme_system: Системага иярү
 settings.appearance.theme_light: Якты
 settings.appearance.theme_dark: Караңгы
-settings.appearance.palette: Төсләр
-settings.appearance.palette_hint: Интерфейсның төс схемасы.
 settings.appearance.palette_slate: Зәңгәр һәм соры
 settings.appearance.palette_clay: Мәрҗән һәм ком
 settings.appearance.accent: Аерып күрсәтү төсе
 settings.appearance.accent_hint: Төймәләр һәм аерып күрсәтелгән элементлар төсе.
-settings.appearance.accent_reset: Ташлау
+settings.appearance.accent_violet: Шәмәхә
+settings.appearance.accent_rose: Алсу
+settings.appearance.accent_teal: Диңгез дулкыны
+settings.appearance.accent_graphite: Графит
+settings.appearance.accent_custom: Үз төсең
+settings.appearance.accent_pick: Үз төсеңне сайлау
+settings.appearance.accent_hue: Төсмер
+settings.appearance.accent_saturation: Куелык
+settings.appearance.accent_lightness: Яктылык
 settings.appearance.font: Шрифт
 settings.appearance.font_hint: Интерфейс шрифты.
 settings.appearance.default: Стандарт

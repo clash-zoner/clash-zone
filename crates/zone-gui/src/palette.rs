@@ -3,9 +3,11 @@
 //! There are two palettes ([`Palette`]): blue on slate grays, and the coral on warm sand the app
 //! first had. In either, `background` and `popover` are the canvas, `muted` the soft surface,
 //! `accent` the surface card (also a hovered row), `border` and `input` the hairline, and
-//! `primary` the palette's blue or coral, or the user's chosen color. The sidebar's selected row, `sidebar_accent`, is the canvas: the sidebar
-//! lies on the soft surface, where a surface-card box would barely show in dark mode.
-use gpui_kit::{App, Hsla, component::Theme, rgb};
+//! `primary` the palette's blue or coral. An accent, a [`Preset`] or a color the user picked,
+//! takes the place of the blue or coral and goes on the slate grays. The sidebar's selected row,
+//! `sidebar_accent`, is the canvas: the sidebar lies on the soft surface, where a surface-card box
+//! would barely show in dark mode.
+use gpui_kit::{App, Hsla, Rgba, component::Theme, rgb};
 use zone_core::Palette;
 
 /// One palette's colors.
@@ -37,12 +39,59 @@ const fn tokens(palette: Palette) -> Tokens {
     }
 }
 
+/// A palette's own primary color.
+pub fn own(palette: Palette) -> Hsla {
+    rgb(tokens(palette).primary.0).into()
+}
+
+/// A ready-made accent. White text keeps at least 4.4:1 contrast on each, and their hues stay
+/// apart from the colors of success, warnings and danger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Preset {
+    Violet,
+    Rose,
+    Teal,
+    /// A gray, too gray to lend the slate grays a hue.
+    Graphite,
+}
+
+impl Preset {
+    pub const ALL: [Self; 4] = [Self::Violet, Self::Rose, Self::Teal, Self::Graphite];
+
+    const fn rgb(self) -> u32 {
+        match self {
+            Self::Violet => 0x8057c7,
+            Self::Rose => 0xc24785,
+            Self::Teal => 0x268487,
+            Self::Graphite => 0x5b6472,
+        }
+    }
+
+    pub fn color(self) -> Hsla {
+        rgb(self.rgb()).into()
+    }
+
+    /// The preset as an accent setting, `#rrggbb`.
+    pub fn accent(self) -> String {
+        let color = self.rgb();
+        format!("#{color:06x}")
+    }
+}
+
 /// The color an accent setting spells, if it is `#rrggbb`.
-fn parse(accent: Option<&str>) -> Option<Hsla> {
+pub fn color(accent: &str) -> Option<Hsla> {
     accent
-        .and_then(|hex| hex.strip_prefix('#'))
-        .and_then(|hex| u32::from_str_radix(hex, 16).ok())
-        .map(|color| rgb(color).into())
+        .strip_prefix('#')
+        .and_then(|digits| u32::from_str_radix(digits, 16).ok())
+        .map(|digits| rgb(digits).into())
+}
+
+/// `color` as an accent setting, `#rrggbb`.
+pub fn hex(color: Hsla) -> String {
+    let Rgba { r, g, b, .. } = color.into();
+    let byte = |channel: f32| (channel * 255.).round() as u8;
+    let (r, g, b) = (byte(r), byte(g), byte(b));
+    format!("#{r:02x}{g:02x}{b:02x}")
 }
 
 /// How saturated an accent must be to have a hue to give the neutrals: a gray, black or white one
@@ -72,15 +121,19 @@ fn primary(own: (u32, u32), accent: Option<Hsla>) -> (Hsla, Hsla) {
     }
 }
 
-/// Put `palette` on the theme, with `accent` (`#rrggbb`) as its primary color when it parses.
+/// Put `palette` on the theme or, when `accent` (`#rrggbb`) parses, that accent on the slate
+/// grays, whichever palette is saved.
 ///
 /// The neutrals (canvas, surfaces, hairline and text) keep the temperature of the primary color:
-/// the palette's own match its blue or coral, and a chosen accent with a color to it lends them
-/// its hue, each keeping its own saturation and lightness, so a warm accent sits on warm grays
-/// and a cool one on cool grays.
+/// a palette's own match its blue or coral, and an accent with a color to it lends the slate
+/// grays its hue, each keeping its own saturation and lightness, so a warm accent sits on warm
+/// grays and a cool one on cool grays.
 pub fn apply(palette: Palette, accent: Option<&str>, cx: &mut App) {
-    let tokens = tokens(palette);
-    let accent = parse(accent);
+    let accent = accent.and_then(color);
+    let tokens = tokens(match accent {
+        Some(_) => Palette::Slate,
+        None => palette,
+    });
     let (primary, pressed) = primary(tokens.primary, accent);
     let neutral = |color: u32| tinted(color, accent);
     Theme::update(cx, |theme| {

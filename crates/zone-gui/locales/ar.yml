@@ -343,13 +343,19 @@ settings.appearance.theme_hint: فاتح أو داكن أو مطابق لسطح 
 settings.appearance.theme_system: اتباع النظام
 settings.appearance.theme_light: فاتح
 settings.appearance.theme_dark: داكن
-settings.appearance.palette: الألوان
-settings.appearance.palette_hint: نظام ألوان الواجهة.
 settings.appearance.palette_slate: أزرق ورمادي
 settings.appearance.palette_clay: مرجاني ورملي
 settings.appearance.accent: لون التمييز
 settings.appearance.accent_hint: لون الأزرار والعناصر المميزة.
-settings.appearance.accent_reset: إعادة تعيين
+settings.appearance.accent_violet: بنفسجي
+settings.appearance.accent_rose: وردي
+settings.appearance.accent_teal: أزرق مخضر
+settings.appearance.accent_graphite: غرافيتي
+settings.appearance.accent_custom: مخصص
+settings.appearance.accent_pick: اختيار لون مخصص
+settings.appearance.accent_hue: درجة اللون
+settings.appearance.accent_saturation: التشبع
+settings.appearance.accent_lightness: الإضاءة
 settings.appearance.font: الخط
 settings.appearance.font_hint: عائلة خط الواجهة.
 settings.appearance.default: الافتراضي
