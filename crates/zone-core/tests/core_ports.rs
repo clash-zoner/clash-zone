@@ -9,7 +9,7 @@ use std::net::TcpListener;
 
 use zone_core::{CoreSettings, DesktopIntegration, ProfileStore, Session, Settings};
 
-use support::{attach_with, home, own_config_core};
+use support::{attach_with, free_port, home, own_config_core};
 
 const PROFILE: &str = "proxies:\n  - { name: local, type: direct }\nrules:\n  - MATCH,DIRECT\n";
 
@@ -193,11 +193,7 @@ async fn a_listener_widened_onto_a_taken_address_leaves_the_config_the_core_runs
     let mut session = Session::start(paths, DesktopIntegration::Disabled)
         .await
         .unwrap();
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let port = free_port();
     let profile = |listen: &str| {
         format!(
             "proxies:\n  - {{ name: local, type: direct }}\n\

@@ -21,6 +21,7 @@ url.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+test-ports.workspace = true
 tokio = { workspace = true, features = ["full"] }
 
 [lints]

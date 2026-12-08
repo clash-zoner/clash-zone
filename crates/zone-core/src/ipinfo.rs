@@ -315,11 +315,9 @@ mod tests {
 
     #[tokio::test]
     async fn an_unreachable_proxy_fails_every_provider() {
-        let free_port = {
-            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            listener.local_addr().unwrap().port()
-        };
-        let error = IpInfoClient::through_mixed_port(&ProxyAddress::loopback(free_port))
+        // Nothing listens there.
+        let port = test_ports::free_port();
+        let error = IpInfoClient::through_mixed_port(&ProxyAddress::loopback(port))
             .unwrap()
             .lookup()
             .await

@@ -992,6 +992,7 @@ dependencies = [
  "mihomo-client",
  "nix",
  "tempfile",
+ "test-ports",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -4426,6 +4427,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "test-ports",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
@@ -7295,6 +7297,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "test-ports"
+version = "0.1.0"
+
+[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9711,6 +9717,7 @@ dependencies = [
  "serde_json",
  "serde_yaml_ng",
  "tempfile",
+ "test-ports",
  "thiserror 2.0.21",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
@@ -9738,6 +9745,7 @@ dependencies = [
  "rust-i18n",
  "serde_json",
  "tempfile",
+ "test-ports",
  "tokio",
  "tokio-tungstenite",
  "tracing",

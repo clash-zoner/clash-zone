@@ -29,6 +29,7 @@ tempfile.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+test-ports.workspace = true
 tokio = { workspace = true, features = ["full"] }
 
 [lints]

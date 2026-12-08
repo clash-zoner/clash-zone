@@ -10,6 +10,7 @@ use std::{
 
 use futures_util::SinkExt as _;
 use mihomo_client::{Client, Endpoint};
+use test_ports::free_port;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -48,14 +49,6 @@ mod selection;
 mod settings;
 #[cfg(target_os = "linux")]
 mod system_proxy;
-
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
 
 /// What a test drives the worker with, in place of the window and the OS.
 struct Window {
