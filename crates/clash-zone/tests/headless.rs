@@ -17,6 +17,7 @@ use nix::{
     sys::signal::{Signal, kill, killpg},
     unistd::Pid,
 };
+use test_ports::free_port;
 
 /// How long a stop may take: the core stopping, not a download running out its timeouts.
 const STOP_WITHIN: Duration = Duration::from_secs(10);
@@ -30,14 +31,6 @@ impl Drop for Group {
     fn drop(&mut self) {
         let _ = killpg(self.0, Signal::SIGKILL);
     }
-}
-
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
 }
 
 #[test]

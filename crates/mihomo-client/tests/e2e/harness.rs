@@ -1,15 +1,11 @@
 //! An isolated mihomo for end-to-end tests: temp home, private socket, free ports, and a local
 //! HTTP target so delay tests and connections never leave the machine.
 
-use std::{
-    net::{SocketAddr, TcpListener as StdListener},
-    path::PathBuf,
-    process::Stdio,
-    time::Duration,
-};
+use std::{net::SocketAddr, path::PathBuf, process::Stdio, time::Duration};
 
 use mihomo_client::{Client, Endpoint, Secret};
 use tempfile::TempDir;
+use test_ports::free_port;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -26,13 +22,6 @@ pub struct Core {
     pub target: SocketAddr,
     binary: PathBuf,
     child: Child,
-}
-
-fn free_port() -> u16 {
-    StdListener::bind("127.0.0.1:0")
-        .and_then(|listener| listener.local_addr())
-        .map(|address| address.port())
-        .unwrap()
 }
 
 /// A tiny HTTP server: `/generate_204` answers 204 for any method (mihomo's delay test does not

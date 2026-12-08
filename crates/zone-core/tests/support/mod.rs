@@ -2,7 +2,6 @@
 //! (`MIHOMO_BIN`), and mihomo processes of their own for a session to attach to.
 
 use std::{
-    net::TcpListener,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -11,13 +10,7 @@ use mihomo_client::{Client, Configs, Endpoint};
 use tempfile::TempDir;
 use zone_core::{AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, Settings};
 
-pub fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
+pub use test_ports::free_port;
 
 /// A temp home whose settings run the devshell's mihomo on a free port.
 pub fn home() -> Option<(TempDir, AppPaths)> {

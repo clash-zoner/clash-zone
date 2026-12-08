@@ -429,11 +429,7 @@ mod tests {
     async fn the_core_is_ready_once_its_controller_shows_the_config_applied() {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let port = test_ports::free_port();
         let dir = tempfile::tempdir().unwrap();
         let launch = stand_in(
             dir.path(),

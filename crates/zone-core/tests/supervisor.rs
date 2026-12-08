@@ -6,6 +6,7 @@ use std::{net::TcpListener, path::PathBuf, time::Duration};
 
 use mihomo_client::{Client, Endpoint};
 use tempfile::TempDir;
+use test_ports::free_port;
 use tokio::sync::watch;
 use zone_core::{
     AppPaths, AttachEndpoint, ConfigDelivery, CoreSettings, CoreSource, CoreState, Ownership,
@@ -16,14 +17,6 @@ struct Fixture {
     _home: TempDir,
     paths: AppPaths,
     core: CoreSettings,
-}
-
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
 }
 
 fn mihomo() -> Option<PathBuf> {

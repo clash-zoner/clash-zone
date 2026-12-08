@@ -5,22 +5,15 @@
 //! nodes are a `direct` one and a SOCKS server on a port nobody listens on.
 #![allow(clippy::unwrap_used)]
 
-use std::{net::TcpListener, path::PathBuf, time::Duration};
+use std::{path::PathBuf, time::Duration};
 
 use mihomo_client::Mode;
+use test_ports::free_port;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use zone_core::{
     AppPaths, CoreSettings, CoreSource, DesktopIntegration, Session, Settings, UNLOCK_GROUP,
     UnlockRoute,
 };
-
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
 
 /// A local server that answers every request with `200 OK`; returns its port.
 async fn target() -> u16 {
