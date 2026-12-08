@@ -11,6 +11,7 @@ use std::{
 
 use aws_lc_rs::digest::{SHA256, digest};
 use flate2::{Compression, write::GzEncoder};
+use test_ports::free_port;
 
 use super::{
     Checksum, CoreDownloadError, DownloadMirror, DownloadProxy, Progress, Release, Source, Version,
@@ -620,20 +621,13 @@ fn mihomo() -> Option<PathBuf> {
 
 /// A session on a home whose settings run `binary`, on ports of its own.
 async fn session_on(paths: &AppPaths, binary: &Path) -> Session {
-    let port = || {
-        std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port()
-    };
     Settings {
         core: CoreSettings {
             source: CoreSource::Managed {
                 binary: Some(binary.to_owned()),
             },
-            mixed_port: port(),
-            unlock_port: port(),
+            mixed_port: free_port(),
+            unlock_port: free_port(),
             ..CoreSettings::default()
         },
         ..Settings::default()
@@ -763,20 +757,13 @@ async fn a_downloaded_core_that_took_over_stays_when_the_system_proxy_cannot_fol
         )]))),
         owner: ProxyOwner::at(dir.path().join("desktop-proxy.owner")),
     };
-    let port = || {
-        std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port()
-    };
     Settings {
         core: CoreSettings {
             source: CoreSource::Managed {
                 binary: Some(binary.clone()),
             },
-            mixed_port: port(),
-            unlock_port: port(),
+            mixed_port: free_port(),
+            unlock_port: free_port(),
             ..CoreSettings::default()
         },
         system_proxy: SystemProxySettings {
