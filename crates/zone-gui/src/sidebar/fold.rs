@@ -158,7 +158,7 @@ impl Fold {
 }
 
 impl Frame {
-    /// How wide the sidebar is, and the app's name over it.
+    /// How wide the sidebar is, and the space over it that holds the app's mark.
     pub fn width(self) -> Pixels {
         px(FOLDED + (self.unfolded - FOLDED) * self.phase)
     }

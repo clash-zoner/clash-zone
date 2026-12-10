@@ -18,7 +18,7 @@ use gpui_kit::{
     px,
 };
 use rust_i18n::t;
-use zone_core::{CoreState, SidebarLayout, Switch};
+use zone_core::{CoreState, Switch};
 
 use crate::{app::AppView, bridge::Remedy, pages::settings::Subpage, sidebar::Frame};
 
@@ -72,30 +72,22 @@ pub fn title_bar(view: &AppView, frame: Frame, cx: &Context<AppView>) -> impl In
             .child(Tag::secondary().child(text))
     };
     let layout = store.settings.ui.sidebar;
-    // The app's mark and name stand over the sidebar and are as wide as it, folding and unfolding
-    // with it, so the fold button after them marks the sidebar's right edge, where the page's frame
-    // starts. The mark is centred over the sidebar's icons and stays when it folds; the name fades
-    // with the sidebar's labels, and the folded sidebar, too narrow for it, leaves it out. On macOS
-    // the window's buttons sit over the corner, and the mark starts after them.
+    // The app's mark stands over the sidebar, in a space as wide as it that folds and unfolds with
+    // it, so the fold button after it marks the sidebar's right edge, where the page's frame starts.
+    // The mark is centred over the sidebar's icons, folded or not. On macOS the window's buttons
+    // sit over the corner, and the mark starts after them.
     let brand = div()
         .h_flex()
         .flex_shrink_0()
         .items_center()
         .overflow_hidden()
-        .whitespace_nowrap()
         .gap_2()
         .map(|brand| match cfg!(target_os = "macos") {
             true => brand.min_w(px(92.)).child(div().flex_shrink_0().w(px(64.))),
             false => brand.pl(px(14.)),
         })
         .w(frame.width())
-        .child(img(LOGO.clone()).size(px(20.)).flex_shrink_0())
-        .children(match frame.drawn() {
-            SidebarLayout::Expanded => {
-                Some(div().text_base().opacity(frame.words()).child("clash-zone"))
-            }
-            SidebarLayout::Collapsed => None,
-        });
+        .child(img(LOGO.clone()).size(px(20.)).flex_shrink_0());
     TitleBar::new()
         .h(px(44.))
         .pl_0()
