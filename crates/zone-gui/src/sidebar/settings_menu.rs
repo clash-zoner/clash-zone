@@ -21,7 +21,7 @@ use zone_core::SidebarLayout;
 use super::Frame;
 use crate::{
     app::{AppView, Page},
-    motion::{SPRING, settle_time},
+    motion::{Pointer, SPRING, settle_time},
     pages::settings::Subpage,
 };
 
@@ -40,14 +40,6 @@ enum Shown {
     Open,
     /// Sliding shut: the rows are still drawn.
     Closing,
-}
-
-/// Where the pointer is, as far as the gear is concerned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum Pointer {
-    Over,
-    #[default]
-    Away,
 }
 
 /// The menu's state, kept by the window.
@@ -202,16 +194,10 @@ pub fn gear(
     cx: &mut Context<AppView>,
 ) -> AnyElement {
     let target = view.settings_menu.target();
-    let shown = AnimationPhase(match view.settings_menu.pointer {
-        Pointer::Over => 1.,
-        Pointer::Away => 0.,
-    });
+    let shown = view.settings_menu.pointer.phase();
     let muted = cx.theme().muted_foreground;
     let hovered = cx.listener(|view, over: &bool, _, cx| {
-        view.settings_menu.pointer = match over {
-            true => Pointer::Over,
-            false => Pointer::Away,
-        };
+        view.settings_menu.pointer = Pointer::from(*over);
         cx.notify();
     });
     let item = super::item(t!("nav.settings"), IconName::Settings, frame)

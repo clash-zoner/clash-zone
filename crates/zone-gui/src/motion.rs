@@ -6,11 +6,39 @@
 
 use std::time::Duration;
 
-use gpui_kit::{SpringConfig, SpringState};
+use gpui_kit::{AnimationPhase, SpringConfig, SpringState};
 
 /// Stiffness 400 with damping 40 on a unit mass is critically damped (40 = 2·√400): it settles in
 /// about a third of a second without overshooting.
 pub const SPRING: SpringConfig = SpringConfig::new(400., 40., 1.);
+
+/// Where the pointer is, as far as a part that moves while it is on it is concerned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Pointer {
+    Over,
+    #[default]
+    Away,
+}
+
+impl Pointer {
+    /// Where the spring of a part that moves while the pointer is on it heads: 1 on it, 0 off.
+    pub const fn phase(self) -> AnimationPhase {
+        AnimationPhase(match self {
+            Self::Over => 1.,
+            Self::Away => 0.,
+        })
+    }
+}
+
+/// What an element's `on_hover` reports.
+impl From<bool> for Pointer {
+    fn from(over: bool) -> Self {
+        match over {
+            true => Self::Over,
+            false => Self::Away,
+        }
+    }
+}
 
 /// How long the spring takes to come to rest `distance` from where it starts, in the unit it
 /// moves in, to within `settled` of it; at most a second.

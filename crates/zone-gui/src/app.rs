@@ -16,6 +16,7 @@ use zone_core::{SidebarLayout, Switch, ThemeMode};
 pub use self::save::Draft;
 use crate::{
     bridge::{Command, Commands, Data, Feed},
+    motion::Pointer,
     pages::{self, PageStates, settings::Subpage},
     sidebar::{Fold, Moving, Press, Reported, SettingsMenu},
     store::{Startup, Store},
@@ -80,6 +81,8 @@ pub struct AppView {
     pub(crate) pages: PageStates,
     /// The sidebar's menu of the settings page's sections.
     pub(crate) settings_menu: SettingsMenu,
+    /// Whether the pointer is on the logo in the title bar, which tilts it.
+    pub(crate) logo: Pointer,
     /// The sidebar folding and unfolding.
     pub(crate) fold: Fold,
     /// The last press on the sidebar's edge, which a drag of it starts from.
@@ -155,6 +158,7 @@ impl AppView {
             page: Page::Home,
             pages: PageStates::default(),
             settings_menu: SettingsMenu::default(),
+            logo: Pointer::Away,
             fold: Fold::new(sidebar, cx.background_executor().now()),
             sidebar_press: None,
             feeds: HashSet::new(),

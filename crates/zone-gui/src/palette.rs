@@ -45,6 +45,12 @@ pub fn own(palette: Palette) -> Hsla {
     rgb(tokens(palette).primary.0).into()
 }
 
+/// The blue of the app's mark in the title bar, whatever the palette or accent: the fill of the
+/// cat in `assets/logo.svg` and the app's icon, which change with it.
+pub fn mark() -> Hsla {
+    rgb(0x3b7bdb).into()
+}
+
 /// A ready-made accent. White text keeps at least 4.4:1 contrast on each, and their hues stay
 /// apart from the colors of success, warnings and danger.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

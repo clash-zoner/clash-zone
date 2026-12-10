@@ -3,32 +3,39 @@
 
 mod meter;
 
-use std::sync::{Arc, LazyLock};
-
 use gpui_kit::{
-    AnyElement, Context, Hsla, Image, ImageFormat, IntoElement, MouseButton, SharedString,
+    AnimationExt as _, AnyElement, Context, Hsla, IntoElement, MouseButton, SharedString,
+    SpringAnimation, Transformation,
     base::TestSupportExt as _,
     component::{
         ActiveTheme as _, StyledExt as _, TitleBar,
         button::{Button, ButtonVariants as _},
         tag::Tag,
     },
-    div, img,
+    div,
     prelude::*,
-    px,
+    px, radians, size, svg,
 };
 use rust_i18n::t;
 use zone_core::{CoreState, Switch};
 
-use crate::{app::AppView, bridge::Remedy, pages::settings::Subpage, sidebar::Frame};
+use crate::{
+    app::AppView,
+    bridge::Remedy,
+    motion::{Pointer, SPRING},
+    pages::settings::Subpage,
+    palette,
+    sidebar::Frame,
+};
 
-/// The app's mark, the cat of its icon without the tile.
-static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
-    Arc::new(Image::from_bytes(
-        ImageFormat::Svg,
-        include_bytes!("../assets/logo.svg").to_vec(),
-    ))
-});
+/// The app's mark, the cat of its icon without the tile, drawn in [`palette::mark`].
+const LOGO: &[u8] = include_bytes!("../assets/logo.svg");
+
+/// How far the mark turns counter-clockwise, in radians (about 11°), while the pointer is on it.
+const TILT: f32 = -0.2;
+
+/// How much bigger the mark grows while the pointer is on it.
+const GROW: f32 = 0.15;
 
 /// What the status pill says about the core, and its dot's color.
 fn core_status(state: &CoreState, cx: &gpui_kit::App) -> (SharedString, Hsla) {
@@ -72,22 +79,50 @@ pub fn title_bar(view: &AppView, frame: Frame, cx: &Context<AppView>) -> impl In
             .child(Tag::secondary().child(text))
     };
     let layout = store.settings.ui.sidebar;
+    // While the pointer is on the mark, it tilts and grows a little on the window's spring, as a
+    // cat cocks its head. It moves out of its 20px box, but the pointer counts as on it only within
+    // the box, so the motion cannot take it off.
+    let logo = div()
+        .id("title-logo")
+        .flex_shrink_0()
+        .on_hover(cx.listener(|view, over: &bool, _, cx| {
+            view.logo = Pointer::from(*over);
+            cx.notify();
+        }))
+        .child(
+            svg()
+                .data(LOGO)
+                .size(px(20.))
+                .text_color(palette::mark())
+                .with_spring(
+                    "title-logo-tilt",
+                    SpringAnimation::new(SPRING).to(view.logo.phase()),
+                    |logo, phase| {
+                        let phase = phase.clamp(0.0..=1.0).0;
+                        let scale = 1. + GROW * phase;
+                        logo.with_transformation(
+                            Transformation::rotate(radians(TILT * phase))
+                                .with_scaling(size(scale, scale)),
+                        )
+                    },
+                ),
+        );
     // The app's mark stands over the sidebar, in a space as wide as it that folds and unfolds with
     // it, so the fold button after it marks the sidebar's right edge, where the page's frame starts.
     // The mark is centred over the sidebar's icons, folded or not. On macOS the window's buttons
-    // sit over the corner, and the mark starts after them.
+    // sit over the corner, and the mark starts after them. The space never clips: the mark always
+    // fits in it, and when tilted it reaches past its own box.
     let brand = div()
         .h_flex()
         .flex_shrink_0()
         .items_center()
-        .overflow_hidden()
         .gap_2()
         .map(|brand| match cfg!(target_os = "macos") {
             true => brand.min_w(px(92.)).child(div().flex_shrink_0().w(px(64.))),
             false => brand.pl(px(14.)),
         })
         .w(frame.width())
-        .child(img(LOGO.clone()).size(px(20.)).flex_shrink_0());
+        .child(logo);
     TitleBar::new()
         .h(px(44.))
         .pl_0()
