@@ -24,26 +24,6 @@ fn tab(ui: &mut Ui, index: usize) {
     ui.act(|window, cx| window.within("connections-tabs").click(index, cx));
 }
 
-/// A report of no traffic, with `a` closed a minute ago and `b` just now.
-fn closed_two() -> Event {
-    let now = jiff::Timestamp::now().as_second();
-    Event::Stats(Box::new(Report {
-        day: jiff::civil::date(2026, 12, 14),
-        today: DayTotals::default(),
-        history: Arc::default(),
-        closed: vec![
-            Closed {
-                connection: connection("a", "example.com", "tcp", &["DIRECT"], (1, 2), OLDER),
-                closed_at: now - 60,
-            },
-            Closed {
-                connection: connection("b", "", "udp", &["DIRECT"], (3, 4), NEWER),
-                closed_at: now - 5,
-            },
-        ],
-    }))
-}
-
 #[gpui_kit::test]
 fn the_closed_tab_watches_the_statistics_instead(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
@@ -73,7 +53,23 @@ fn closed_connections_show_the_latest_first_and_cannot_be_closed(cx: &mut TestAp
     let mut ui = Ui::open(cx);
     ui.click("nav-connections");
     tab(&mut ui, 1);
-    ui.receive(closed_two());
+    // No traffic, with `a` closed a minute ago and `b` just now.
+    let now = jiff::Timestamp::now().as_second();
+    ui.receive(Event::Stats(Box::new(Report {
+        day: jiff::civil::date(2026, 12, 14),
+        today: DayTotals::default(),
+        history: Arc::default(),
+        closed: vec![
+            Closed {
+                connection: connection("a", "example.com", "tcp", &["DIRECT"], (1, 2), OLDER),
+                closed_at: now - 60,
+            },
+            Closed {
+                connection: connection("b", "", "udp", &["DIRECT"], (3, 4), NEWER),
+                closed_at: now - 5,
+            },
+        ],
+    })));
     let hosts = labels(&mut ui, "connection-host");
     let columns = headers(&mut ui);
     right_click_in_row(&mut ui, 0, "connection-host");
