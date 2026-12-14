@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 
 use super::{
-    columns::Layout,
+    columns::{Col, Layout},
     detail,
     rows::{self, Filter},
     table::{ConnectionsTable, Mode, Shared},
@@ -40,9 +40,14 @@ impl Closed {
     pub fn new(window: &mut Window, cx: &mut Context<AppView>) -> Self {
         let shared = Rc::new(RefCell::new(Shared::default()));
         let owner = cx.entity().downgrade();
+        // A closed connection has no speed any more.
+        let mut layout = Layout::standard();
+        [Col::UploadSpeed, Col::DownloadSpeed]
+            .into_iter()
+            .for_each(|col| layout.toggle(col));
         let table = cx.new(|cx| {
             TableState::new(
-                ConnectionsTable::new(Mode::Closed, Rc::clone(&shared), Layout::closed(), owner),
+                ConnectionsTable::new(Mode::Closed, Rc::clone(&shared), layout, owner),
                 window,
                 cx,
             )

@@ -23,16 +23,6 @@ pub struct Breakdown {
 }
 
 impl Breakdown {
-    /// Count `bytes` for `key`. A breakdown that grew to twice [`BREAKDOWN_KEYS`] is compacted,
-    /// so that one with many hosts stays small; a key dropped and seen again starts from zero.
-    fn add(&mut self, key: &str, bytes: Tally) {
-        let entry = self.rows.entry(key.to_owned()).or_default();
-        *entry = entry.plus(bytes);
-        if self.rows.len() >= 2 * BREAKDOWN_KEYS {
-            self.compact();
-        }
-    }
-
     /// Keep the [`BREAKDOWN_KEYS`] busiest keys and add up the rest in `other`.
     fn compact(&mut self) {
         let mut rows: Vec<(String, Tally)> = std::mem::take(&mut self.rows).into_iter().collect();
@@ -100,7 +90,15 @@ impl DayTotals {
                 (&mut self.rule, rule),
             ]
             .into_iter()
-            .for_each(|(breakdown, key)| breakdown.add(key, moved.bytes));
+            .for_each(|(breakdown, key)| {
+                let entry = breakdown.rows.entry(key.clone()).or_default();
+                *entry = entry.plus(moved.bytes);
+                // One that grew to twice BREAKDOWN_KEYS is compacted, so that one with many hosts
+                // stays small; a key dropped and seen again starts from zero.
+                if breakdown.rows.len() >= 2 * BREAKDOWN_KEYS {
+                    breakdown.compact();
+                }
+            });
         });
     }
 }

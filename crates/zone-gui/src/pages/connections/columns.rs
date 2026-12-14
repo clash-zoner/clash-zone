@@ -154,20 +154,6 @@ impl Layout {
 
     /// The layout saved in settings: its columns in its order, then any column it does not know
     /// (added since it was saved) at the end; keys no longer columns are dropped.
-    /// The columns of closed connections, which have no speed any more.
-    pub fn closed() -> Self {
-        Self(
-            Self::standard()
-                .0
-                .into_iter()
-                .map(|slot| Slot {
-                    visible: !matches!(slot.col, Col::UploadSpeed | Col::DownloadSpeed),
-                    ..slot
-                })
-                .collect(),
-        )
-    }
-
     pub fn from_preferences(preferences: &[ColumnPreference]) -> Self {
         let mut saved: Vec<Slot> = preferences
             .iter()
