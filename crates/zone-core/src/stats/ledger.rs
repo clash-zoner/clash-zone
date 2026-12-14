@@ -267,14 +267,15 @@ impl Ledger {
 
     /// The days before today that a report reaches back to, as far as they are kept: those
     /// waiting to be written as they stand in memory, the others as their files have them. Kept
-    /// days older than the longest view are left on disk, as no view adds them up.
-    pub fn history(&self) -> History {
+    /// days older than the longest view are left on disk, as no view adds them up. `Err` when the
+    /// directory cannot be listed, so that days not read are not taken for days without traffic.
+    pub fn history(&self) -> Result<History, StatsError> {
         let first = files::first_kept(self.day, self.keep).max(
             self.day
                 .checked_sub(jiff::Span::new().days(i64::from(Range::LONGEST.days() - 1)))
                 .unwrap_or(Day::MIN),
         );
-        let mut days: Vec<(Day, DayTotals)> = files::history(&self.dir, self.day, first)
+        let mut days: Vec<(Day, DayTotals)> = files::history(&self.dir, self.day, first)?
             .into_iter()
             .filter(|(day, _)| !self.unsaved.contains_key(day))
             .chain(
@@ -285,7 +286,7 @@ impl Ledger {
             )
             .collect();
         days.sort_by_key(|(day, _)| *day);
-        Arc::new(days)
+        Ok(Arc::new(days))
     }
 
     /// Today's totals and closed connections, with `history` for the days before.

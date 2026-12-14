@@ -94,12 +94,8 @@ fn names(dir: &Path) -> io::Result<Vec<String>> {
 }
 
 /// The days that have a file, in no order.
-fn days(dir: &Path) -> Vec<Day> {
-    names(dir)
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|name| day_of(name))
-        .collect()
+fn days(dir: &Path) -> io::Result<Vec<Day>> {
+    Ok(names(dir)?.iter().filter_map(|name| day_of(name)).collect())
 }
 
 /// The first day `keep` keeps, counting back from `today`.
@@ -112,26 +108,31 @@ pub(super) fn first_kept(today: Day, keep: Keep) -> Day {
 /// Delete the files of the days before what `keep` keeps.
 pub(super) fn prune(dir: &Path, today: Day, keep: Keep) {
     let first = first_kept(today, keep);
-    days(dir)
-        .into_iter()
-        .filter(|day| *day < first)
-        .for_each(|day| {
+    match days(dir) {
+        Ok(days) => days.into_iter().filter(|day| *day < first).for_each(|day| {
             if let Err(error) = fs::remove_file(path(dir, day)) {
                 tracing::warn!(%error, %day, "could not delete old traffic totals");
             }
-        });
+        }),
+        // Tried again as the day turns or the retention changes.
+        Err(error) => {
+            tracing::warn!(%error, "could not list the traffic totals to delete old ones")
+        }
+    }
 }
 
-/// The days from `first` up to before `today` that have a readable file, oldest first.
-pub(super) fn history(dir: &Path, today: Day, first: Day) -> Vec<(Day, DayTotals)> {
-    let mut kept: Vec<Day> = days(dir)
+/// The days from `first` up to before `today` that have a readable file, oldest first. `Err`
+/// when the directory cannot be listed.
+pub(super) fn history(dir: &Path, today: Day, first: Day) -> io::Result<Vec<(Day, DayTotals)>> {
+    let mut kept: Vec<Day> = days(dir)?
         .into_iter()
         .filter(|day| first <= *day && *day < today)
         .collect();
     kept.sort();
-    kept.into_iter()
+    Ok(kept
+        .into_iter()
         .filter_map(|day| read(dir, day).map(|totals| (day, totals)))
-        .collect()
+        .collect())
 }
 
 /// Delete what an atomic write left behind when the app stopped between staging a day and putting

@@ -118,9 +118,12 @@ fn the_statistics_settings_save_and_clear_asks_first(cx: &mut TestAppContext) {
     ui.click("settings-stats-clear");
     let asked = ui.sent();
     ui.click("settings-stats-clear-confirm");
-    let stats = |enable: bool, keep: Keep| Settings {
+    let switched_off = |keep: Keep| Settings {
         core: CoreSettings {
-            stats: StatsSettings { enable, keep },
+            stats: StatsSettings {
+                enable: false,
+                keep,
+            },
             ..CoreSettings::default()
         },
         ..Settings::default()
@@ -128,8 +131,8 @@ fn the_statistics_settings_save_and_clear_asks_first(cx: &mut TestAppContext) {
     assert_eq!(
         (off, quarter, asked, ui.sent()),
         (
-            stats(false, Keep::Month),
-            stats(false, Keep::Quarter),
+            switched_off(Keep::Month),
+            switched_off(Keep::Quarter),
             Vec::new(),
             vec![Command::ClearStats],
         )

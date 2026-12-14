@@ -78,27 +78,32 @@ enum Baseline {
 }
 
 impl Shared {
-    /// Today's report, reading the days before first where needed.
+    /// Today's report, reading the days before first where needed. Days that cannot be read are
+    /// left out of this report and read again for the next.
     fn report(&mut self) -> Option<Report> {
         let ledger = self.ledger.as_ref()?;
-        let history = self.history.get_or_insert_with(|| ledger.history()).clone();
+        let history = match &self.history {
+            Some(history) => history.clone(),
+            None => match ledger.history() {
+                Ok(history) => self.history.insert(history).clone(),
+                Err(error) => {
+                    tracing::warn!(%error, "could not read the earlier traffic totals");
+                    History::default()
+                }
+            },
+        };
         Some(ledger.report(history))
     }
 
-    /// Turn to today, if a day ended, without waiting for a snapshot. Whether it did.
-    fn turn(&mut self) -> bool {
+    /// Turn to today, if a day ended, without waiting for a snapshot.
+    fn turn(&mut self) {
         let day = today();
-        let turned = self
-            .ledger
-            .as_ref()
-            .is_some_and(|ledger| ledger.day() != day);
-        if let Some(ledger) = self.ledger.as_mut() {
+        if let Some(ledger) = self.ledger.as_mut()
+            && ledger.day() != day
+        {
             ledger.turn(day);
-        }
-        if turned {
             self.history = None;
         }
-        turned
     }
 
     /// Write the totals if they changed, logging a failure.
@@ -351,11 +356,12 @@ async fn run(
                 }
             }
             _ = flush.tick() => {
-                // A day that ended is Today no more for a window that watches.
+                // A day that ended is Today no more for a window that watches, and a write
+                // compacts today's breakdowns, which may move rows into Others: it gets both.
                 let mut shared = lock(&shared);
-                let turned = shared.turn();
+                shared.turn();
                 shared.flush();
-                if let (true, Switch::On) = (turned, wanted.borrow().stats)
+                if wanted.borrow().stats == Switch::On
                     && let Some(report) = shared.report()
                 {
                     let _ = replies.send(Event::SavedStats(Box::new(report)));
