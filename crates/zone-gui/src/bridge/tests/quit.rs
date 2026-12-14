@@ -255,17 +255,19 @@ async fn a_clear_confirmed_as_the_app_quits_forgets_the_statistics() {
     let paths = AppPaths::at(home.path());
     attached_to(&core, &paths);
     std::fs::create_dir_all(paths.stats_dir()).unwrap();
-    std::fs::write(
-        paths.stats_dir().join("2026-12-13.json"),
-        r#"{"version":2}"#,
-    )
-    .unwrap();
+    // Yesterday's, which every retention keeps as the app starts.
+    let day_file = paths.stats_dir().join(format!(
+        "{}.json",
+        jiff::ZonedDateTime::now().date().yesterday().unwrap()
+    ));
+    std::fs::write(&day_file, r#"{"version":1}"#).unwrap();
     let (worker, mut window) = start(&paths).await;
     let script = async {
         heard(&mut window, |event| {
             matches!(event, Event::Core(CoreState::Attached { .. }))
         })
         .await;
+        let kept_at_start = day_file.exists();
         window.signals.send(()).unwrap();
         heard(&mut window, |event| {
             *event == Event::Window(WindowRequest::Quit)
@@ -273,9 +275,12 @@ async fn a_clear_confirmed_as_the_app_quits_forgets_the_statistics() {
         .await;
         let _ = window.commands.send(Command::ClearStats);
         let _ = window.lifecycle.send(Lifecycle::Stopping);
-        heard(&mut window, |event| *event == Event::Stopped).await
+        (
+            kept_at_start,
+            heard(&mut window, |event| *event == Event::Stopped).await,
+        )
     };
-    let (finished, stopped) = tokio::join!(worker, script);
+    let (finished, (kept_at_start, stopped)) = tokio::join!(worker, script);
     let left: Vec<String> = std::fs::read_dir(paths.stats_dir())
         .map(|entries| {
             entries
@@ -284,7 +289,58 @@ async fn a_clear_confirmed_as_the_app_quits_forgets_the_statistics() {
         })
         .unwrap_or_default();
     assert_eq!(
-        (finished.is_ok(), stopped, left),
-        (true, true, Vec::<String>::new())
+        (finished.is_ok(), kept_at_start, stopped, left),
+        (true, true, true, Vec::<String>::new())
+    );
+}
+
+/// A shorter retention saved as the app quits holds for the last write: the days it no longer
+/// keeps are gone, not left on disk until the next start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_shorter_retention_saved_as_the_app_quits_deletes_the_older_days() {
+    let core = FakeCore::start(NO_PROXIES, Duration::ZERO).await;
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    let settings = attached_to(&core, &paths);
+    let mut week = settings.clone();
+    week.core.stats.keep = zone_core::Keep::Week;
+    std::fs::create_dir_all(paths.stats_dir()).unwrap();
+    // Twenty days back: kept for a month, not for a week.
+    let day_file = paths.stats_dir().join(format!(
+        "{}.json",
+        jiff::ZonedDateTime::now()
+            .date()
+            .checked_sub(jiff::Span::new().days(20))
+            .unwrap()
+    ));
+    std::fs::write(&day_file, r#"{"version":1}"#).unwrap();
+    let (worker, mut window) = start(&paths).await;
+    let script = async {
+        heard(&mut window, |event| {
+            matches!(event, Event::Core(CoreState::Attached { .. }))
+        })
+        .await;
+        let kept_at_start = day_file.exists();
+        window.signals.send(()).unwrap();
+        heard(&mut window, |event| {
+            *event == Event::Window(WindowRequest::Quit)
+        })
+        .await;
+        let _ = window
+            .commands
+            .send(Command::SaveSettings(Box::new(SettingsChange {
+                base: settings.clone(),
+                next: week.clone(),
+            })));
+        let _ = window.lifecycle.send(Lifecycle::Stopping);
+        (
+            kept_at_start,
+            heard(&mut window, |event| *event == Event::Stopped).await,
+        )
+    };
+    let (finished, (kept_at_start, stopped)) = tokio::join!(worker, script);
+    assert_eq!(
+        (finished.is_ok(), kept_at_start, stopped, day_file.exists()),
+        (true, true, true, false)
     );
 }

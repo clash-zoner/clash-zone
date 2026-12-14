@@ -500,10 +500,13 @@ pub(super) async fn run(
             },
             None => settings,
         });
-    if let Some(settings) = queued
-        && let Err(error) = settings.save(&worker.paths.settings_file())
-    {
-        tracing::warn!(%error, "could not save the settings on the way out");
+    if let Some(settings) = queued {
+        match settings.save(&worker.paths.settings_file()) {
+            // How long statistics are kept holds for the last write too: days a shorter retention
+            // no longer keeps are not left on disk until the next start.
+            Ok(()) => worker.feeds.tap.configure(settings.core.stats),
+            Err(error) => tracing::warn!(%error, "could not save the settings on the way out"),
+        }
     }
     if clear && let Err(error) = worker.feeds.tap.clear() {
         tracing::warn!(%error, "could not forget the traffic statistics on the way out");

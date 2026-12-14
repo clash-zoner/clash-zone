@@ -481,3 +481,27 @@ fn history_that_cannot_be_listed_is_partial_with_the_days_waiting() {
         (vec![fourteenth], Completeness::Partial)
     );
 }
+
+/// A day file that cannot be read, which may pass, makes the history partial, to be read again,
+/// without taking the days that did read with it.
+#[test]
+fn a_day_that_cannot_be_read_leaves_the_others_and_a_partial_history() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    // A directory where the 12th's file would be: there, but not readable as one.
+    fs::create_dir_all(paths.stats_dir().join("2026-12-12.json")).unwrap();
+    fs::write(
+        paths.stats_dir().join("2026-12-13.json"),
+        r#"{"version":1,"total":{"upload":1}}"#,
+    )
+    .unwrap();
+    let ledger = Ledger::open(&paths, date(2026, 12, 14), Keep::Month);
+    let (history, completeness) = ledger.history();
+    assert_eq!(
+        (
+            history.iter().map(|(day, _)| *day).collect::<Vec<_>>(),
+            completeness
+        ),
+        (vec![date(2026, 12, 13)], Completeness::Partial)
+    );
+}

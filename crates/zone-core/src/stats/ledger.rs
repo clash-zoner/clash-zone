@@ -284,21 +284,16 @@ impl Ledger {
     /// The days before today that a report reaches back to, as far as they are kept: those
     /// waiting to be written as they stand in memory, the others as their files have them. Kept
     /// days older than the longest view are left on disk, as no view adds them up. Partial when
-    /// the files could not all be read, which may pass: the days waiting to be written are there,
-    /// those on disk are not, and are not to be taken for days without traffic.
+    /// the files could not all be read, which may pass: the days waiting to be written and those
+    /// that did read are there, the others are not, and are not to be taken for days without
+    /// traffic.
     pub fn history(&self) -> (History, Completeness) {
         let first = files::first_kept(self.day, self.keep).max(
             self.day
                 .checked_sub(jiff::Span::new().days(i64::from(Range::LONGEST.days() - 1)))
                 .unwrap_or(Day::MIN),
         );
-        let (on_disk, completeness) = match files::history(&self.dir, self.day, first) {
-            Ok(days) => (days, Completeness::Whole),
-            Err(error) => {
-                tracing::warn!(%error, "could not read the earlier traffic totals; trying again later");
-                (Vec::new(), Completeness::Partial)
-            }
-        };
+        let (on_disk, completeness) = files::history(&self.dir, self.day, first);
         let mut days: Vec<(Day, DayTotals)> = on_disk
             .into_iter()
             .filter(|(day, _)| !self.unsaved.contains_key(day))
