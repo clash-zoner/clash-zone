@@ -41,6 +41,7 @@ notice.profile_updated: "%{name} яңартылды"
 notice.config_reloaded: Конфигурация яңадан йөкләнде
 notice.dns_flushed: DNS кэшы чистартылды
 notice.fakeip_flushed: Fake-IP кэшы чистартылды
+notice.stats_cleared: Трафик статистикасы чистартылды
 notice.backup_exported: Резерв күчермә сакланды
 notice.backup_restored: Резерв күчермәдән торгызылды
 notice.backup_uploaded: Резерв күчермә серверга җибәрелде
@@ -90,6 +91,10 @@ connections.detail.start: Башлану вакыты
 connections.detail.upload: Җибәрү
 connections.detail.download: Йөкләү
 connections.detail.id: ID
+connections.tab_active: Актив
+connections.tab_closed: Ябылган
+connections.col.ended: Тәмамланды
+connections.closed_empty: Ябылган тоташулар әлегә юк.
 
 # home.yml
 home.core: Үзәк
@@ -427,6 +432,20 @@ settings.about.title: Программа турында
 settings.about.app_version: clash-zone версиясе
 settings.about.core_version: Үзәк версиясе
 settings.about.core_unknown: Эшләми
+settings.statistics.title: Трафик статистикасы
+settings.statistics.enable: Трафик статистикасын язып бару
+settings.statistics.enable_hint: Үзәк эшләгәндә трафикны программа, хост, җайланма, прокси һәм кагыйдә буенча санау һәм үзәккә һәр тоташу артындагы программаны эзләтү. Мәгълүмат бары тик бу компьютерда саклана; резерв күчермәләргә кертелми.
+settings.statistics.keep: Саклау вакыты
+settings.statistics.keep_hint: Моннан да элеккәге көннәрнең мәгълүматы бетерелә.
+settings.statistics.keep_week: 7 көн
+settings.statistics.keep_month: 30 көн
+settings.statistics.keep_quarter: 90 көн
+settings.statistics.keep_year: 365 көн
+settings.statistics.clear: Статистиканы чистарту
+settings.statistics.clear_hint: Һәр көннең гомуми нәтиҗәләрен һәм ябылган тоташулар исемлеген бетерү.
+settings.statistics.clear_title: Трафик статистикасын чистартыргамы?
+settings.statistics.clear_body: Һәр көннең гомуми нәтиҗәләре һәм ябылган тоташулар бетереләчәк. Моны кире кайтарып булмый.
+settings.statistics.clear_confirm: Чистарту
 
 # unlock.yml
 unlock.hint: "Үзәкнең үз маршрутлавында һәр тикшерү хезмәткә трафик хәзер ничек йөрсә, шулай керә, режим һәм кагыйдәләр буенча. Төен сайласагыз, кагыйдәләргә карамастан, аның аша тикшерүләр генә үтә; төркемнәрегез үзгәрми."

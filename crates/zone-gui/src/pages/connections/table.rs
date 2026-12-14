@@ -43,7 +43,17 @@ impl Shared {
     }
 }
 
+/// Which connections a table lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// The open ones: they can be closed, and their age is since they started.
+    Live,
+    /// The latest that closed: the age column says how long ago.
+    Closed,
+}
+
 pub struct ConnectionsTable {
+    mode: Mode,
     shared: Rc<RefCell<Shared>>,
     layout: Layout,
     /// The shown columns of `layout`, which the table counts its columns by.
@@ -52,8 +62,14 @@ pub struct ConnectionsTable {
 }
 
 impl ConnectionsTable {
-    pub fn new(shared: Rc<RefCell<Shared>>, layout: Layout, owner: WeakEntity<AppView>) -> Self {
+    pub fn new(
+        mode: Mode,
+        shared: Rc<RefCell<Shared>>,
+        layout: Layout,
+        owner: WeakEntity<AppView>,
+    ) -> Self {
         Self {
+            mode,
             shared,
             shown: layout.visible(),
             layout,
@@ -114,7 +130,10 @@ impl TableDelegate for ConnectionsTable {
         let Some(slot) = self.shown.get(col_ix) else {
             return Column::new("", "");
         };
-        let name_key = format!("connections.col.{}", slot.col.key());
+        let name_key = match (self.mode, slot.col) {
+            (Mode::Closed, Col::Age) => "connections.col.ended".to_owned(),
+            (Mode::Live | Mode::Closed, col) => format!("connections.col.{}", col.key()),
+        };
         let column = Column::new(slot.col.key(), t!(&name_key).to_string())
             .width(slot.width)
             .min_width(px(60.))
@@ -221,7 +240,7 @@ impl TableDelegate for ConnectionsTable {
         };
         let (details_owner, close_owner) = (self.owner.clone(), self.owner.clone());
         let (details_id, close_id) = (connection.clone(), connection);
-        menu.item(
+        let menu = menu.item(
             entry("connection-menu-details", t!("connections.details").into()).on_click(
                 move |_, window, cx| {
                     _ = details_owner.update(cx, |view, cx| {
@@ -229,17 +248,21 @@ impl TableDelegate for ConnectionsTable {
                     });
                 },
             ),
-        )
-        .item(
-            entry("connection-menu-close", t!("connections.close").into()).on_click(
-                move |_, _, cx| {
-                    _ = close_owner.update(cx, |view, _| {
-                        view.commands
-                            .send(Command::CloseConnection(close_id.clone()));
-                    });
-                },
+        );
+        // A closed connection has nothing left to close.
+        match self.mode {
+            Mode::Live => menu.item(
+                entry("connection-menu-close", t!("connections.close").into()).on_click(
+                    move |_, _, cx| {
+                        _ = close_owner.update(cx, |view, _| {
+                            view.commands
+                                .send(Command::CloseConnection(close_id.clone()));
+                        });
+                    },
+                ),
             ),
-        )
+            Mode::Closed => menu,
+        }
     }
 
     fn render_empty(
@@ -257,6 +280,12 @@ impl TableDelegate for ConnectionsTable {
             .justify_center()
             .text_sm()
             .text_color(cx.theme().muted_foreground)
-            .child(t!("connections.empty").to_string())
+            .child(
+                match self.mode {
+                    Mode::Live => t!("connections.empty"),
+                    Mode::Closed => t!("connections.closed_empty"),
+                }
+                .to_string(),
+            )
     }
 }

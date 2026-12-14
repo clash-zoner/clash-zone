@@ -21,7 +21,8 @@ use futures_util::StreamExt as _;
 use mihomo_client::{Client, Connections};
 use tokio::{sync::watch, task::JoinHandle};
 use zone_core::{
-    AppPaths, Collector, Day, History, Ledger, Report, StatsSettings, Switch, Tally, Tallying,
+    AppPaths, Collector, Day, History, Ledger, Report, StatsError, StatsSettings, Switch, Tally,
+    Tallying,
 };
 
 use super::{
@@ -145,6 +146,20 @@ impl Tap {
         {
             tracing::warn!(%error, "could not write the traffic totals");
         }
+    }
+
+    /// Forget every day's totals and the closed connections. The report as it now stands, for a
+    /// window that watches the statistics.
+    pub(super) fn clear(&self) -> Result<Option<Report>, StatsError> {
+        let mut shared = lock(&self.shared);
+        if let Some(ledger) = shared.ledger.as_mut() {
+            ledger.clear()?;
+        }
+        shared.history = Some(History::default());
+        Ok(match self.wanted.borrow().stats {
+            Switch::On => shared.report(),
+            Switch::Off => None,
+        })
     }
 }
 

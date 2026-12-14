@@ -13,20 +13,27 @@ use gpui_kit::{
 };
 use rust_i18n::t;
 
-use super::rows;
+use super::{rows, table::Mode};
 use crate::{app::AppView, bridge::Command, format};
 
-/// Open the sheet for the connection with this id, as it is in the latest snapshot; nothing
-/// happens when it has already ended.
+/// Open the sheet for the connection with this id: as it is in the latest snapshot while it is open,
+/// which it can be closed from, else as it was last seen before it closed. Nothing happens for one
+/// that is in neither.
 pub fn open(view: &mut AppView, id: &str, window: &mut Window, cx: &mut Context<AppView>) {
-    let Some(connection) = view
-        .store
-        .read(cx)
+    let store = view.store.read(cx);
+    let live = store
         .connections
         .as_ref()
         .and_then(|snapshot| rows::find(snapshot, id))
-        .cloned()
-    else {
+        .map(|connection| (connection.clone(), Mode::Live));
+    let Some((connection, mode)) = live.or_else(|| {
+        store
+            .stats
+            .iter()
+            .flat_map(|report| &report.closed)
+            .find(|closed| closed.connection.id == id)
+            .map(|closed| (closed.connection.clone(), Mode::Closed))
+    }) else {
         return;
     };
     let commands = view.commands.clone();
@@ -96,7 +103,7 @@ pub fn open(view: &mut AppView, id: &str, window: &mut Window, cx: &mut Context<
             })
             .collect::<Vec<_>>();
         let (closing, id) = (commands.clone(), connection.id.clone());
-        sheet
+        let sheet = sheet
             .title(t!("connections.details").to_string())
             .size(px(460.))
             .child(
@@ -105,8 +112,10 @@ pub fn open(view: &mut AppView, id: &str, window: &mut Window, cx: &mut Context<
                     .v_flex()
                     .gap_2()
                     .children(rows),
-            )
-            .footer(
+            );
+        match mode {
+            Mode::Closed => sheet,
+            Mode::Live => sheet.footer(
                 div().h_flex().justify_end().p_3().child(
                     Button::new("connection-close")
                         .accessibility_id("connection-close")
@@ -117,6 +126,7 @@ pub fn open(view: &mut AppView, id: &str, window: &mut Window, cx: &mut Context<
                             window.close_sheet(cx);
                         }),
                 ),
-            )
+            ),
+        }
     });
 }

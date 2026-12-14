@@ -41,6 +41,7 @@ notice.profile_updated: "%{name} به‌روزرسانی شد"
 notice.config_reloaded: پیکربندی دوباره بارگذاری شد
 notice.dns_flushed: حافظه نهان DNS پاک شد
 notice.fakeip_flushed: حافظه نهان Fake-IP پاک شد
+notice.stats_cleared: آمار ترافیک پاک شد
 notice.backup_exported: پشتیبان ذخیره شد
 notice.backup_restored: پشتیبان بازیابی شد
 notice.backup_uploaded: پشتیبان آپلود شد
@@ -90,6 +91,10 @@ connections.detail.start: زمان شروع
 connections.detail.upload: آپلود
 connections.detail.download: دانلود
 connections.detail.id: شناسه
+connections.tab_active: فعال
+connections.tab_closed: بسته‌شده
+connections.col.ended: پایان
+connections.closed_empty: هنوز اتصال بسته‌شده‌ای وجود ندارد.
 
 # home.yml
 home.core: هسته
@@ -427,6 +432,20 @@ settings.about.title: درباره
 settings.about.app_version: نسخه clash-zone
 settings.about.core_version: نسخه هسته
 settings.about.core_unknown: در حال اجرا نیست
+settings.statistics.title: آمار ترافیک
+settings.statistics.enable: ثبت آمار ترافیک
+settings.statistics.enable_hint: هنگام اجرای هسته، ترافیک را بر اساس برنامه، میزبان، دستگاه، پروکسی و قانون می‌شمارد و از هسته می‌خواهد برنامه‌ای را که پشت هر اتصال است پیدا کند. فقط روی این رایانه نگه‌داری می‌شود و پشتیبان‌ها آن را شامل نمی‌شوند.
+settings.statistics.keep: نگه‌داری به مدت
+settings.statistics.keep_hint: داده‌های روزهای قدیمی‌تر از این حذف می‌شوند.
+settings.statistics.keep_week: 7 روز
+settings.statistics.keep_month: 30 روز
+settings.statistics.keep_quarter: 90 روز
+settings.statistics.keep_year: 365 روز
+settings.statistics.clear: پاک کردن آمار
+settings.statistics.clear_hint: مجموع هر روز و فهرست اتصال‌های بسته‌شده را حذف می‌کند.
+settings.statistics.clear_title: آمار ترافیک پاک شود؟
+settings.statistics.clear_body: مجموع هر روز و اتصال‌های بسته‌شده حذف می‌شوند. این کار قابل بازگشت نیست.
+settings.statistics.clear_confirm: پاک کردن
 
 # unlock.yml
 unlock.hint: "با مسیریابی خود هسته، هر بررسی همان‌طور به سرویس سر می‌زند که ترافیک شما اکنون بر پایهٔ حالت و قواعد می‌رود. با انتخاب یک سرور، فقط بررسی‌ها از آن می‌گذرند، فارغ از قواعد؛ گروه‌های شما دست نمی‌خورند."

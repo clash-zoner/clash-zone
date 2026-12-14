@@ -141,6 +141,10 @@ impl Worker {
         let Some(command) = self.handle_core_download(command).await else {
             return;
         };
+        // Nor do the traffic statistics: see `bridge::stats`.
+        let Some(command) = self.handle_stats(command) else {
+            return;
+        };
         let Some(session) = self.session.as_mut() else {
             match command {
                 // Answered even without a core, so the window stops showing it as running.
@@ -403,8 +407,10 @@ impl Worker {
                 });
             }
             // Handled before the core is needed: autostart directly, a link as an import, and
-            // data, settings, feeds, backups and core downloads with or without a core.
+            // data, settings, feeds, backups, core downloads and the statistics with or without a
+            // core.
             Command::SetAutostart(_)
+            | Command::ClearStats
             | Command::OpenLink(_)
             | Command::Refresh(_)
             | Command::SaveSettings(_)

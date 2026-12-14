@@ -41,6 +41,7 @@ notice.profile_updated: "%{name} aktualisiert"
 notice.config_reloaded: Konfiguration neu geladen
 notice.dns_flushed: DNS-Cache geleert
 notice.fakeip_flushed: Fake-IP-Cache geleert
+notice.stats_cleared: Verkehrsstatistik gelöscht
 notice.backup_exported: Sicherung gespeichert
 notice.backup_restored: Sicherung wiederhergestellt
 notice.backup_uploaded: Sicherung hochgeladen
@@ -90,6 +91,10 @@ connections.detail.start: Beginn
 connections.detail.upload: Upload
 connections.detail.download: Download
 connections.detail.id: ID
+connections.tab_active: Aktiv
+connections.tab_closed: Geschlossen
+connections.col.ended: Beendet
+connections.closed_empty: Noch keine geschlossenen Verbindungen.
 
 # home
 home.core: Kern
@@ -427,6 +432,20 @@ settings.about.title: Über
 settings.about.app_version: clash-zone-Version
 settings.about.core_version: Kernversion
 settings.about.core_unknown: Läuft nicht
+settings.statistics.title: Verkehrsstatistik
+settings.statistics.enable: Verkehrsstatistik führen
+settings.statistics.enable_hint: Den Verkehr nach Programm, Host, Gerät, Proxy und Regel zählen, solange der Kern läuft, und den Kern das Programm hinter jeder Verbindung ermitteln lassen. Die Daten bleiben nur auf diesem Computer; Sicherungen enthalten sie nicht.
+settings.statistics.keep: Aufbewahren für
+settings.statistics.keep_hint: Ältere Tage werden gelöscht.
+settings.statistics.keep_week: 7 Tage
+settings.statistics.keep_month: 30 Tage
+settings.statistics.keep_quarter: 90 Tage
+settings.statistics.keep_year: 365 Tage
+settings.statistics.clear: Statistik löschen
+settings.statistics.clear_hint: Die Summen aller Tage und die Liste der geschlossenen Verbindungen löschen.
+settings.statistics.clear_title: Verkehrsstatistik löschen?
+settings.statistics.clear_body: Die Summen aller Tage und die geschlossenen Verbindungen werden gelöscht. Das lässt sich nicht rückgängig machen.
+settings.statistics.clear_confirm: Löschen
 
 # unlock
 unlock.hint: "Mit dem Routing des Kerns ruft jede Prüfung den Dienst so auf, wie der Verkehr gerade läuft, nach Modus und Regeln. Mit einem gewählten Knoten laufen nur die Prüfungen über ihn, unabhängig von den Regeln; die eigenen Gruppen bleiben unverändert."

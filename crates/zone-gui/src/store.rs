@@ -69,6 +69,16 @@ pub enum Effect {
     Stopped,
 }
 
+/// What the connections page shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ConnectionsTab {
+    /// The connections open now.
+    #[default]
+    Active,
+    /// The latest that closed.
+    Closed,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Store {
     pub startup: Startup,
@@ -118,6 +128,9 @@ pub struct Store {
     pub connections_received: u64,
     /// The traffic statistics and closed connections, while a page watches them.
     pub stats: Option<Report>,
+    /// The tab the connections page shows. It lives here, not on the page, because the page is
+    /// dropped when left and the feed to run is read from the store.
+    pub connections_tab: ConnectionsTab,
     /// Feeds that dropped and have not delivered since.
     pub stale: HashSet<Feed>,
     pub unlock: Vec<UnlockCheckResult>,

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use gpui_kit::SharedString;
 use mihomo_client::{Connection, Connections};
+use zone_core::Closed;
 
 use super::time;
 
@@ -130,6 +131,30 @@ pub fn build(
                         .map_or(0, |start| (now - start).max(0)),
                 }
             })
+        })
+        .collect()
+}
+
+/// The rows of the closed connections that pass `filter`, with no speed. Their age is how long ago
+/// they closed, so with no sort chosen the latest come first.
+pub fn closed(closed: &[Closed], now: i64, filter: &Filter) -> Vec<Row> {
+    let snapshot = Connections {
+        download_total: 0,
+        upload_total: 0,
+        connections: closed
+            .iter()
+            .map(|closed| closed.connection.clone())
+            .collect(),
+        memory: 0,
+    };
+    build(&snapshot, None, now, filter)
+        .into_iter()
+        .map(|row| Row {
+            age: closed
+                .iter()
+                .find(|closed| closed.connection.id == row.id)
+                .map_or(row.age, |closed| (now - closed.closed_at).max(0)),
+            ..row
         })
         .collect()
 }

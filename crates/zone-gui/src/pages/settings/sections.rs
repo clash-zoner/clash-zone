@@ -42,7 +42,7 @@ impl Subpage {
         match self {
             Self::General => &[Section::Appearance, Section::Login, Section::Shortcuts],
             Self::Core => &[Section::Core, Section::Tun, Section::Network],
-            Self::Data => &[Section::Subscriptions, Section::Backup],
+            Self::Data => &[Section::Subscriptions, Section::Backup, Section::Statistics],
             Self::About => &[Section::About],
         }
     }
@@ -56,6 +56,7 @@ pub enum Section {
     Network,
     Subscriptions,
     Backup,
+    Statistics,
     Appearance,
     Login,
     Shortcuts,
@@ -71,6 +72,7 @@ impl Section {
             Self::Network => t!("settings.network.title"),
             Self::Subscriptions => t!("settings.subscriptions.title"),
             Self::Backup => t!("settings.backup.title"),
+            Self::Statistics => t!("settings.statistics.title"),
             Self::Appearance => t!("settings.appearance.title"),
             Self::Login => t!("settings.login.title"),
             Self::Shortcuts => t!("settings.shortcuts.title"),

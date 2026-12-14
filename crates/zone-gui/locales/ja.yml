@@ -41,6 +41,7 @@ notice.profile_updated: "%{name} を更新しました"
 notice.config_reloaded: 設定を再読み込みしました
 notice.dns_flushed: DNS キャッシュをクリアしました
 notice.fakeip_flushed: Fake-IP キャッシュをクリアしました
+notice.stats_cleared: トラフィック統計を消去しました
 notice.backup_exported: バックアップを保存しました
 notice.backup_restored: バックアップを復元しました
 notice.backup_uploaded: バックアップをアップロードしました
@@ -90,6 +91,10 @@ connections.detail.start: 開始時刻
 connections.detail.upload: アップロード
 connections.detail.download: ダウンロード
 connections.detail.id: ID
+connections.tab_active: アクティブ
+connections.tab_closed: 切断済み
+connections.col.ended: 終了
+connections.closed_empty: 切断された接続はまだありません。
 
 # home.yml
 home.core: コア
@@ -427,6 +432,20 @@ settings.about.title: 情報
 settings.about.app_version: clash-zone のバージョン
 settings.about.core_version: コアのバージョン
 settings.about.core_unknown: 未起動
+settings.statistics.title: トラフィック統計
+settings.statistics.enable: トラフィック統計を記録
+settings.statistics.enable_hint: コアの実行中に、プログラム・ホスト・デバイス・プロキシ・ルール別にトラフィックを集計し、各接続の背後にあるプログラムをコアに調べさせます。データはこのコンピューターにのみ保存され、バックアップには含まれません。
+settings.statistics.keep: 保存期間
+settings.statistics.keep_hint: これより古い日のデータは削除されます。
+settings.statistics.keep_week: 7 日間
+settings.statistics.keep_month: 30 日間
+settings.statistics.keep_quarter: 90 日間
+settings.statistics.keep_year: 365 日間
+settings.statistics.clear: 統計を消去
+settings.statistics.clear_hint: すべての日の合計と、切断済みの接続の一覧を削除します。
+settings.statistics.clear_title: トラフィック統計を消去しますか？
+settings.statistics.clear_body: すべての日の合計と切断済みの接続が削除されます。この操作は元に戻せません。
+settings.statistics.clear_confirm: 消去
 
 # unlock.yml
 unlock.hint: "コア自身のルーティングでは、各チェックは現在の通信と同じく、モードとルールに従ってサービスにアクセスします。ノードを選ぶと、ルールに関係なくチェックだけがそのノードを経由し、グループはそのまま変わりません。"

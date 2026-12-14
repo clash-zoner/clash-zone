@@ -234,3 +234,39 @@ async fn with_statistics_off_the_connections_page_alone_subscribes() {
         )
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn clearing_forgets_the_statistics_and_their_files() {
+    let core = core(SNAPSHOTS).await;
+    let (_home, paths) = home(&core, StatsSettings::default());
+    let (worker, mut window) = start(&paths).await;
+    let script = async {
+        window
+            .until(|event| matches!(event, Event::Core(CoreState::Attached { .. })))
+            .await;
+        window
+            .commands
+            .send(Command::Watch(Feed::Stats, Switch::On))
+            .unwrap();
+        window
+            .until(|event| matches!(event, Event::Stats(report) if report.today == expected()))
+            .await;
+        // Not watched any more, the clear is answered with its notice alone. Without the clear,
+        // the totals would be written on the way out.
+        window
+            .commands
+            .send(Command::Watch(Feed::Stats, Switch::Off))
+            .unwrap();
+        window.commands.send(Command::ClearStats).unwrap();
+        window
+            .until(|event| matches!(event, Event::Notice(..)))
+            .await;
+        stop(&mut window).await;
+    };
+    let (finished, ()) = tokio::join!(worker, script);
+    let left = Ledger::open(&paths, today(), Keep::Month).report(Arc::default());
+    assert_eq!(
+        (finished.is_ok(), left.today, left.closed.len()),
+        (true, DayTotals::default(), 0)
+    );
+}

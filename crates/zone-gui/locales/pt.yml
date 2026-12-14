@@ -41,6 +41,7 @@ notice.profile_updated: "Perfil atualizado: %{name}"
 notice.config_reloaded: Configuração recarregada
 notice.dns_flushed: Cache de DNS limpo
 notice.fakeip_flushed: Cache de Fake-IP limpo
+notice.stats_cleared: Estatísticas de tráfego apagadas
 notice.backup_exported: Backup salvo
 notice.backup_restored: Backup restaurado
 notice.backup_uploaded: Backup enviado
@@ -90,6 +91,10 @@ connections.detail.start: Início
 connections.detail.upload: Upload
 connections.detail.download: Download
 connections.detail.id: ID
+connections.tab_active: Ativas
+connections.tab_closed: Fechadas
+connections.col.ended: Término
+connections.closed_empty: Nenhuma conexão fechada ainda.
 
 # home.yml
 home.core: Núcleo
@@ -427,6 +432,20 @@ settings.about.title: Sobre
 settings.about.app_version: Versão do clash-zone
 settings.about.core_version: Versão do núcleo
 settings.about.core_unknown: Inativo
+settings.statistics.title: Estatísticas de tráfego
+settings.statistics.enable: Registrar estatísticas de tráfego
+settings.statistics.enable_hint: Conta o tráfego por programa, host, dispositivo, proxy e regra enquanto o núcleo está em execução e faz o núcleo identificar o programa por trás de cada conexão. Os dados ficam apenas neste computador; os backups não os incluem.
+settings.statistics.keep: Manter por
+settings.statistics.keep_hint: Os dias mais antigos que isso são excluídos.
+settings.statistics.keep_week: 7 dias
+settings.statistics.keep_month: 30 dias
+settings.statistics.keep_quarter: 90 dias
+settings.statistics.keep_year: 365 dias
+settings.statistics.clear: Apagar estatísticas
+settings.statistics.clear_hint: Exclui os totais de cada dia e a lista de conexões fechadas.
+settings.statistics.clear_title: Apagar as estatísticas de tráfego?
+settings.statistics.clear_body: Os totais de cada dia e as conexões fechadas serão excluídos. Esta ação não pode ser desfeita.
+settings.statistics.clear_confirm: Apagar
 
 # unlock.yml
 unlock.hint: "Com o roteamento do próprio núcleo, cada verificação acessa o serviço do jeito que o tráfego vai agora, conforme o modo e as regras. Ao escolher um nó, só as verificações passam por ele, sejam quais forem as regras; seus grupos continuam como estão."

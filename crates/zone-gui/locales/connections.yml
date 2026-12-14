@@ -125,3 +125,15 @@ connections.detail.download:
 connections.detail.id:
   en: ID
   zh-CN: 编号
+connections.tab_active:
+  en: Active
+  zh-CN: 活动
+connections.tab_closed:
+  en: Closed
+  zh-CN: 已关闭
+connections.col.ended:
+  en: Ended
+  zh-CN: 已结束
+connections.closed_empty:
+  en: No closed connections yet.
+  zh-CN: 暂无已关闭的连接。

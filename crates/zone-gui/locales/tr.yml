@@ -41,6 +41,7 @@ notice.profile_updated: "Güncellendi: %{name}"
 notice.config_reloaded: Yapılandırma yeniden yüklendi
 notice.dns_flushed: DNS önbelleği temizlendi
 notice.fakeip_flushed: Fake-IP önbelleği temizlendi
+notice.stats_cleared: Trafik istatistikleri temizlendi
 notice.backup_exported: Yedek kaydedildi
 notice.backup_restored: Yedek geri yüklendi
 notice.backup_uploaded: Yedek sunucuya yüklendi
@@ -90,6 +91,10 @@ connections.detail.start: Başlangıç
 connections.detail.upload: Yükleme
 connections.detail.download: İndirme
 connections.detail.id: ID
+connections.tab_active: Aktif
+connections.tab_closed: Kapatılan
+connections.col.ended: Bitiş
+connections.closed_empty: Henüz kapatılmış bağlantı yok.
 
 # home.yml
 home.core: Çekirdek
@@ -427,6 +432,20 @@ settings.about.title: Hakkında
 settings.about.app_version: clash-zone sürümü
 settings.about.core_version: Çekirdek sürümü
 settings.about.core_unknown: Çalışmıyor
+settings.statistics.title: Trafik istatistikleri
+settings.statistics.enable: Trafik istatistiklerini kaydet
+settings.statistics.enable_hint: Çekirdek çalışırken trafiği program, host, cihaz, proxy ve kurala göre sayar; çekirdeğin her bağlantının arkasındaki programı bulmasını sağlar. Yalnızca bu bilgisayarda tutulur; yedeklere dahil edilmez.
+settings.statistics.keep: Saklama süresi
+settings.statistics.keep_hint: Bundan daha eski günlerin verileri silinir.
+settings.statistics.keep_week: 7 gün
+settings.statistics.keep_month: 30 gün
+settings.statistics.keep_quarter: 90 gün
+settings.statistics.keep_year: 365 gün
+settings.statistics.clear: İstatistikleri temizle
+settings.statistics.clear_hint: Tüm günlerin toplamlarını ve kapatılan bağlantıların listesini siler.
+settings.statistics.clear_title: Trafik istatistikleri temizlensin mi?
+settings.statistics.clear_body: Tüm günlerin toplamları ve kapatılan bağlantılar silinecek. Bu işlem geri alınamaz.
+settings.statistics.clear_confirm: Temizle
 
 # unlock.yml
 unlock.hint: "Çekirdeğin kendi yönlendirmesinde her kontrol, hizmete trafiğin şu an gittiği gibi, moda ve kurallara göre erişir. Bir düğüm seçildiğinde kurallardan bağımsız olarak yalnızca kontroller onun üzerinden gider; gruplarınız olduğu gibi kalır."

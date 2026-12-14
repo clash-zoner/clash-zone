@@ -16,6 +16,7 @@ mod proxies;
 mod quit;
 mod rules;
 mod settings;
+mod statistics;
 mod unlock;
 
 use std::{

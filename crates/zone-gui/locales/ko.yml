@@ -41,6 +41,7 @@ notice.profile_updated: "%{name} 프로필을 업데이트했습니다"
 notice.config_reloaded: 구성을 다시 불러왔습니다
 notice.dns_flushed: DNS 캐시를 비웠습니다
 notice.fakeip_flushed: Fake-IP 캐시를 비웠습니다
+notice.stats_cleared: 트래픽 통계를 지웠습니다
 notice.backup_exported: 백업을 저장했습니다
 notice.backup_restored: 백업을 복원했습니다
 notice.backup_uploaded: 백업을 업로드했습니다
@@ -90,6 +91,10 @@ connections.detail.start: 시작 시각
 connections.detail.upload: 업로드
 connections.detail.download: 다운로드
 connections.detail.id: ID
+connections.tab_active: 활성
+connections.tab_closed: 끊어짐
+connections.col.ended: 종료
+connections.closed_empty: 끊어진 연결이 아직 없습니다.
 
 # home.yml
 home.core: 코어
@@ -427,6 +432,20 @@ settings.about.title: 정보
 settings.about.app_version: clash-zone 버전
 settings.about.core_version: 코어 버전
 settings.about.core_unknown: 실행 안 됨
+settings.statistics.title: 트래픽 통계
+settings.statistics.enable: 트래픽 통계 기록
+settings.statistics.enable_hint: 코어가 실행되는 동안 프로그램, 호스트, 장치, 프록시, 규칙별로 트래픽을 집계하고, 코어가 각 연결 뒤의 프로그램을 찾도록 합니다. 이 컴퓨터에만 저장되며 백업에는 포함되지 않습니다.
+settings.statistics.keep: 보관 기간
+settings.statistics.keep_hint: 이보다 오래된 날의 데이터는 삭제됩니다.
+settings.statistics.keep_week: 7일
+settings.statistics.keep_month: 30일
+settings.statistics.keep_quarter: 90일
+settings.statistics.keep_year: 365일
+settings.statistics.clear: 통계 지우기
+settings.statistics.clear_hint: 모든 날의 합계와 끊어진 연결 목록을 삭제합니다.
+settings.statistics.clear_title: 트래픽 통계를 지울까요?
+settings.statistics.clear_body: 모든 날의 합계와 끊어진 연결이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.
+settings.statistics.clear_confirm: 지우기
 
 # unlock.yml
 unlock.hint: "코어 자체 라우팅에서는 각 확인이 지금의 트래픽처럼 모드와 규칙에 따라 서비스에 접속합니다. 노드를 고르면 규칙과 관계없이 확인만 그 노드를 거치며, 그룹은 그대로 유지됩니다."

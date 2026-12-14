@@ -41,6 +41,7 @@ notice.profile_updated: "تم تحديث %{name}"
 notice.config_reloaded: تمت إعادة تحميل التكوين
 notice.dns_flushed: تم مسح ذاكرة DNS المؤقتة
 notice.fakeip_flushed: تم مسح ذاكرة Fake-IP المؤقتة
+notice.stats_cleared: تم مسح إحصاءات حركة المرور
 notice.backup_exported: تم حفظ النسخة الاحتياطية
 notice.backup_restored: تمت استعادة النسخة الاحتياطية
 notice.backup_uploaded: تم رفع النسخة الاحتياطية
@@ -90,6 +91,10 @@ connections.detail.start: وقت البدء
 connections.detail.upload: الرفع
 connections.detail.download: التنزيل
 connections.detail.id: المعرّف
+connections.tab_active: نشطة
+connections.tab_closed: مغلقة
+connections.col.ended: انتهى
+connections.closed_empty: لا توجد اتصالات مغلقة بعد.
 
 # home.yml
 home.core: النواة
@@ -427,6 +432,20 @@ settings.about.title: حول
 settings.about.app_version: إصدار clash-zone
 settings.about.core_version: إصدار النواة
 settings.about.core_unknown: لا تعمل
+settings.statistics.title: إحصاءات حركة المرور
+settings.statistics.enable: تسجيل إحصاءات حركة المرور
+settings.statistics.enable_hint: إحصاء حركة المرور بحسب البرنامج والمضيف والجهاز والوكيل والقاعدة أثناء عمل النواة، وجعل النواة تبحث عن البرنامج الذي يقف وراء كل اتصال. تُحفظ على هذا الحاسوب فقط ولا تشملها النسخ الاحتياطية.
+settings.statistics.keep: مدة الاحتفاظ
+settings.statistics.keep_hint: تُحذف بيانات الأيام الأقدم من هذه المدة.
+settings.statistics.keep_week: 7 أيام
+settings.statistics.keep_month: 30 يومًا
+settings.statistics.keep_quarter: 90 يومًا
+settings.statistics.keep_year: 365 يومًا
+settings.statistics.clear: مسح الإحصاءات
+settings.statistics.clear_hint: حذف إجماليات كل الأيام وقائمة الاتصالات المغلقة.
+settings.statistics.clear_title: مسح إحصاءات حركة المرور؟
+settings.statistics.clear_body: ستُحذف إجماليات كل الأيام والاتصالات المغلقة، ولا يمكن التراجع عن ذلك.
+settings.statistics.clear_confirm: مسح
 
 # unlock.yml
 unlock.hint: "مع توجيه النواة نفسها، يزور كل فحص الخدمة كما تسير حركة المرور الآن، وفق الوضع والقواعد. اختيار عقدة يمرّر الفحوص وحدها عبرها مهما كانت القواعد، وتبقى مجموعاتك كما هي."

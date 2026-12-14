@@ -41,6 +41,7 @@ notice.profile_updated: "%{name} diperbarui"
 notice.config_reloaded: Konfigurasi dimuat ulang
 notice.dns_flushed: Cache DNS dibersihkan
 notice.fakeip_flushed: Cache Fake-IP dibersihkan
+notice.stats_cleared: Statistik lalu lintas dihapus
 notice.backup_exported: Cadangan disimpan
 notice.backup_restored: Cadangan dipulihkan
 notice.backup_uploaded: Cadangan diunggah
@@ -90,6 +91,10 @@ connections.detail.start: Dimulai
 connections.detail.upload: Unggah
 connections.detail.download: Unduh
 connections.detail.id: ID
+connections.tab_active: Aktif
+connections.tab_closed: Ditutup
+connections.col.ended: Berakhir
+connections.closed_empty: Belum ada koneksi yang ditutup.
 
 # home.yml
 home.core: Inti
@@ -427,6 +432,20 @@ settings.about.title: Tentang
 settings.about.app_version: Versi clash-zone
 settings.about.core_version: Versi inti
 settings.about.core_unknown: Tidak berjalan
+settings.statistics.title: Statistik lalu lintas
+settings.statistics.enable: Catat statistik lalu lintas
+settings.statistics.enable_hint: Hitung lalu lintas menurut program, host, perangkat, proksi, dan aturan selama inti berjalan, serta minta inti mencari program di balik setiap koneksi. Hanya disimpan di komputer ini; cadangan tidak menyertakannya.
+settings.statistics.keep: Simpan selama
+settings.statistics.keep_hint: Data hari yang lebih lama dari ini akan dihapus.
+settings.statistics.keep_week: 7 hari
+settings.statistics.keep_month: 30 hari
+settings.statistics.keep_quarter: 90 hari
+settings.statistics.keep_year: 365 hari
+settings.statistics.clear: Hapus statistik
+settings.statistics.clear_hint: Hapus total setiap hari dan daftar koneksi yang ditutup.
+settings.statistics.clear_title: Hapus statistik lalu lintas?
+settings.statistics.clear_body: Total setiap hari dan koneksi yang ditutup akan dihapus. Tindakan ini tidak dapat dibatalkan.
+settings.statistics.clear_confirm: Hapus
 
 # unlock.yml
 unlock.hint: "Dengan perutean inti sendiri, setiap pengecekan mengakses layanan seperti lalu lintas Anda sekarang, menurut mode dan aturannya. Pilih node agar hanya pengecekan yang melewatinya, apa pun aturannya; grup Anda tetap seperti semula."

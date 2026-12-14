@@ -503,3 +503,45 @@ settings.about.core_version:
 settings.about.core_unknown:
   en: Not running
   zh-CN: 未运行
+settings.statistics.title:
+  en: Traffic statistics
+  zh-CN: 流量统计
+settings.statistics.enable:
+  en: Keep traffic statistics
+  zh-CN: 记录流量统计
+settings.statistics.enable_hint:
+  en: Count traffic by program, host, device, proxy and rule while the core runs, and have the core look up the program behind each connection. Kept on this computer only; backups leave it out.
+  zh-CN: 内核运行时按程序、主机、设备、代理和规则统计流量，并让内核查找每个连接背后的程序。仅保存在本机，备份不包含。
+settings.statistics.keep:
+  en: Keep for
+  zh-CN: 保留时长
+settings.statistics.keep_hint:
+  en: Days older than this are deleted.
+  zh-CN: 更早的数据会被删除。
+settings.statistics.keep_week:
+  en: 7 days
+  zh-CN: 7 天
+settings.statistics.keep_month:
+  en: 30 days
+  zh-CN: 30 天
+settings.statistics.keep_quarter:
+  en: 90 days
+  zh-CN: 90 天
+settings.statistics.keep_year:
+  en: 365 days
+  zh-CN: 365 天
+settings.statistics.clear:
+  en: Clear statistics
+  zh-CN: 清除统计
+settings.statistics.clear_hint:
+  en: Delete every day's totals and the list of closed connections.
+  zh-CN: 删除所有日期的统计和已关闭连接列表。
+settings.statistics.clear_title:
+  en: Clear traffic statistics?
+  zh-CN: 清除流量统计？
+settings.statistics.clear_body:
+  en: Every day's totals and the closed connections will be deleted. This cannot be undone.
+  zh-CN: 所有日期的统计和已关闭的连接都将被删除，且无法撤销。
+settings.statistics.clear_confirm:
+  en: Clear
+  zh-CN: 清除

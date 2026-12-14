@@ -15,10 +15,10 @@ use super::{
 use crate::bridge::{Command, Event, Feed};
 
 /// Both long before any clock the tests run on, ten minutes apart: the later one is the newer.
-const OLDER: &str = "2020-01-01T00:00:00+00:00";
-const NEWER: &str = "2020-01-01T00:10:00+00:00";
+pub(super) const OLDER: &str = "2020-01-01T00:00:00+00:00";
+pub(super) const NEWER: &str = "2020-01-01T00:10:00+00:00";
 
-fn connection(
+pub(super) fn connection(
     id: &str,
     host: &str,
     network: &str,

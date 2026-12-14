@@ -41,6 +41,7 @@ notice.profile_updated: "已更新 %{name}"
 notice.config_reloaded: 已重新載入設定
 notice.dns_flushed: 已清除 DNS 快取
 notice.fakeip_flushed: 已清除 Fake-IP 快取
+notice.stats_cleared: 已清除流量統計
 notice.backup_exported: 已儲存備份
 notice.backup_restored: 已還原備份
 notice.backup_uploaded: 已上傳備份
@@ -90,6 +91,10 @@ connections.detail.start: 開始時間
 connections.detail.upload: 上傳
 connections.detail.download: 下載
 connections.detail.id: ID
+connections.tab_active: 使用中
+connections.tab_closed: 已關閉
+connections.col.ended: 已結束
+connections.closed_empty: 尚無已關閉的連線。
 
 # home.yml
 home.core: 核心
@@ -427,6 +432,20 @@ settings.about.title: 關於
 settings.about.app_version: clash-zone 版本
 settings.about.core_version: 核心版本
 settings.about.core_unknown: 未執行
+settings.statistics.title: 流量統計
+settings.statistics.enable: 記錄流量統計
+settings.statistics.enable_hint: 核心執行期間，依程式、主機、裝置、代理與規則統計流量，並讓核心找出每個連線背後的程式。僅儲存在這台電腦上，備份不包含。
+settings.statistics.keep: 保留時間
+settings.statistics.keep_hint: 更早的資料會被刪除。
+settings.statistics.keep_week: 7 天
+settings.statistics.keep_month: 30 天
+settings.statistics.keep_quarter: 90 天
+settings.statistics.keep_year: 365 天
+settings.statistics.clear: 清除統計
+settings.statistics.clear_hint: 刪除所有日期的統計與已關閉的連線清單。
+settings.statistics.clear_title: 要清除流量統計嗎？
+settings.statistics.clear_body: 所有日期的統計與已關閉的連線都會被刪除，且無法復原。
+settings.statistics.clear_confirm: 清除
 
 # unlock.yml
 unlock.hint: "依核心自身路由時，檢測會像目前的流量一樣，依模式與規則連線至各服務。選擇節點後，只有檢測會經由該節點，不受規則影響；你的群組維持不變。"

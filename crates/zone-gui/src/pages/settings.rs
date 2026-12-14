@@ -1,4 +1,4 @@
-//! Settings: core, TUN, network, subscriptions, backup, appearance, start at login, shortcuts and
+//! Settings: core, TUN, network, subscriptions, backup, traffic statistics, appearance, start at login, shortcuts and
 //! about, grouped into subpages. The page shows one subpage at a time, the one picked in the
 //! sidebar's settings menu ([`Subpage`]). The controls of every section live as long as the
 //! page's state, so a subpage picked again shows them as they were left.
@@ -19,6 +19,7 @@ mod mihomo;
 mod network;
 mod sections;
 mod shortcuts;
+mod statistics;
 mod subscriptions;
 mod tun;
 mod widgets;
@@ -60,6 +61,7 @@ pub struct State {
     appearance: appearance::Controls,
     shortcuts: shortcuts::Controls,
     backup: backup::Controls,
+    statistics: statistics::Controls,
     fills: Rc<Vec<Fill>>,
     /// The settings the controls were last filled from; `None` before the first fill.
     filled: Option<Settings>,
@@ -76,6 +78,7 @@ impl State {
         let appearance = appearance::Controls::new(&mut binder);
         let shortcuts = shortcuts::Controls::new(&mut binder);
         let backup = backup::Controls::new(&mut binder);
+        let statistics = statistics::Controls::new(&mut binder);
         Self {
             subpage: Subpage::default(),
             mihomo,
@@ -85,6 +88,7 @@ impl State {
             appearance,
             shortcuts,
             backup,
+            statistics,
             fills: Rc::new(binder.fills),
             filled: None,
             _subscriptions: binder.subscriptions,
@@ -133,6 +137,7 @@ pub fn render(
             Section::Network => Some(network::render(&state.network, store, cx)),
             Section::Subscriptions => Some(subscriptions::render(&state.subscriptions, cx)),
             Section::Backup => Some(backup::render(&state.backup, store, cx)),
+            Section::Statistics => Some(statistics::render(&state.statistics, shown, cx)),
             Section::Appearance => Some(appearance::render(&state.appearance, shown, cx)),
             Section::Login => login::render(store, cx),
             Section::Shortcuts => Some(shortcuts::render(&state.shortcuts, cx)),

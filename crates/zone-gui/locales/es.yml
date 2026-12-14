@@ -41,6 +41,7 @@ notice.profile_updated: "Se actualizó %{name}"
 notice.config_reloaded: Configuración recargada
 notice.dns_flushed: Caché de DNS vaciada
 notice.fakeip_flushed: Caché de Fake-IP vaciada
+notice.stats_cleared: Estadísticas de tráfico borradas
 notice.backup_exported: Copia de seguridad guardada
 notice.backup_restored: Copia de seguridad restaurada
 notice.backup_uploaded: Copia de seguridad subida
@@ -90,6 +91,10 @@ connections.detail.start: Inicio
 connections.detail.upload: Subida
 connections.detail.download: Descarga
 connections.detail.id: ID
+connections.tab_active: Activas
+connections.tab_closed: Cerradas
+connections.col.ended: Finalizada
+connections.closed_empty: Aún no hay conexiones cerradas.
 
 # home
 home.core: Núcleo
@@ -427,6 +432,20 @@ settings.about.title: Acerca de
 settings.about.app_version: Versión de clash-zone
 settings.about.core_version: Versión del núcleo
 settings.about.core_unknown: Inactivo
+settings.statistics.title: Estadísticas de tráfico
+settings.statistics.enable: Registrar estadísticas de tráfico
+settings.statistics.enable_hint: Contar el tráfico por programa, host, dispositivo, proxy y regla mientras el núcleo está en ejecución, y hacer que el núcleo busque el programa detrás de cada conexión. Los datos se guardan solo en este equipo; las copias de seguridad no los incluyen.
+settings.statistics.keep: Conservar durante
+settings.statistics.keep_hint: Los días anteriores a este plazo se eliminan.
+settings.statistics.keep_week: 7 días
+settings.statistics.keep_month: 30 días
+settings.statistics.keep_quarter: 90 días
+settings.statistics.keep_year: 365 días
+settings.statistics.clear: Borrar estadísticas
+settings.statistics.clear_hint: Eliminar los totales de cada día y la lista de conexiones cerradas.
+settings.statistics.clear_title: "¿Borrar las estadísticas de tráfico?"
+settings.statistics.clear_body: Se eliminarán los totales de cada día y las conexiones cerradas. Esta acción no se puede deshacer.
+settings.statistics.clear_confirm: Borrar
 
 # unlock
 unlock.hint: "Con el enrutamiento propio del núcleo, cada comprobación accede al servicio como va ahora el tráfico, según el modo y las reglas. Al elegir un nodo, solo las comprobaciones pasan por él, sin importar las reglas; los grupos no cambian."

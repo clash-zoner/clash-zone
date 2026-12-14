@@ -41,6 +41,7 @@ notice.profile_updated: "Профиль %{name} обновлён"
 notice.config_reloaded: Конфигурация перезагружена
 notice.dns_flushed: Кэш DNS очищен
 notice.fakeip_flushed: Кэш Fake-IP очищен
+notice.stats_cleared: Статистика трафика очищена
 notice.backup_exported: Резервная копия сохранена
 notice.backup_restored: Резервная копия восстановлена
 notice.backup_uploaded: Резервная копия отправлена на сервер
@@ -90,6 +91,10 @@ connections.detail.start: Начало
 connections.detail.upload: Отправка
 connections.detail.download: Загрузка
 connections.detail.id: ID
+connections.tab_active: Активные
+connections.tab_closed: Закрытые
+connections.col.ended: Завершено
+connections.closed_empty: Закрытых соединений пока нет.
 
 # home
 home.core: Ядро
@@ -427,6 +432,20 @@ settings.about.title: О программе
 settings.about.app_version: Версия clash-zone
 settings.about.core_version: Версия ядра
 settings.about.core_unknown: Не запущено
+settings.statistics.title: Статистика трафика
+settings.statistics.enable: Вести статистику трафика
+settings.statistics.enable_hint: Считать трафик по программам, хостам, устройствам, прокси и правилам, пока работает ядро, и просить ядро определять программу, стоящую за каждым соединением. Данные хранятся только на этом компьютере; в резервные копии они не входят.
+settings.statistics.keep: Хранить
+settings.statistics.keep_hint: Данные за более ранние дни удаляются.
+settings.statistics.keep_week: 7 дней
+settings.statistics.keep_month: 30 дней
+settings.statistics.keep_quarter: 90 дней
+settings.statistics.keep_year: 365 дней
+settings.statistics.clear: Очистить статистику
+settings.statistics.clear_hint: Удалить итоги за все дни и список закрытых соединений.
+settings.statistics.clear_title: Очистить статистику трафика?
+settings.statistics.clear_body: Итоги за все дни и закрытые соединения будут удалены. Это действие нельзя отменить.
+settings.statistics.clear_confirm: Очистить
 
 # unlock
 unlock.hint: "При маршрутизации самого ядра каждая проверка обращается к сервису так же, как сейчас идёт ваш трафик, по режиму и правилам. Выберите узел, чтобы через него шли только проверки, независимо от правил; ваши группы останутся как есть."

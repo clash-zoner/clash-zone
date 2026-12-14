@@ -1,9 +1,11 @@
-//! Connections: live connections, filtering, closing.
+//! Connections: live connections, filtering, closing; and, on a tab of their own, the latest that
+//! closed ([`closed`]).
 //!
 //! A snapshot arrives about once a second. The page turns it into rows (with each connection's
 //! speed from the snapshot before), filters them and hands them to the kit's table through a
 //! [`table::Shared`]; the table sorts them and keeps the user's columns.
 
+mod closed;
 mod columns;
 mod detail;
 mod rows;
@@ -33,15 +35,16 @@ use gpui_kit::{
 use rust_i18n::t;
 
 use self::{
+    closed::Closed,
     columns::Layout,
     rows::{Filter, Totals, Transport},
-    table::{ConnectionsTable, Shared},
+    table::{ConnectionsTable, Mode, Shared},
 };
 use crate::{
     app::{AppView, Draft},
     bridge::{Command, Commands, Data, Feed},
     format,
-    store::Store,
+    store::{ConnectionsTab, Store},
 };
 
 /// What the rows were built from, so a redraw that changed nothing keeps them.
@@ -72,6 +75,7 @@ pub struct State {
     /// Bumped by everything that changes which rows there are, other than a new snapshot.
     revision: u32,
     restore: Restore,
+    closed: Closed,
     _subscriptions: [Subscription; 2],
 }
 
@@ -81,7 +85,7 @@ impl State {
         let owner = cx.entity().downgrade();
         let table = cx.new(|cx| {
             TableState::new(
-                ConnectionsTable::new(Rc::clone(&shared), Layout::standard(), owner),
+                ConnectionsTable::new(Mode::Live, Rc::clone(&shared), Layout::standard(), owner),
                 window,
                 cx,
             )
@@ -129,12 +133,27 @@ impl State {
             built: None,
             revision: 0,
             restore: Restore::Pending,
+            closed: Closed::new(window, cx),
             _subscriptions: [table_events, filter_events],
         }
     }
 
-    /// Rebuild the table's rows when a snapshot arrived or the filters changed.
+    /// Rebuild the shown tab's rows when what they come from or the filters changed.
     fn sync(&mut self, store: &Store, cx: &gpui_kit::App) {
+        match store.connections_tab {
+            ConnectionsTab::Active => self.sync_active(store, cx),
+            ConnectionsTab::Closed => {
+                let filter = Filter {
+                    text: self.filter.read(cx).value().to_lowercase(),
+                    transport: self.transport,
+                };
+                self.closed.sync(store, filter, now(), cx);
+            }
+        }
+    }
+
+    /// Rebuild the open connections' rows when a snapshot arrived or the filters changed.
+    fn sync_active(&mut self, store: &Store, cx: &gpui_kit::App) {
         let key = Built {
             received: store.connections_received,
             revision: self.revision,
@@ -153,14 +172,21 @@ impl State {
             text: self.filter.read(cx).value().to_lowercase(),
             transport: self.transport,
         };
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_secs() as i64);
-        self.shared
-            .borrow_mut()
-            .replace(rows::build(snapshot, self.before.as_ref(), now, &filter));
+        self.shared.borrow_mut().replace(rows::build(
+            snapshot,
+            self.before.as_ref(),
+            now(),
+            &filter,
+        ));
         self.built = Some(key);
     }
+}
+
+/// Seconds since the epoch.
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
 /// Run `edit` on the open page's state, then redraw.
@@ -182,8 +208,11 @@ fn save_columns(
 }
 
 /// The realtime streams this page needs while it is open.
-pub fn feeds(_store: &Store) -> Vec<Feed> {
-    vec![Feed::Connections]
+pub fn feeds(store: &Store) -> Vec<Feed> {
+    match store.connections_tab {
+        ConnectionsTab::Active => vec![Feed::Connections],
+        ConnectionsTab::Closed => vec![Feed::Stats],
+    }
 }
 
 /// What to load when the page opens.
@@ -344,12 +373,55 @@ pub fn render(
             .child(text)
     };
 
+    let shown = store.connections_tab;
+    let tabs = [
+        (
+            ConnectionsTab::Active,
+            "connections-tab-active",
+            t!("connections.tab_active"),
+        ),
+        (
+            ConnectionsTab::Closed,
+            "connections-tab-closed",
+            t!("connections.tab_closed"),
+        ),
+    ]
+    .map(|(tab, id, label)| {
+        Button::new(id)
+            .accessibility_id(id)
+            .xsmall()
+            .label(label)
+            .selected(shown == tab)
+            .toggled(shown == tab)
+            .on_click(cx.listener(move |view, _, _, cx| {
+                view.store.update(cx, |store, cx| {
+                    store.connections_tab = tab;
+                    cx.notify();
+                })
+            }))
+    });
+    // The open connections' own tools, before and after the gap; the closed ones have none.
+    let (feed, table, before, after): (_, _, Vec<AnyElement>, Vec<AnyElement>) = match shown {
+        ConnectionsTab::Active => (
+            Feed::Connections,
+            &state.table,
+            vec![columns_menu.into_any_element()],
+            vec![
+                summary("connections-count", count).into_any_element(),
+                summary("connections-totals", totals).into_any_element(),
+                close_all.into_any_element(),
+            ],
+        ),
+        ConnectionsTab::Closed => (Feed::Stats, &state.closed.table, Vec::new(), Vec::new()),
+    };
+
     div()
         .size_full()
         .v_flex()
         .gap_3()
         .p_6()
         .child(super::title(t!("nav.connections")))
+        .child(div().h_flex().gap_1().children(tabs))
         .child(
             div()
                 .h_flex()
@@ -364,18 +436,16 @@ pub fn render(
                         .child(Input::new(&state.filter)),
                 )
                 .child(div().h_flex().gap_1().children(transports))
-                .child(columns_menu)
+                .children(before)
                 .child(div().flex_1())
-                .children(store.stale.contains(&Feed::Connections).then(|| {
+                .children(store.stale.contains(&feed).then(|| {
                     summary(
                         "connections-stale",
                         t!("connections.reconnecting").to_string(),
                     )
                 }))
-                .child(summary("connections-count", count))
-                .child(summary("connections-totals", totals))
-                .child(close_all),
+                .children(after),
         )
-        .child(div().flex_1().min_h_0().child(DataTable::new(&state.table)))
+        .child(div().flex_1().min_h_0().child(DataTable::new(table)))
         .into_any_element()
 }

@@ -63,7 +63,7 @@ pub(super) fn saved(ui: &mut Ui) -> Settings {
 
 /// Open `select`, move its cursor with `keys` and confirm what it rests on: the rows of a select
 /// are not observed, so the keyboard stands in for a click on one.
-fn choose(ui: &mut Ui, select: &str, keys: &[&str]) {
+pub(super) fn choose(ui: &mut Ui, select: &str, keys: &[&str]) {
     ui.click(select);
     keys.iter().for_each(|key| ui.press(key));
     ui.press("enter");

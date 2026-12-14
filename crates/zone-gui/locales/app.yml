@@ -131,6 +131,9 @@ notice.dns_flushed:
 notice.fakeip_flushed:
   en: Fake-IP cache cleared
   zh-CN: Fake-IP 缓存已清除
+notice.stats_cleared:
+  en: Traffic statistics cleared
+  zh-CN: 已清除流量统计
 notice.backup_exported:
   en: Backup saved
   zh-CN: 备份已保存

@@ -152,6 +152,8 @@ pub enum Command {
     UpdateRuleProvider(String),
     FlushDns,
     FlushFakeIp,
+    /// Forget the traffic statistics: every day kept, and the closed connections.
+    ClearStats,
     RestartCore,
     /// Check `services`, sending their requests the way `route` says.
     CheckUnlock {
