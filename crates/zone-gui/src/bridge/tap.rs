@@ -380,23 +380,32 @@ async fn run(
                     Some(Ok(snapshot)) => {
                         owed = take(&shared, generation, &replies, snapshot, watching, tallying, owed);
                     }
-                    // One snapshot that does not decode: the stream stays open, on the same core,
-                    // and the next one counts from the one before.
-                    Some(Err(mihomo_client::Error::Decode(error))) => {
-                        tracing::warn!(%error, "skipping a connections snapshot that does not decode");
-                    }
-                    Some(Err(_)) => {
+                    Some(Err(error)) => {
                         [(watching.connections, Feed::Connections), (watching.stats, Feed::Stats)]
                             .into_iter()
                             .filter(|(switch, _)| *switch == Switch::On)
                             .for_each(|(_, feed)| {
                                 let _ = replies.send(Event::FeedLost(feed));
                             });
-                        // The next snapshot tells the window the feed is back, changed or not. It may
-                        // come from another process, as when the core crashed and started again, whose
-                        // counts start from zero but may have passed the old ones: it is a new baseline.
+                        // The next snapshot tells the window the feed is back, changed or not.
                         owed = Switch::On;
-                        lock(&shared).baseline = Baseline::Reset;
+                        match error {
+                            // One that does not decode: the stream stays open, on the same core, and
+                            // the next one counts from the one before.
+                            mihomo_client::Error::Decode(error) => {
+                                tracing::warn!(%error, "skipping a connections snapshot that does not decode");
+                            }
+                            // The stream broke. The next snapshot may come from another process, as
+                            // when the core crashed and started again, whose counts start from zero
+                            // but may have passed the old ones: it is a new baseline. Not for a task
+                            // replaced meanwhile, whose successor may have one already.
+                            _ => {
+                                let mut shared = lock(&shared);
+                                if shared.generation == generation {
+                                    shared.baseline = Baseline::Reset;
+                                }
+                            }
+                        }
                     }
                     // The stream reconnects for good; it ends only with the task.
                     None => return,
@@ -410,8 +419,12 @@ async fn run(
         if now != paced {
             // Pausing lets go of what the last snapshot showed, and counting again starts from the
             // next: what moved during a pause is not counted.
+            // Not for a task replaced meanwhile, whose successor folds into the collector now.
             if paced.is_none() || now.is_none() {
-                lock(&shared).collector = Collector::default();
+                let mut shared = lock(&shared);
+                if shared.generation == generation {
+                    shared.collector = Collector::default();
+                }
             }
             paced = now;
             stream = paced.map(|every| Box::pin(client.connection_updates(every)));

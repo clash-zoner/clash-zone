@@ -268,27 +268,41 @@ async fn clearing_forgets_the_statistics_and_their_files() {
                 matches!(event, Event::Stats(report) | Event::SavedStats(report) if report.today == expected())
             })
             .await;
-        // Not watched any more, the clear is answered with its notice alone. Without the clear,
-        // the totals would be written on the way out.
+        // Not watched any more, the clear still sends the report as it now stands, then its
+        // notice. Without the clear, the totals would be written on the way out.
         window
             .commands
             .send(Command::Watch(Feed::Stats, Switch::Off))
             .unwrap();
         window.commands.send(Command::ClearStats).unwrap();
+        let cleared = loop {
+            match window.events.recv().await {
+                Some(Event::SavedStats(report)) => break report,
+                Some(_) => {}
+                None => panic!("the worker stopped before it answered the clear"),
+            }
+        };
         window
             .until(|event| matches!(event, Event::Notice(..)))
             .await;
         stop(&mut window).await;
+        cleared
     };
-    let (finished, ()) = tokio::join!(worker, script);
+    let (finished, cleared) = tokio::join!(worker, script);
     let files: Vec<_> = std::fs::read_dir(paths.stats_dir())
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
     let left = Ledger::open(&paths, today(), Keep::Month).report(Arc::default());
     assert_eq!(
-        (finished.is_ok(), files.len(), left.today, left.closed.len()),
-        (true, 0, DayTotals::default(), 0)
+        (
+            finished.is_ok(),
+            cleared.today,
+            cleared.closed.len(),
+            files.len(),
+            left.today
+        ),
+        (true, DayTotals::default(), 0, 0, DayTotals::default())
     );
 }
 
