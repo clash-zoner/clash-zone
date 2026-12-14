@@ -459,7 +459,14 @@ pub(super) async fn run(
     // core that is about to stop, and on the next start it would bypass the check that puts
     // rejected core settings back. Where the core is downloaded from no core checks, so a change
     // of that is kept.
-    let changes: Vec<_> = std::iter::from_fn(|| commands.try_recv().ok())
+    let queued_commands: Vec<Command> = std::iter::from_fn(|| commands.try_recv().ok()).collect();
+    // A clear the user confirmed is done as well, before the totals are written the last time, so
+    // what they asked to forget is not written back.
+    let clear = queued_commands
+        .iter()
+        .any(|command| matches!(command, Command::ClearStats));
+    let changes: Vec<_> = queued_commands
+        .into_iter()
         .filter_map(|command| match command {
             Command::SaveSettings(change) => Some(*change),
             _ => None,
@@ -497,6 +504,9 @@ pub(super) async fn run(
         && let Err(error) = settings.save(&worker.paths.settings_file())
     {
         tracing::warn!(%error, "could not save the settings on the way out");
+    }
+    if clear && let Err(error) = worker.feeds.tap.clear() {
+        tracing::warn!(%error, "could not forget the traffic statistics on the way out");
     }
     worker.feeds.stop_all();
     // A quit never waits for a download: it is dropped, with what it fetched.

@@ -25,7 +25,9 @@ use mihomo_client::Connection;
 use serde::{Deserialize, Serialize};
 
 pub use collector::Collector;
-pub use ledger::{BREAKDOWN_KEYS, Breakdown, CLOSED_KEPT, DayTotals, Ledger, Tallying};
+pub use ledger::{
+    BREAKDOWN_KEYS, Breakdown, CLOSED_KEPT, Completeness, DayTotals, Ledger, Tallying,
+};
 pub use report::{History, Range, Ranked, Report};
 pub use settings::{Keep, StatsSettings};
 

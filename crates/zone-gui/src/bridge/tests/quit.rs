@@ -245,3 +245,46 @@ fn the_last_resort_of_a_quit_keeps_to_its_deadline() {
     let waited = asked.elapsed();
     assert!(waited < deadline + Duration::from_millis(200), "{waited:?}");
 }
+
+/// A clear of the statistics confirmed as the app quits is done before the totals are written the
+/// last time: the days the user asked to forget are gone, not written back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_clear_confirmed_as_the_app_quits_forgets_the_statistics() {
+    let core = FakeCore::start(NO_PROXIES, Duration::ZERO).await;
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    attached_to(&core, &paths);
+    std::fs::create_dir_all(paths.stats_dir()).unwrap();
+    std::fs::write(
+        paths.stats_dir().join("2026-12-13.json"),
+        r#"{"version":2}"#,
+    )
+    .unwrap();
+    let (worker, mut window) = start(&paths).await;
+    let script = async {
+        heard(&mut window, |event| {
+            matches!(event, Event::Core(CoreState::Attached { .. }))
+        })
+        .await;
+        window.signals.send(()).unwrap();
+        heard(&mut window, |event| {
+            *event == Event::Window(WindowRequest::Quit)
+        })
+        .await;
+        let _ = window.commands.send(Command::ClearStats);
+        let _ = window.lifecycle.send(Lifecycle::Stopping);
+        heard(&mut window, |event| *event == Event::Stopped).await
+    };
+    let (finished, stopped) = tokio::join!(worker, script);
+    let left: Vec<String> = std::fs::read_dir(paths.stats_dir())
+        .map(|entries| {
+            entries
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(
+        (finished.is_ok(), stopped, left),
+        (true, true, Vec::<String>::new())
+    );
+}

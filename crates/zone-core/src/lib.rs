@@ -71,9 +71,9 @@ pub use settings::{
     TunSettings, TunStack, UiSettings, WebDavSettings,
 };
 pub use stats::{
-    BREAKDOWN_KEYS, Breakdown, CLOSED_KEPT, Closed, Collector, Day, DayTotals, Dimension, Folded,
-    History, Keep, Keys, Ledger, Moved, Range, Ranked, Report, StatsError, StatsSettings, Tally,
-    Tallying,
+    BREAKDOWN_KEYS, Breakdown, CLOSED_KEPT, Closed, Collector, Completeness, Day, DayTotals,
+    Dimension, Folded, History, Keep, Keys, Ledger, Moved, Range, Ranked, Report, StatsError,
+    StatsSettings, Tally, Tallying,
 };
 pub use supervisor::{Ownership, Supervisor, SupervisorError};
 pub use sysproxy::{

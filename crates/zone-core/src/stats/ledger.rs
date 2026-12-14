@@ -105,6 +105,14 @@ impl DayTotals {
     }
 }
 
+/// Whether [`Ledger::history`] read every day it reaches back to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Completeness {
+    Whole,
+    /// Some files could not be read: worth reading again rather than keeping.
+    Partial,
+}
+
 /// Whether what moved is counted, or only the closed connections kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tallying {
@@ -138,6 +146,17 @@ pub struct Ledger {
     unsaved: BTreeMap<Day, DayTotals>,
 }
 
+/// What `day`'s file holds, to count on from: nothing without one, or with one that cannot be
+/// read, which is logged, and written over by the next flush of that day.
+fn carried(dir: &std::path::Path, day: Day) -> DayTotals {
+    files::read(dir, day)
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, %day, "could not read traffic totals");
+            None
+        })
+        .unwrap_or_default()
+}
+
 impl Ledger {
     /// The ledger of `paths` on `today`, carrying on with what today's file holds; days older
     /// than `keep` are deleted.
@@ -148,7 +167,7 @@ impl Ledger {
             tracing::warn!(%error, "could not delete staged traffic totals");
         }
         Self {
-            totals: files::read(&dir, today).unwrap_or_default(),
+            totals: carried(&dir, today),
             dir,
             keep,
             day: today,
@@ -175,10 +194,7 @@ impl Ledger {
             self.prune();
             (self.totals, self.written) = match self.unsaved.remove(&day) {
                 Some(totals) => (totals, Written::No),
-                None => (
-                    files::read(&self.dir, day).unwrap_or_default(),
-                    Written::Yes,
-                ),
+                None => (carried(&self.dir, day), Written::Yes),
             };
         }
     }
@@ -267,15 +283,23 @@ impl Ledger {
 
     /// The days before today that a report reaches back to, as far as they are kept: those
     /// waiting to be written as they stand in memory, the others as their files have them. Kept
-    /// days older than the longest view are left on disk, as no view adds them up. `Err` when the
-    /// directory cannot be listed, so that days not read are not taken for days without traffic.
-    pub fn history(&self) -> Result<History, StatsError> {
+    /// days older than the longest view are left on disk, as no view adds them up. Partial when
+    /// the files could not all be read, which may pass: the days waiting to be written are there,
+    /// those on disk are not, and are not to be taken for days without traffic.
+    pub fn history(&self) -> (History, Completeness) {
         let first = files::first_kept(self.day, self.keep).max(
             self.day
                 .checked_sub(jiff::Span::new().days(i64::from(Range::LONGEST.days() - 1)))
                 .unwrap_or(Day::MIN),
         );
-        let mut days: Vec<(Day, DayTotals)> = files::history(&self.dir, self.day, first)?
+        let (on_disk, completeness) = match files::history(&self.dir, self.day, first) {
+            Ok(days) => (days, Completeness::Whole),
+            Err(error) => {
+                tracing::warn!(%error, "could not read the earlier traffic totals; trying again later");
+                (Vec::new(), Completeness::Partial)
+            }
+        };
+        let mut days: Vec<(Day, DayTotals)> = on_disk
             .into_iter()
             .filter(|(day, _)| !self.unsaved.contains_key(day))
             .chain(
@@ -286,7 +310,7 @@ impl Ledger {
             )
             .collect();
         days.sort_by_key(|(day, _)| *day);
-        Ok(Arc::new(days))
+        (Arc::new(days), completeness)
     }
 
     /// Today's totals and closed connections, with `history` for the days before.

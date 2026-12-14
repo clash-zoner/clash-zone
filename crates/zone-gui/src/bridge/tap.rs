@@ -24,8 +24,8 @@ use tokio::{
     task::JoinHandle,
 };
 use zone_core::{
-    AppPaths, Collector, Day, History, Ledger, Report, StatsError, StatsSettings, Switch, Tally,
-    Tallying,
+    AppPaths, Collector, Completeness, Day, History, Ledger, Report, StatsError, StatsSettings,
+    Switch, Tally, Tallying,
 };
 
 use super::{
@@ -78,18 +78,15 @@ enum Baseline {
 }
 
 impl Shared {
-    /// Today's report, reading the days before first where needed. Days that cannot be read are
-    /// left out of this report and read again for the next.
+    /// Today's report, reading the days before first where needed. Days that could not be read
+    /// are left out of this report, and read again for the next.
     fn report(&mut self) -> Option<Report> {
         let ledger = self.ledger.as_ref()?;
         let history = match &self.history {
             Some(history) => history.clone(),
             None => match ledger.history() {
-                Ok(history) => self.history.insert(history).clone(),
-                Err(error) => {
-                    tracing::warn!(%error, "could not read the earlier traffic totals");
-                    History::default()
-                }
+                (history, Completeness::Whole) => self.history.insert(history).clone(),
+                (history, Completeness::Partial) => history,
             },
         };
         Some(ledger.report(history))
@@ -229,7 +226,12 @@ impl Tap {
     /// [`Tap::start`] follows the next one.
     pub(super) fn pause(&mut self) {
         self.stop();
-        lock(&self.shared).flush();
+        let mut shared = lock(&self.shared);
+        // A snapshot the aborted task still holds is the given-up core's, and so is what the last
+        // one showed: neither counts, nor is kept while nothing follows a core.
+        shared.generation += 1;
+        shared.collector = Collector::default();
+        shared.flush();
     }
 
     fn stop(&mut self) {

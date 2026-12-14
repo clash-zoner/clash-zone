@@ -79,7 +79,7 @@ fn a_day_is_written_and_carried_on_with_after_a_restart() {
         folded(&[("a.test", tally(1, 2, 0))], Tally::default()),
         Tallying::On,
     );
-    let report = again.report(again.history().unwrap());
+    let report = again.report(again.history().0);
     assert_eq!(
         (files_in(&paths), report.today.total, report.today.host.rows),
         (
@@ -108,7 +108,7 @@ fn a_new_day_writes_the_last_and_days_older_than_kept_are_deleted() {
         Tallying::On,
     );
     ledger.record(date(2026, 12, 15), Folded::default(), Tallying::On);
-    let history = ledger.history().unwrap();
+    let history = ledger.history().0;
     assert_eq!(
         (
             opened,
@@ -138,7 +138,7 @@ fn a_file_that_does_not_read_is_skipped() {
     .into_iter()
     .for_each(|(name, text)| fs::write(paths.stats_dir().join(name), text).unwrap());
     let ledger = Ledger::open(&paths, date(2026, 12, 14), Keep::Month);
-    assert_eq!(*ledger.history().unwrap(), Vec::new());
+    assert_eq!(*ledger.history().0, Vec::new());
 }
 
 #[test]
@@ -378,12 +378,7 @@ fn a_day_that_cannot_be_written_waits_without_holding_the_next_back() {
     moved(&mut ledger, fourteenth);
     moved(&mut ledger, fifteenth);
     let held = ledger.flush().is_err();
-    let waiting: Vec<Day> = ledger
-        .history()
-        .unwrap()
-        .iter()
-        .map(|(day, _)| *day)
-        .collect();
+    let waiting: Vec<Day> = ledger.history().0.iter().map(|(day, _)| *day).collect();
     let written_meanwhile = files_in(&paths);
     fs::remove_dir(blocked).unwrap();
     ledger.flush().unwrap();
@@ -417,8 +412,8 @@ fn a_waiting_day_resumes_when_the_clock_goes_back_and_goes_with_a_clear_or_its_t
     let mut back = waiting(Keep::Month);
     back.turn(fourteenth);
     let resumed = (
-        back.report(back.history().unwrap()).today.total,
-        back.history().unwrap().len(),
+        back.report(back.history().0).today.total,
+        back.history().0.len(),
     );
     let mut cleared = waiting(Keep::Month);
     let mut expired = waiting(Keep::Week);
@@ -450,7 +445,7 @@ fn staged_leftovers_go_and_history_reaches_back_only_as_far_as_a_view() {
     });
     fs::write(paths.stats_dir().join(".2026-12-13.json.00ff.tmp"), "{}").unwrap();
     let ledger = Ledger::open(&paths, today, Keep::Year);
-    let history = ledger.history().unwrap();
+    let history = ledger.history().0;
     assert_eq!(
         (
             files_in(&paths).iter().any(|name| name.ends_with(".tmp")),
@@ -461,14 +456,28 @@ fn staged_leftovers_go_and_history_reaches_back_only_as_far_as_a_view() {
     );
 }
 
-/// A directory that cannot be listed is not taken for one without days: a report would show weeks
-/// and months without them, and keep showing that once it can be read again.
+/// A directory that cannot be listed is not taken for one without days, to be kept until the day
+/// turns: the history is partial, and holds the days waiting to be written, which are known.
 #[test]
-fn history_that_cannot_be_listed_is_an_error() {
+fn history_that_cannot_be_listed_is_partial_with_the_days_waiting() {
     let home = tempfile::tempdir().unwrap();
     let paths = AppPaths::at(home.path());
     fs::create_dir_all(paths.stats_dir().parent().unwrap()).unwrap();
     fs::write(paths.stats_dir(), "not a directory").unwrap();
-    let ledger = Ledger::open(&paths, date(2026, 12, 14), Keep::Month);
-    assert!(matches!(ledger.history(), Err(StatsError::Io(_))));
+    let (fourteenth, fifteenth) = (date(2026, 12, 14), date(2026, 12, 15));
+    let mut ledger = Ledger::open(&paths, fourteenth, Keep::Month);
+    ledger.record(
+        fourteenth,
+        folded(&[("a.test", tally(1, 2, 1))], Tally::default()),
+        Tallying::On,
+    );
+    ledger.turn(fifteenth);
+    let (history, completeness) = ledger.history();
+    assert_eq!(
+        (
+            history.iter().map(|(day, _)| *day).collect::<Vec<_>>(),
+            completeness
+        ),
+        (vec![fourteenth], Completeness::Partial)
+    );
 }

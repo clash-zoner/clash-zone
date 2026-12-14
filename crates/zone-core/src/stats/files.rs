@@ -25,19 +25,17 @@ fn path(dir: &Path, day: Day) -> PathBuf {
     dir.join(format!("{day}.json"))
 }
 
-/// `day`'s totals, or `None` without a file. A file that does not read is skipped, with a log
-/// line, and is written over by the next flush of that day.
-pub(super) fn read(dir: &Path, day: Day) -> Option<DayTotals> {
+/// `day`'s totals, or `None` without a file. A file that does not parse, or of another version,
+/// is skipped with a log line, and is written over by the next flush of that day. `Err` for one
+/// that is there but could not be read, which may pass.
+pub(super) fn read(dir: &Path, day: Day) -> io::Result<Option<DayTotals>> {
     let path = path(dir, day);
     let text = match fs::read(&path) {
         Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
-        Err(error) => {
-            tracing::warn!(%error, path = %path.display(), "could not read traffic totals");
-            return None;
-        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
     };
-    match serde_json::from_slice::<File>(&text) {
+    Ok(match serde_json::from_slice::<File>(&text) {
         Ok(File {
             version: VERSION,
             totals,
@@ -50,7 +48,7 @@ pub(super) fn read(dir: &Path, day: Day) -> Option<DayTotals> {
             tracing::warn!(%error, path = %path.display(), "skipping traffic totals that do not parse");
             None
         }
-    }
+    })
 }
 
 pub(super) fn write(dir: &Path, day: Day, totals: &DayTotals) -> Result<(), StatsError> {
@@ -121,18 +119,21 @@ pub(super) fn prune(dir: &Path, today: Day, keep: Keep) {
     }
 }
 
-/// The days from `first` up to before `today` that have a readable file, oldest first. `Err`
-/// when the directory cannot be listed.
+/// The days from `first` up to before `today` that have a file that parses, oldest first. `Err`
+/// when the directory cannot be listed or one of those files cannot be read.
 pub(super) fn history(dir: &Path, today: Day, first: Day) -> io::Result<Vec<(Day, DayTotals)>> {
     let mut kept: Vec<Day> = days(dir)?
         .into_iter()
         .filter(|day| first <= *day && *day < today)
         .collect();
     kept.sort();
-    Ok(kept
-        .into_iter()
-        .filter_map(|day| read(dir, day).map(|totals| (day, totals)))
-        .collect())
+    kept.into_iter()
+        .filter_map(|day| {
+            read(dir, day)
+                .map(|totals| totals.map(|totals| (day, totals)))
+                .transpose()
+        })
+        .collect()
 }
 
 /// Delete what an atomic write left behind when the app stopped between staging a day and putting

@@ -62,7 +62,23 @@ mixed port, one 20-second `memcmp` run each, the app and the core apart:
 
 - The app itself costs about 2 MB more, with no change in CPU or wakeups.
 - The core holds about 11 MB more, 24 MB at its peak, and uses a little more CPU. The connections
-  opened before the run, so this is most likely the core building the snapshots rather than
-  looking up programs; that was not measured apart.
+  opened before the run, so this is the core building the snapshots, not looking up programs,
+  which the next table measures.
 - With no connections, the app and core together measured the same before and after.
 - These are debug-build figures for comparing the two, not the release figures above.
+
+The program behind a connection is looked up as the connection opens. mihomo 1.19.34 alone, no
+app, one connection after another through its mixed port to its own controller (`curl -x`), as
+many as it took in 21 seconds, one 20-second `memcmp` run each while they opened, twice, on a
+machine with 8 CPUs and about 630 processes:
+
+| `find-process-mode` | connections | core CPU | CPU per connection | time per connection |
+|---|---|---|---|---|
+| `off` | 2412 / 2521 | 5.4% / 5.5% | 0.45 ms | 8.5 ms |
+| `always` | 925 / 995 | 52.7% / 53.8% | 11 ms | 22 ms |
+
+- On Linux mihomo finds the program by reading `/proc`, so the cost grows with the number of
+  processes running.
+- Each new connection took about 14 ms longer to open, and the core spent about 11 ms of CPU on
+  it. Connections already open cost nothing more.
+- Statistics off takes `find-process-mode` out of the config, and the profile's own value applies.
