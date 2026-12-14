@@ -27,7 +27,10 @@ pub enum Range {
 }
 
 impl Range {
-    const fn days(self) -> i32 {
+    /// The longest range a view adds up: no report needs days before it.
+    pub(super) const LONGEST: Self = Self::Month;
+
+    pub(super) const fn days(self) -> i32 {
         match self {
             Self::Today => 1,
             Self::Week => 7,

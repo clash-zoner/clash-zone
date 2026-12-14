@@ -427,3 +427,31 @@ fn a_waiting_day_resumes_when_the_clock_goes_back_and_goes_with_a_clear_or_its_t
         ((tally(1, 2, 1), 0), Vec::<String>::new())
     );
 }
+
+#[test]
+fn staged_leftovers_go_and_history_reaches_back_only_as_far_as_a_view() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    fs::create_dir_all(paths.stats_dir()).unwrap();
+    let today = date(2026, 12, 14);
+    // A year of days, and what a write stopped halfway left behind.
+    (1..=60_i64).for_each(|back| {
+        let day = today.checked_sub(jiff::Span::new().days(back)).unwrap();
+        fs::write(
+            paths.stats_dir().join(format!("{day}.json")),
+            r#"{"version":1,"total":{"upload":1}}"#,
+        )
+        .unwrap();
+    });
+    fs::write(paths.stats_dir().join(".2026-12-13.json.00ff.tmp"), "{}").unwrap();
+    let ledger = Ledger::open(&paths, today, Keep::Year);
+    let history = ledger.history();
+    assert_eq!(
+        (
+            files_in(&paths).iter().any(|name| name.ends_with(".tmp")),
+            history.first().map(|(day, _)| *day),
+            history.len(),
+        ),
+        (false, Some(date(2026, 11, 15)), 29)
+    );
+}

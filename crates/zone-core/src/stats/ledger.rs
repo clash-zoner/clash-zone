@@ -3,7 +3,7 @@ use std::{cmp::Reverse, collections::BTreeMap, collections::VecDeque, path::Path
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Closed, Day, Dimension, Folded, Keep, Report, StatsError, Tally, files, report::History,
+    Closed, Day, Dimension, Folded, Keep, Range, Report, StatsError, Tally, files, report::History,
 };
 use crate::paths::AppPaths;
 
@@ -137,6 +137,7 @@ impl Ledger {
     pub fn open(paths: &AppPaths, today: Day, keep: Keep) -> Self {
         let dir = paths.stats_dir();
         files::prune(&dir, today, keep);
+        files::sweep(&dir);
         Self {
             totals: files::read(&dir, today).unwrap_or_default(),
             dir,
@@ -233,13 +234,15 @@ impl Ledger {
         failed.map_or(Ok(()), Err)
     }
 
-    /// Forget everything: every day's file, today's totals and the closed connections.
+    /// Forget everything: every day's file, today's totals and the closed connections. The files go
+    /// first: a clear that fails leaves what is in memory as it was, to be written again.
     pub fn clear(&mut self) -> Result<(), StatsError> {
+        files::remove_all(&self.dir)?;
         self.totals = DayTotals::default();
         self.unsaved.clear();
         self.closed.clear();
         self.written = Written::Yes;
-        files::remove_all(&self.dir)
+        Ok(())
     }
 
     /// Delete every day's file of `paths`, with no ledger open, as before the settings are known.
@@ -253,16 +256,22 @@ impl Ledger {
         self.prune();
     }
 
-    /// The days before today that are kept: those waiting to be written as they stand in
-    /// memory, the others as their files have them.
+    /// The days before today that a report reaches back to, as far as they are kept: those
+    /// waiting to be written as they stand in memory, the others as their files have them. Kept
+    /// days older than the longest view are left on disk, as no view adds them up.
     pub fn history(&self) -> History {
-        let mut days: Vec<(Day, DayTotals)> = files::history(&self.dir, self.day, self.keep)
+        let first = files::first_kept(self.day, self.keep).max(
+            self.day
+                .checked_sub(jiff::Span::new().days(i64::from(Range::LONGEST.days() - 1)))
+                .unwrap_or(Day::MIN),
+        );
+        let mut days: Vec<(Day, DayTotals)> = files::history(&self.dir, self.day, first)
             .into_iter()
             .filter(|(day, _)| !self.unsaved.contains_key(day))
             .chain(
                 self.unsaved
                     .iter()
-                    .filter(|(day, _)| **day < self.day)
+                    .filter(|(day, _)| first <= **day && **day < self.day)
                     .map(|(day, totals)| (*day, totals.clone())),
             )
             .collect();

@@ -245,14 +245,23 @@ impl Tap {
     /// as when the core did not start. The report as it now stands, for the window.
     pub(super) fn clear(&self) -> Result<Option<Report>, StatsError> {
         let mut shared = lock(&self.shared);
-        match shared.ledger.as_mut() {
-            Some(ledger) => ledger.clear()?,
-            None => Ledger::clear_files(&self.paths)?,
+        let cleared = match shared.ledger.as_mut() {
+            Some(ledger) => ledger.clear(),
+            None => Ledger::clear_files(&self.paths),
+        };
+        match cleared {
+            Ok(()) => {
+                shared.history = Some(History::default());
+                // What the last snapshot showed is no baseline for after the clear.
+                shared.collector = Collector::default();
+                Ok(shared.report())
+            }
+            // Some days may be gone and others not: they are read again when next needed.
+            Err(error) => {
+                shared.history = None;
+                Err(error)
+            }
         }
-        shared.history = Some(History::default());
-        // What the last snapshot showed is no baseline for after the clear.
-        shared.collector = Collector::default();
-        Ok(shared.report())
     }
 }
 

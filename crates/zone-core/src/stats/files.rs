@@ -99,9 +99,8 @@ pub(super) fn prune(dir: &Path, today: Day, keep: Keep) {
         });
 }
 
-/// The kept days before `today` that have a readable file, oldest first.
-pub(super) fn history(dir: &Path, today: Day, keep: Keep) -> Vec<(Day, DayTotals)> {
-    let first = first_kept(today, keep);
+/// The days from `first` up to before `today` that have a readable file, oldest first.
+pub(super) fn history(dir: &Path, today: Day, first: Day) -> Vec<(Day, DayTotals)> {
     let mut kept: Vec<Day> = days(dir)
         .into_iter()
         .filter(|day| first <= *day && *day < today)
@@ -112,9 +111,30 @@ pub(super) fn history(dir: &Path, today: Day, keep: Keep) -> Vec<(Day, DayTotals
         .collect()
 }
 
+/// Delete what an atomic write left behind when the app stopped between staging a day and putting
+/// it in place (`.<day>.json.<suffix>.tmp`): a copy of a day no clear or retention would reach.
+pub(super) fn sweep(dir: &Path) {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with('.') && name.ends_with(".tmp"))
+        })
+        .for_each(|entry| {
+            if let Err(error) = fs::remove_file(entry.path()) {
+                tracing::warn!(%error, "could not delete a staged traffic totals file");
+            }
+        });
+}
+
 /// Delete every day's file. A directory that cannot be read is an error, so a clear never
 /// reports done while days are left.
 pub(super) fn remove_all(dir: &Path) -> Result<(), StatsError> {
+    sweep(dir);
     let listing = match fs::read_dir(dir) {
         Ok(listing) => listing,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),

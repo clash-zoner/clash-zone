@@ -8,7 +8,7 @@ use zone_core::{
     Switch, Tally,
 };
 
-use super::{Answers, FakeCore, Reloads, Window, free_port, start};
+use super::{Answers, FakeCore, ONE_EMPTY_SNAPSHOT, Reloads, Window, free_port, start};
 use crate::bridge::{Command, Event, Feed, stop::Lifecycle};
 
 /// A connection to `a.test` that grows, then closes, and one to `b.test` that opens in between.
@@ -160,9 +160,11 @@ async fn statistics_are_counted_and_written_while_the_window_watches() {
     );
 }
 
+/// Only the pace: what the snapshots add up to, and its day on disk, the watched test checks, as
+/// nothing the window sees tells when an unwatched snapshot was folded.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn with_no_window_watching_the_statistics_follow_at_a_slower_pace_and_are_written() {
-    let core = core(SNAPSHOTS).await;
+async fn with_no_window_watching_the_statistics_follow_at_a_slower_pace() {
+    let core = core(ONE_EMPTY_SNAPSHOT).await;
     let (_home, paths) = home(&core, StatsSettings::default());
     let (worker, mut window) = start(&paths).await;
     let script = async {
@@ -176,19 +178,12 @@ async fn with_no_window_watching_the_statistics_follow_at_a_slower_pace_and_are_
         })
         .await
         .expect("the statistics subscribe with no window watching");
-        // The stand-in sends its snapshots at once; folding them takes no time to speak of.
-        tokio::time::sleep(Duration::from_millis(500)).await;
         stop(&mut window).await;
     };
     let (finished, ()) = tokio::join!(worker, script);
-    let written = Ledger::open(&paths, today(), Keep::Month).report(Arc::default());
     assert_eq!(
-        (finished.is_ok(), tapped(&core), written.today),
-        (
-            true,
-            vec!["/connections?interval=5000".to_owned()],
-            expected()
-        )
+        (finished.is_ok(), tapped(&core)),
+        (true, vec!["/connections?interval=5000".to_owned()])
     );
 }
 
