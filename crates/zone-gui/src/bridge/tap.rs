@@ -311,6 +311,8 @@ async fn run(
     let mut owed = Switch::On;
     if wanted.borrow().stats == Switch::On {
         let mut shared = lock(&shared);
+        // Today, also while the core does not answer.
+        shared.turn();
         if let Some(report) = shared.report() {
             let _ = replies.send(Event::SavedStats(Box::new(report)));
         }
@@ -331,6 +333,7 @@ async fn run(
                 // core answers; the next snapshot brings it up to date.
                 if wanted.borrow().stats == Switch::On {
                     let mut shared = lock(&shared);
+                    shared.turn();
                     if let Some(report) = shared.report() {
                         let _ = replies.send(Event::SavedStats(Box::new(report)));
                     }
@@ -387,8 +390,9 @@ async fn run(
         // keeping what was folded so far.
         let now = pace(*wanted.borrow(), *settings.borrow());
         if now != paced {
-            // Counting again after a pause: what moved during it is not counted.
-            if paced.is_none() {
+            // Pausing lets go of what the last snapshot showed, and counting again starts from the
+            // next: what moved during a pause is not counted.
+            if paced.is_none() || now.is_none() {
                 lock(&shared).collector = Collector::default();
             }
             paced = now;
