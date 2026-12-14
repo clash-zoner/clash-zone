@@ -99,6 +99,9 @@ fn changes(previous: &CoreSettings, next: &CoreSettings) -> Result<ConfigPatch, 
         log_level,
         ipv6,
         tun,
+        // A core that runs its own config looks programs up as that config says; statistics
+        // still count it, by the names the core gives.
+        stats: _,
         // A change of it never gets here: the session refuses it for an attached core.
         controller: _,
         // No core reads where the core is downloaded from: the session changes nothing for it.

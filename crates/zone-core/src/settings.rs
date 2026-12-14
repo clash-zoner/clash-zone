@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     atomic::write_atomic,
     core_download::{DownloadMirror, DownloadProxy},
+    stats::StatsSettings,
 };
 
 /// Everything the user configures, persisted as `settings.toml`.
@@ -35,6 +36,8 @@ pub struct CoreSettings {
     pub log_level: LogLevel,
     pub ipv6: bool,
     pub tun: TunSettings,
+    /// Traffic statistics, which ask the core to name the program behind each connection.
+    pub stats: StatsSettings,
     pub controller: ControllerSettings,
     /// Where the core is downloaded from when the user asks for it; no running core reads it.
     pub download: CoreDownloadSettings,
@@ -52,6 +55,7 @@ impl Default for CoreSettings {
             log_level: LogLevel::Info,
             ipv6: false,
             tun: TunSettings::default(),
+            stats: StatsSettings::default(),
             controller: ControllerSettings::default(),
             download: CoreDownloadSettings::default(),
         }
@@ -60,10 +64,15 @@ impl Default for CoreSettings {
 
 impl CoreSettings {
     /// Whether a core runs alike under both: they differ at most in where the core is downloaded
-    /// from, which no running core reads, so a change of that alone leaves the core alone.
+    /// from and how long statistics are kept, which no running core reads, so a change of those
+    /// alone leaves the core alone.
     pub fn runs_alike(&self, other: &Self) -> bool {
         Self {
             download: other.download.clone(),
+            stats: StatsSettings {
+                keep: other.stats.keep,
+                ..self.stats
+            },
             ..self.clone()
         } == *other
     }
@@ -424,6 +433,10 @@ mod tests {
                     enable: true,
                     stack: TunStack::System,
                     ..TunSettings::default()
+                },
+                stats: StatsSettings {
+                    enable: false,
+                    keep: crate::stats::Keep::Week,
                 },
                 download: CoreDownloadSettings {
                     mirror: Some(DownloadMirror::try_new("https://mirror.example/{path}").unwrap()),

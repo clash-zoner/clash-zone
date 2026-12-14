@@ -9760,6 +9760,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "httpdate",
+ "jiff",
  "mihomo-client",
  "nix",
  "nutype",

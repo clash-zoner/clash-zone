@@ -15,6 +15,8 @@ use crate::{
 ///   removed otherwise, and `secret` likewise. A profile must not be able to open a network
 ///   controller by itself, so `external-controller-tls` is always removed.
 /// - `mixed-port`, `allow-lan`, `mode`, `log-level` and `ipv6` come straight from the settings.
+/// - `find-process-mode` is `always` while statistics are on, so they can tell programs apart, and
+///   the profile's otherwise.
 /// - `tun` merges the settings' keys over whatever else the profile configures there (`device`,
 ///   `mtu`, `strict-route`, ...). `enable` stays off where [`TunSupport::of`] says TUN is not
 ///   available for this core, whatever the settings say. `dns-hijack` is the settings' list only
@@ -91,6 +93,13 @@ pub(super) fn enforced(
                         Directive::Set(value) => Some((*key, value.clone())),
                         Directive::Remove | Directive::Keep => None,
                     }),
+            )
+            // Statistics break traffic down by program, which mihomo looks up only when asked to.
+            // Without them the profile says, as before.
+            .chain(
+                core.stats
+                    .enable
+                    .then(|| ("find-process-mode", Value::from("always"))),
             )
             .map(|(key, value)| (Value::from(key), value))
             .collect(),

@@ -10,12 +10,36 @@
 //! but in no breakdown.
 
 mod collector;
+mod files;
+mod ledger;
 #[cfg(test)]
 mod properties;
+mod report;
+mod settings;
+#[cfg(test)]
+mod tests;
+
+use std::io;
 
 use mihomo_client::Connection;
+use serde::{Deserialize, Serialize};
 
 pub use collector::Collector;
+pub use ledger::{BREAKDOWN_KEYS, Breakdown, CLOSED_KEPT, DayTotals, Ledger, Tallying};
+pub use report::{History, Range, Ranked, Report};
+pub use settings::{Keep, StatsSettings};
+
+/// A calendar day where the app runs, which the daily totals are kept by.
+pub type Day = jiff::civil::Date;
+
+/// Why the daily totals could not be written or deleted.
+#[derive(Debug, thiserror::Error)]
+pub enum StatsError {
+    #[error("traffic statistics I/O failed: {0}")]
+    Io(#[from] io::Error),
+    #[error("traffic statistics could not be encoded: {0}")]
+    Encode(#[from] serde_json::Error),
+}
 
 /// What traffic is told apart by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -43,7 +67,8 @@ impl Dimension {
 }
 
 /// Bytes moved each way, and how many connections opened.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Tally {
     pub upload: u64,
     pub download: u64,

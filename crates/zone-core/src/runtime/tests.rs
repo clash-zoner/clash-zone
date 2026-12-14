@@ -273,6 +273,7 @@ proptest! {
             ("mode", Some(serde_yaml_ng::to_value(core.mode).unwrap())),
             ("log-level", Some(serde_yaml_ng::to_value(core.log_level).unwrap())),
             ("ipv6", Some(Value::from(core.ipv6))),
+            ("find-process-mode", Some(Value::from("always"))),
         ];
         prop_assert_eq!(
             enforced.clone().map(|(key, _)| (key, built.get(key).cloned())),

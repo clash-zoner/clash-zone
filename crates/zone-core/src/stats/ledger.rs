@@ -1,0 +1,200 @@
+use std::{cmp::Reverse, collections::BTreeMap, collections::VecDeque, path::PathBuf, sync::Arc};
+
+use serde::{Deserialize, Serialize};
+
+use super::{
+    Closed, Day, Dimension, Folded, Keep, Report, StatsError, Tally, files, report::History,
+};
+use crate::paths::AppPaths;
+
+/// The most keys a breakdown names for one day; the rest add up in its `other`.
+pub const BREAKDOWN_KEYS: usize = 200;
+/// The most closed connections kept, the latest.
+pub const CLOSED_KEPT: usize = 300;
+
+/// One day's traffic by the keys of one [`Dimension`].
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Breakdown {
+    pub rows: BTreeMap<String, Tally>,
+    /// What keys no longer named moved.
+    pub other: Tally,
+}
+
+impl Breakdown {
+    /// Count `bytes` for `key`. A breakdown that grew to twice [`BREAKDOWN_KEYS`] keeps the
+    /// busiest of them and adds up the rest in `other`, so that one with many hosts stays small;
+    /// a key dropped and seen again starts from zero.
+    fn add(&mut self, key: &str, bytes: Tally) {
+        let entry = self.rows.entry(key.to_owned()).or_default();
+        *entry = entry.plus(bytes);
+        if self.rows.len() >= 2 * BREAKDOWN_KEYS {
+            let mut rows: Vec<(String, Tally)> =
+                std::mem::take(&mut self.rows).into_iter().collect();
+            rows.sort_by_key(|(_, tally)| Reverse(tally.upload.saturating_add(tally.download)));
+            let rest = rows.split_off(BREAKDOWN_KEYS);
+            self.other = rest
+                .into_iter()
+                .fold(self.other, |other, (_, tally)| other.plus(tally));
+            self.rows = rows.into_iter().collect();
+        }
+    }
+}
+
+/// One day's traffic: everything the core moved, and each breakdown of what open connections
+/// moved.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DayTotals {
+    pub total: Tally,
+    pub process: Breakdown,
+    pub host: Breakdown,
+    pub source: Breakdown,
+    pub proxy: Breakdown,
+    pub rule: Breakdown,
+}
+
+impl DayTotals {
+    pub fn breakdown(&self, dimension: Dimension) -> &Breakdown {
+        match dimension {
+            Dimension::Process => &self.process,
+            Dimension::Host => &self.host,
+            Dimension::Source => &self.source,
+            Dimension::Proxy => &self.proxy,
+            Dimension::Rule => &self.rule,
+        }
+    }
+
+    pub(super) fn record(&mut self, folded: &Folded) {
+        self.total = self.total.plus(folded.total);
+        folded.moved.iter().for_each(|moved| {
+            Dimension::ALL.into_iter().for_each(|dimension| {
+                let key = moved.keys.get(dimension);
+                match dimension {
+                    Dimension::Process => self.process.add(key, moved.bytes),
+                    Dimension::Host => self.host.add(key, moved.bytes),
+                    Dimension::Source => self.source.add(key, moved.bytes),
+                    Dimension::Proxy => self.proxy.add(key, moved.bytes),
+                    Dimension::Rule => self.rule.add(key, moved.bytes),
+                }
+            })
+        });
+    }
+}
+
+/// Whether what moved is counted, or only the closed connections kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tallying {
+    On,
+    Off,
+}
+
+/// Whether today's totals changed since they were last written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Written {
+    Yes,
+    No,
+}
+
+/// Today's totals and the latest closed connections, with the files of the days before.
+///
+/// One file per local day, `stats/<yyyy-mm-dd>.json`, holds that day's [`DayTotals`]. Only
+/// today's is written, by [`Ledger::flush`]; a day older than the settings keep is deleted.
+/// Closed connections are kept in memory only.
+#[derive(Debug)]
+pub struct Ledger {
+    dir: PathBuf,
+    keep: Keep,
+    day: Day,
+    totals: DayTotals,
+    /// Oldest first.
+    closed: VecDeque<Closed>,
+    written: Written,
+}
+
+impl Ledger {
+    /// The ledger of `paths` on `today`, carrying on with what today's file holds; days older
+    /// than `keep` are deleted.
+    pub fn open(paths: &AppPaths, today: Day, keep: Keep) -> Self {
+        let dir = paths.stats_dir();
+        files::prune(&dir, today, keep);
+        Self {
+            totals: files::read(&dir, today).unwrap_or_default(),
+            dir,
+            keep,
+            day: today,
+            closed: VecDeque::new(),
+            written: Written::Yes,
+        }
+    }
+
+    /// Count what moved on `day`. A day after the ledger's writes the finished one and starts
+    /// the new one, from its file where there is one.
+    pub fn record(&mut self, day: Day, folded: Folded, tallying: Tallying) {
+        match day == self.day {
+            true => {}
+            false => {
+                if let Err(error) = self.flush() {
+                    tracing::warn!(%error, "could not write the day's traffic totals");
+                }
+                files::prune(&self.dir, day, self.keep);
+                self.day = day;
+                self.totals = files::read(&self.dir, day).unwrap_or_default();
+            }
+        }
+        match (
+            tallying,
+            folded.total == Tally::default() && folded.moved.is_empty(),
+        ) {
+            (Tallying::On, false) => {
+                self.totals.record(&folded);
+                self.written = Written::No;
+            }
+            (Tallying::On, true) | (Tallying::Off, _) => {}
+        }
+        self.closed.extend(folded.closed);
+        let excess = self.closed.len().saturating_sub(CLOSED_KEPT);
+        self.closed.drain(..excess);
+    }
+
+    /// Write today's totals, if they changed since.
+    pub fn flush(&mut self) -> Result<(), StatsError> {
+        match self.written {
+            Written::Yes => Ok(()),
+            Written::No => {
+                files::write(&self.dir, self.day, &self.totals)?;
+                self.written = Written::Yes;
+                Ok(())
+            }
+        }
+    }
+
+    /// Forget everything: every day's file, today's totals and the closed connections.
+    pub fn clear(&mut self) -> Result<(), StatsError> {
+        self.totals = DayTotals::default();
+        self.closed.clear();
+        self.written = Written::Yes;
+        files::remove_all(&self.dir)
+    }
+
+    /// Keep the days of `keep` from now on, deleting older ones.
+    pub fn keep(&mut self, keep: Keep) {
+        self.keep = keep;
+        files::prune(&self.dir, self.day, keep);
+    }
+
+    /// The days before today that are kept, read from their files.
+    pub fn history(&self) -> History {
+        Arc::new(files::history(&self.dir, self.day, self.keep))
+    }
+
+    /// Today's totals and closed connections, with `history` for the days before.
+    pub fn report(&self, history: History) -> Report {
+        Report {
+            day: self.day,
+            today: self.totals.clone(),
+            history,
+            closed: self.closed.iter().cloned().collect(),
+        }
+    }
+}

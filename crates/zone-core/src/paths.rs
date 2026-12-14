@@ -100,6 +100,11 @@ impl AppPaths {
         self.home.join("clash-zone.lock")
     }
 
+    /// The daily traffic totals, one file a day.
+    pub fn stats_dir(&self) -> PathBuf {
+        self.home.join("stats")
+    }
+
     /// mihomo's `-d` home in managed mode: geo databases, provider caches, `runtime.yaml`.
     pub fn core_home(&self) -> PathBuf {
         self.home.join("core")

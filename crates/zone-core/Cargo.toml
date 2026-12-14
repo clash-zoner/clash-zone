@@ -13,6 +13,7 @@ flate2.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
 httpdate.workspace = true
+jiff.workspace = true
 mihomo-client.workspace = true
 nix.workspace = true
 nutype.workspace = true

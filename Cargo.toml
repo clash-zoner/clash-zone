@@ -30,6 +30,7 @@ global-hotkey = "0.8"
 gpui-kit = "=0.11.0"
 ksni = "0.3"
 httpdate = "1.0"
+jiff = "1"
 libc = "0.2"
 nix = { version = "0.31", default-features = false, features = ["fs", "signal", "socket", "user"] }
 # AppKit bindings for the macOS status item; versions match what GPUI already locks.

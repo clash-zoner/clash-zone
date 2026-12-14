@@ -1,0 +1,303 @@
+use std::{collections::BTreeMap, fs, sync::Arc};
+
+use jiff::civil::date;
+use mihomo_client::Connection;
+use proptest::{collection::vec, prelude::*};
+use serde_json::json;
+
+use super::*;
+use crate::{paths::AppPaths, settings::CoreSettings};
+
+fn keys(host: &str) -> Keys {
+    Keys {
+        process: "curl".into(),
+        host: host.into(),
+        source: "127.0.0.1".into(),
+        proxy: "DIRECT".into(),
+        rule: "MATCH".into(),
+    }
+}
+
+fn tally(upload: u64, download: u64, connections: u64) -> Tally {
+    Tally {
+        upload,
+        download,
+        connections,
+    }
+}
+
+/// What moved: `bytes` by host, plus `extra` that no connection showed.
+fn folded(bytes: &[(&str, Tally)], extra: Tally) -> Folded {
+    Folded {
+        total: bytes.iter().fold(extra, |sum, (_, tally)| sum.plus(*tally)),
+        moved: bytes
+            .iter()
+            .map(|(host, tally)| Moved {
+                keys: keys(host),
+                bytes: *tally,
+            })
+            .collect(),
+        closed: Vec::new(),
+    }
+}
+
+fn closed(id: &str) -> Closed {
+    Closed {
+        connection: serde_json::from_value::<Connection>(json!({ "id": id, "metadata": {} }))
+            .unwrap(),
+        closed_at: 0,
+    }
+}
+
+fn files_in(paths: &AppPaths) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(paths.stats_dir())
+        .map(|listing| {
+            listing
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_day_is_written_and_carried_on_with_after_a_restart() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    let today = date(2026, 12, 14);
+    let mut ledger = Ledger::open(&paths, today, Keep::Month);
+    ledger.record(
+        today,
+        folded(&[("a.test", tally(10, 20, 1))], tally(5, 5, 0)),
+        Tallying::On,
+    );
+    ledger.flush().unwrap();
+    let mut again = Ledger::open(&paths, today, Keep::Month);
+    again.record(
+        today,
+        folded(&[("a.test", tally(1, 2, 0))], Tally::default()),
+        Tallying::On,
+    );
+    let report = again.report(again.history());
+    assert_eq!(
+        (files_in(&paths), report.today.total, report.today.host.rows),
+        (
+            vec!["2026-12-14.json".to_owned()],
+            tally(16, 27, 1),
+            BTreeMap::from([("a.test".to_owned(), tally(11, 22, 1))]),
+        )
+    );
+}
+
+#[test]
+fn a_new_day_writes_the_last_and_days_older_than_kept_are_deleted() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    fs::create_dir_all(paths.stats_dir()).unwrap();
+    // Kept a week: the 8th is the first day kept on the 14th, so the 7th goes at once and the
+    // 8th once the 15th starts.
+    ["2026-12-07.json", "2026-12-08.json", "notes.txt"]
+        .into_iter()
+        .for_each(|name| fs::write(paths.stats_dir().join(name), r#"{"version":1}"#).unwrap());
+    let mut ledger = Ledger::open(&paths, date(2026, 12, 14), Keep::Week);
+    let opened = files_in(&paths);
+    ledger.record(
+        date(2026, 12, 14),
+        folded(&[("a.test", tally(1, 1, 1))], Tally::default()),
+        Tallying::On,
+    );
+    ledger.record(date(2026, 12, 15), Folded::default(), Tallying::On);
+    let history = ledger.history();
+    assert_eq!(
+        (
+            opened,
+            files_in(&paths),
+            history
+                .iter()
+                .map(|(day, totals)| (*day, totals.total))
+                .collect::<Vec<_>>(),
+        ),
+        (
+            vec!["2026-12-08.json".to_owned(), "notes.txt".into()],
+            vec!["2026-12-14.json".to_owned(), "notes.txt".into()],
+            vec![(date(2026, 12, 14), tally(1, 1, 1))],
+        )
+    );
+}
+
+#[test]
+fn a_file_that_does_not_read_is_skipped() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    fs::create_dir_all(paths.stats_dir()).unwrap();
+    [
+        ("2026-12-12.json", "not json"),
+        ("2026-12-13.json", r#"{"version":2,"total":{"upload":1}}"#),
+    ]
+    .into_iter()
+    .for_each(|(name, text)| fs::write(paths.stats_dir().join(name), text).unwrap());
+    let ledger = Ledger::open(&paths, date(2026, 12, 14), Keep::Month);
+    assert_eq!(*ledger.history(), Vec::new());
+}
+
+#[test]
+fn clearing_forgets_every_day_and_the_closed_connections() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    let today = date(2026, 12, 14);
+    let mut ledger = Ledger::open(&paths, today, Keep::Month);
+    ledger.record(
+        today,
+        Folded {
+            closed: vec![closed("c1")],
+            ..folded(&[("a.test", tally(1, 1, 1))], Tally::default())
+        },
+        Tallying::On,
+    );
+    ledger.flush().unwrap();
+    ledger.clear().unwrap();
+    assert_eq!(
+        (files_in(&paths), ledger.report(Arc::default())),
+        (
+            Vec::<String>::new(),
+            Report {
+                day: today,
+                today: DayTotals::default(),
+                history: Arc::default(),
+                closed: Vec::new(),
+            }
+        )
+    );
+}
+
+#[test]
+fn with_tallying_off_only_closed_connections_are_kept() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    let today = date(2026, 12, 14);
+    let mut ledger = Ledger::open(&paths, today, Keep::Month);
+    (0..CLOSED_KEPT + 2).for_each(|index| {
+        ledger.record(
+            today,
+            Folded {
+                closed: vec![closed(&format!("c{index}"))],
+                ..folded(&[("a.test", tally(1, 1, 1))], Tally::default())
+            },
+            Tallying::Off,
+        )
+    });
+    ledger.flush().unwrap();
+    let report = ledger.report(Arc::default());
+    assert_eq!(
+        (
+            files_in(&paths),
+            report.today,
+            report.closed.len(),
+            report
+                .closed
+                .first()
+                .map(|closed| closed.connection.id.clone()),
+        ),
+        (
+            Vec::<String>::new(),
+            DayTotals::default(),
+            CLOSED_KEPT,
+            Some("c2".to_owned()),
+        )
+    );
+}
+
+#[test]
+fn only_how_long_statistics_are_kept_leaves_the_core_alone() {
+    let core = |stats: StatsSettings| CoreSettings {
+        stats,
+        ..CoreSettings::default()
+    };
+    let base = core(StatsSettings::default());
+    assert_eq!(
+        [
+            base.runs_alike(&core(StatsSettings {
+                keep: Keep::Year,
+                ..StatsSettings::default()
+            })),
+            base.runs_alike(&core(StatsSettings {
+                enable: false,
+                ..StatsSettings::default()
+            })),
+        ],
+        [true, false]
+    );
+}
+
+fn cases() -> ProptestConfig {
+    ProptestConfig {
+        failure_persistence: None,
+        cases: 128,
+        ..ProptestConfig::default()
+    }
+}
+
+proptest! {
+    #![proptest_config(cases())]
+
+    /// However many hosts a day sees, each breakdown names at most twice the kept keys, and
+    /// what it names plus its `other` is what moved.
+    #[test]
+    fn a_breakdown_stays_small_and_loses_nothing(
+        moves in vec((0..1000_usize, 0..100_u64, 0..100_u64), 0..1200),
+    ) {
+        let home = tempfile::tempdir().unwrap();
+        let paths = AppPaths::at(home.path());
+        let today = date(2026, 12, 14);
+        let mut ledger = Ledger::open(&paths, today, Keep::Month);
+        moves.iter().for_each(|(host, upload, download)| {
+            ledger.record(
+                today,
+                folded(&[(&format!("h{host}"), tally(*upload, *download, 1))], Tally::default()),
+                Tallying::On,
+            )
+        });
+        let hosts = ledger.report(Arc::default()).today.host;
+        let named = hosts.rows.values().fold(hosts.other, |sum, tally| sum.plus(*tally));
+        let moved = moves
+            .iter()
+            .fold(Tally::default(), |sum, (_, upload, download)| sum.plus(tally(*upload, *download, 1)));
+        prop_assert_eq!((hosts.rows.len() < 2 * BREAKDOWN_KEYS, named), (true, moved));
+    }
+
+    /// The rows, `other` and what no connection showed add up to the total, over any range of
+    /// any days, and rows come busiest first.
+    #[test]
+    fn a_ranking_adds_up_to_the_total(
+        days in vec(vec((0..8_usize, 0..100_u64, 0..100_u64), 0..20), 1..10),
+        unseen in 0..50_u64,
+        limit in 0..6_usize,
+        range in prop_oneof![Just(Range::Today), Just(Range::Week), Just(Range::Month)],
+    ) {
+        let totals = |moves: &Vec<(usize, u64, u64)>| {
+            let mut totals = DayTotals::default();
+            let bytes: Vec<(String, Tally)> = moves
+                .iter()
+                .map(|(host, upload, download)| (format!("h{host}"), tally(*upload, *download, 1)))
+                .collect();
+            let borrowed: Vec<(&str, Tally)> = bytes.iter().map(|(host, tally)| (host.as_str(), *tally)).collect();
+            totals.record(&folded(&borrowed, tally(unseen, unseen, 0)));
+            totals
+        };
+        let today = date(2026, 12, 14);
+        let (last, before) = days.split_last().unwrap();
+        let history: Vec<(Day, DayTotals)> = before
+            .iter()
+            .enumerate()
+            .map(|(back, moves)| (today.checked_sub(jiff::Span::new().days(i64::try_from(before.len() - back).unwrap())).unwrap(), totals(moves)))
+            .collect();
+        let report = Report { day: today, today: totals(last), history: Arc::new(history), closed: Vec::new() };
+        let ranked = report.top(range, Dimension::Host, limit);
+        let sum = ranked.rows.iter().fold(ranked.other.plus(ranked.unattributed), |sum, (_, tally)| sum.plus(*tally));
+        let busiest_first = ranked.rows.windows(2).all(|pair| {
+            pair[0].1.upload + pair[0].1.download >= pair[1].1.upload + pair[1].1.download
+        });
+        prop_assert_eq!((sum, ranked.rows.len() <= limit, busiest_first), (ranked.total, true, true));
+    }
+}
