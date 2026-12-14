@@ -25,6 +25,7 @@ mod proxy_address;
 mod runtime;
 mod session;
 mod settings;
+mod stats;
 mod supervisor;
 mod sysproxy;
 mod unlock;
@@ -69,6 +70,7 @@ pub use settings::{
     ProfileSettings, Settings, SettingsError, SidebarLayout, SystemProxySettings, ThemeMode,
     TunSettings, TunStack, UiSettings, WebDavSettings,
 };
+pub use stats::{Closed, Collector, Dimension, Folded, Keys, Moved, Tally};
 pub use supervisor::{Ownership, Supervisor, SupervisorError};
 pub use sysproxy::{
     Command, CommandRunner, DesktopProxy, DesktopSnapshot, GnomeProxy, GnomeSetting, GnomeSnapshot,

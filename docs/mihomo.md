@@ -25,3 +25,10 @@ Observed with mihomo 1.19.34:
   by attaching over HTTP with its secret: the app cannot write its config, so a profile is
   delivered as a payload. The module's `serviceMode` shares a config directory instead, so
   profiles survive a restart of the service.
+- `find-process-mode: always` names the program behind a connection to the mixed port without
+  any privileges (`metadata.process`, `processPath`), but not always: a connection made right
+  after the core started had none. `GET /configs` reports the mode.
+- `PUT /configs?force=true` keeps open connections, with their ids and byte counts, and the
+  `uploadTotal` / `downloadTotal` of `/connections` go on counting; a restarted core starts them
+  from zero. `/connections?interval=<ms>` paces its snapshots by that interval, and an empty
+  list is `null`.

@@ -99,10 +99,7 @@ pub fn build(
                 .map(String::as_str)
                 .collect::<Vec<_>>()
                 .join(" → ");
-            let rule = match connection.rule_payload.is_empty() {
-                true => connection.rule.clone(),
-                false => format!("{}({})", connection.rule, connection.rule_payload),
-            };
+            let rule = connection.rule_label();
             let wanted = [&host, &metadata.process, &chains, &rule]
                 .into_iter()
                 .any(|field| field.to_lowercase().contains(&filter.text));

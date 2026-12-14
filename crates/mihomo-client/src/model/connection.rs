@@ -38,6 +38,16 @@ pub struct Connection {
     pub rule_payload: String,
 }
 
+impl Connection {
+    /// The rule that matched, with its payload where it has one: `DOMAIN-SUFFIX(example.com)`.
+    pub fn rule_label(&self) -> String {
+        match self.rule_payload.is_empty() {
+            true => self.rule.clone(),
+            false => format!("{}({})", self.rule, self.rule_payload),
+        }
+    }
+}
+
 /// Addressing and process details of a [`Connection`].
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
