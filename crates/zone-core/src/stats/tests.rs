@@ -497,3 +497,33 @@ fn a_day_that_cannot_be_read_leaves_the_others_and_a_partial_history() {
         (vec![date(2026, 12, 13)], Completeness::Partial)
     );
 }
+
+/// A batch closing at once that is longer than the list keeps leaves its latest, and none of the
+/// connections closed before it.
+#[test]
+fn a_batch_longer_than_the_closed_list_keeps_its_latest() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    let today = date(2026, 12, 14);
+    let mut ledger = Ledger::open(&paths, today, Keep::Month);
+    let batch = |prefix: &str, count: usize| Folded {
+        closed: (0..count)
+            .map(|index| closed(&format!("{prefix}{index}")))
+            .collect(),
+        ..Folded::default()
+    };
+    ledger.record(today, batch("before", 5), Tallying::On);
+    ledger.record(today, batch("batch", CLOSED_KEPT + 10), Tallying::On);
+    let kept: Vec<String> = ledger
+        .report(Arc::default())
+        .closed
+        .into_iter()
+        .map(|closed| closed.connection.id)
+        .collect();
+    assert_eq!(
+        kept,
+        (10..CLOSED_KEPT + 10)
+            .map(|index| format!("batch{index}"))
+            .collect::<Vec<_>>()
+    );
+}

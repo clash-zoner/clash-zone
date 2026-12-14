@@ -219,9 +219,13 @@ impl Ledger {
             }
             (Tallying::On, true) | (Tallying::Off, _) => {}
         }
-        self.closed.extend(folded.closed);
-        let excess = self.closed.len().saturating_sub(CLOSED_KEPT);
+        // Room is made before the newest are added, and only for as many as are kept, so a batch
+        // of thousands closing at once does not leave the list holding room for all of them.
+        let arriving = folded.closed.len().min(CLOSED_KEPT);
+        let excess = (self.closed.len() + arriving).saturating_sub(CLOSED_KEPT);
         self.closed.drain(..excess);
+        let skipped = folded.closed.len() - arriving;
+        self.closed.extend(folded.closed.into_iter().skip(skipped));
     }
 
     /// The day the ledger counts for.

@@ -403,10 +403,12 @@ async fn run(
                             // when the core crashed and started again, whose counts start from zero
                             // but may have passed the old ones: it is a new baseline. Not for a task
                             // replaced meanwhile, whose successor may have one already.
+                            // What the last snapshot showed is let go of now: the core may stay away.
                             _ => {
                                 let mut shared = lock(&shared);
                                 if shared.generation == generation {
                                     shared.baseline = Baseline::Reset;
+                                    shared.collector = Collector::default();
                                 }
                             }
                         }
