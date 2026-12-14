@@ -380,6 +380,11 @@ async fn run(
                     Some(Ok(snapshot)) => {
                         owed = take(&shared, generation, &replies, snapshot, watching, tallying, owed);
                     }
+                    // One snapshot that does not decode: the stream stays open, on the same core,
+                    // and the next one counts from the one before.
+                    Some(Err(mihomo_client::Error::Decode(error))) => {
+                        tracing::warn!(%error, "skipping a connections snapshot that does not decode");
+                    }
                     Some(Err(_)) => {
                         [(watching.connections, Feed::Connections), (watching.stats, Feed::Stats)]
                             .into_iter()

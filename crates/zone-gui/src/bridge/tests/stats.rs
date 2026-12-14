@@ -346,3 +346,41 @@ async fn saved_statistics_show_with_no_core_running() {
         )
     );
 }
+
+/// One snapshot that does not decode leaves the stream open: the counts go on from the one
+/// before it, and add up as without it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_snapshot_that_does_not_decode_loses_no_traffic() {
+    const WITH_A_BAD_ONE: &[&str] = &[SNAPSHOTS[0], SNAPSHOTS[1], "not a snapshot", SNAPSHOTS[2]];
+    let core = core(WITH_A_BAD_ONE).await;
+    let (_home, paths) = home(&core, StatsSettings::default());
+    let (worker, mut window) = start(&paths).await;
+    let script = async {
+        window
+            .until(|event| matches!(event, Event::Core(CoreState::Attached { .. })))
+            .await;
+        window
+            .commands
+            .send(Command::Watch(Feed::Stats, Switch::On))
+            .unwrap();
+        let added_up = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                match window.events.recv().await {
+                    Some(Event::Stats(report) | Event::SavedStats(report))
+                        if report.today == expected() =>
+                    {
+                        break;
+                    }
+                    Some(_) => {}
+                    None => panic!("the worker stopped before the statistics added up"),
+                }
+            }
+        })
+        .await
+        .is_ok();
+        stop(&mut window).await;
+        added_up
+    };
+    let (finished, added_up) = tokio::join!(worker, script);
+    assert_eq!((finished.is_ok(), added_up), (true, true));
+}
