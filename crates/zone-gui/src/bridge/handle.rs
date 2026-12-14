@@ -106,15 +106,15 @@ impl Worker {
                             && self.session.as_ref().is_some_and(|session| {
                                 session.settings().core.runs_alike(&core_before)
                             });
-                        // Another source or controller relaunched the core, if the change was taken:
-                        // its counts start again (`session::change`). One refused leaves the same
-                        // process running, whose counts go on.
-                        let relaunched = saved.is_ok()
-                            && self.session.as_ref().is_some_and(|session| {
-                                let core = &session.settings().core;
-                                core.source != core_before.source
-                                    || core.controller != core_before.controller
-                            });
+                        // Another source or controller relaunched the core: its counts start again
+                        // (`session::change`). What decides is the core the session runs now, as a
+                        // change refused leaves the same one, and one taken may still report an
+                        // error after, such as for the system proxy.
+                        let relaunched = self.session.as_ref().is_some_and(|session| {
+                            let core = &session.settings().core;
+                            core.source != core_before.source
+                                || core.controller != core_before.controller
+                        });
                         if relaunched {
                             self.feeds.tap.replace_core();
                         }

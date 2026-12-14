@@ -5,8 +5,10 @@ use gpui_kit::{
     AnyElement, Context, SharedString,
     base::TestSupportExt as _,
     component::{
-        ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _, button::Button,
-        progress::Progress, scroll::ScrollableElement as _,
+        ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _,
+        button::{Button, ButtonGroup},
+        progress::Progress,
+        scroll::ScrollableElement as _,
     },
     div,
     prelude::*,
@@ -60,7 +62,6 @@ pub fn render(shown: View, store: &Store, cx: &Context<AppView>) -> AnyElement {
             .xsmall()
             .label(label)
             .selected(shown.range == range)
-            .toggled(shown.range == range)
             .on_click(
                 cx.listener(move |view, _, _, cx| change(view, cx, |shown| shown.range = range)),
             )
@@ -78,7 +79,6 @@ pub fn render(shown: View, store: &Store, cx: &Context<AppView>) -> AnyElement {
             .xsmall()
             .label(label)
             .selected(shown.dimension == dimension)
-            .toggled(shown.dimension == dimension)
             .on_click(cx.listener(move |view, _, _, cx| {
                 change(view, cx, |shown| shown.dimension = dimension)
             }))
@@ -134,8 +134,8 @@ pub fn render(shown: View, store: &Store, cx: &Context<AppView>) -> AnyElement {
                 .flex_wrap()
                 .items_center()
                 .gap_3()
-                .child(div().h_flex().gap_1().children(ranges))
-                .child(div().h_flex().gap_1().children(dimensions))
+                .child(ButtonGroup::new("stats-ranges").children(ranges))
+                .child(ButtonGroup::new("stats-dimensions").children(dimensions))
                 .child(div().flex_1())
                 .child(summary),
         )

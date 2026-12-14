@@ -6,7 +6,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{TestAppContext, test::TestWindowExt as _};
 use zone_core::{
     Breakdown, Closed, CoreSettings, DayTotals, Keep, Report, Settings, StatsSettings, Switch,
     Tally,
@@ -22,6 +22,11 @@ use crate::{
     bridge::{Command, Event, Feed},
     format::{bytes, rate},
 };
+
+/// Show the connections page's tab at `index`: Active, Closed, Statistics.
+fn tab(ui: &mut Ui, index: usize) {
+    ui.act(|window, cx| window.within("connections-tabs").click(index, cx));
+}
 
 fn now() -> i64 {
     SystemTime::now()
@@ -55,9 +60,9 @@ fn the_closed_tab_watches_the_statistics_instead(cx: &mut TestAppContext) {
     ui.sent();
     ui.click("nav-connections");
     ui.sent();
-    ui.click("connections-tab-closed");
+    tab(&mut ui, 1);
     let closed = ui.sent();
-    ui.click("connections-tab-active");
+    tab(&mut ui, 0);
     assert_eq!(
         (closed, ui.sent()),
         (
@@ -77,7 +82,7 @@ fn the_closed_tab_watches_the_statistics_instead(cx: &mut TestAppContext) {
 fn closed_connections_show_the_latest_first_and_cannot_be_closed(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx);
     ui.click("nav-connections");
-    ui.click("connections-tab-closed");
+    tab(&mut ui, 1);
     ui.receive(closed_two());
     let hosts = labels(&mut ui, "connection-host");
     let columns = headers(&mut ui);
@@ -192,7 +197,7 @@ fn row(name: &str, tally: Tally) -> String {
 fn on_statistics(cx: &mut TestAppContext) -> Ui<'_> {
     let mut ui = Ui::open(cx);
     ui.click("nav-connections");
-    ui.click("connections-tab-statistics");
+    tab(&mut ui, 2);
     ui.sent();
     ui
 }
@@ -317,8 +322,8 @@ fn speeds_start_again_after_another_tab(cx: &mut TestAppContext) {
     ui.receive(snapshot(100));
     ui.receive(snapshot(150));
     let before = labels(&mut ui, "connection-download_speed");
-    ui.click("connections-tab-statistics");
-    ui.click("connections-tab-active");
+    tab(&mut ui, 2);
+    tab(&mut ui, 0);
     ui.receive(snapshot(60_000));
     let back = labels(&mut ui, "connection-download_speed");
     ui.receive(snapshot(60_100));

@@ -113,8 +113,8 @@ pub struct Ledger {
     /// Oldest first.
     closed: VecDeque<Closed>,
     written: Written,
-    /// A finished day whose write failed, written again with the next flush.
-    unsaved: Option<(Day, DayTotals)>,
+    /// Finished days whose write failed, oldest first, written again with the next flush.
+    unsaved: Vec<(Day, DayTotals)>,
 }
 
 impl Ledger {
@@ -130,7 +130,7 @@ impl Ledger {
             day: today,
             closed: VecDeque::new(),
             written: Written::Yes,
-            unsaved: None,
+            unsaved: Vec::new(),
         }
     }
 
@@ -141,7 +141,7 @@ impl Ledger {
         if day != self.day {
             if let Err(error) = self.flush() {
                 tracing::warn!(%error, "could not write the day's traffic totals; trying again later");
-                self.unsaved = Some((self.day, self.totals.clone()));
+                self.unsaved.push((self.day, self.totals.clone()));
             }
             files::prune(&self.dir, day, self.keep);
             self.day = day;
@@ -176,9 +176,9 @@ impl Ledger {
 
     /// Write today's totals, if they changed since.
     pub fn flush(&mut self) -> Result<(), StatsError> {
-        if let Some((day, totals)) = &self.unsaved {
+        while let Some((day, totals)) = self.unsaved.first() {
             files::write(&self.dir, *day, totals)?;
-            self.unsaved = None;
+            self.unsaved.remove(0);
         }
         match self.written {
             Written::Yes => Ok(()),
@@ -203,6 +203,7 @@ impl Ledger {
     /// Forget everything: every day's file, today's totals and the closed connections.
     pub fn clear(&mut self) -> Result<(), StatsError> {
         self.totals = DayTotals::default();
+        self.unsaved.clear();
         self.closed.clear();
         self.written = Written::Yes;
         files::remove_all(&self.dir)
@@ -219,9 +220,16 @@ impl Ledger {
         files::prune(&self.dir, self.day, keep);
     }
 
-    /// The days before today that are kept, read from their files.
+    /// The days before today that are kept, read from their files, and those still to be written
+    /// as they stand in memory.
     pub fn history(&self) -> History {
-        Arc::new(files::history(&self.dir, self.day, self.keep))
+        let mut days: Vec<(Day, DayTotals)> = files::history(&self.dir, self.day, self.keep)
+            .into_iter()
+            .filter(|(day, _)| !self.unsaved.iter().any(|(unsaved, _)| unsaved == day))
+            .chain(self.unsaved.iter().cloned())
+            .collect();
+        days.sort_by_key(|(day, _)| *day);
+        Arc::new(days)
     }
 
     /// Today's totals and closed connections, with `history` for the days before.

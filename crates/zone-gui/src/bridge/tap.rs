@@ -168,7 +168,12 @@ impl Tap {
     pub(super) fn watch(&self, feed: Feed, switch: Switch) {
         // With no task to send them, as when the core did not start, what is saved goes at once.
         if let (None, Feed::Stats, Switch::On) = (&self.task, feed, switch)
-            && let Some(report) = lock(&self.shared).report()
+            && let Some(report) = {
+                let mut shared = lock(&self.shared);
+                // No task turns the day meanwhile.
+                shared.turn();
+                shared.report()
+            }
         {
             let _ = self.events.send(Event::Stats(Box::new(report)));
         }

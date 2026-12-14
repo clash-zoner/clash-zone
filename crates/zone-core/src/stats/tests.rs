@@ -384,3 +384,46 @@ fn a_day_that_could_not_be_written_at_midnight_is_written_later() {
         )
     );
 }
+
+#[test]
+fn days_that_could_not_be_written_wait_together_and_a_clear_drops_them() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    fs::create_dir_all(paths.stats_dir()).unwrap();
+    let mode = |mode: u32| {
+        fs::set_permissions(paths.stats_dir(), fs::Permissions::from_mode(mode)).unwrap()
+    };
+    let moved = |ledger: &mut Ledger, day| {
+        ledger.record(
+            day,
+            folded(&[("a.test", tally(1, 2, 1))], Tally::default()),
+            Tallying::On,
+        )
+    };
+    let mut ledger = Ledger::open(&paths, date(2026, 12, 13), Keep::Month);
+    mode(0o500);
+    moved(&mut ledger, date(2026, 12, 13));
+    moved(&mut ledger, date(2026, 12, 14));
+    ledger.turn(date(2026, 12, 15));
+    // Both days wait, and history shows them as they stand.
+    let waiting: Vec<Day> = ledger.history().iter().map(|(day, _)| *day).collect();
+    mode(0o700);
+    let mut cleared = Ledger::open(&paths, date(2026, 12, 15), Keep::Month);
+    mode(0o500);
+    moved(&mut cleared, date(2026, 12, 15));
+    cleared.turn(date(2026, 12, 16));
+    mode(0o700);
+    cleared.clear().unwrap();
+    cleared.flush().unwrap();
+    let after_clear = files_in(&paths);
+    ledger.flush().unwrap();
+    assert_eq!(
+        (waiting, after_clear, files_in(&paths)),
+        (
+            vec![date(2026, 12, 13), date(2026, 12, 14)],
+            Vec::<String>::new(),
+            vec!["2026-12-13.json".to_owned(), "2026-12-14.json".into()],
+        )
+    );
+}

@@ -27,6 +27,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         input::{Input, InputEvent, InputState},
         menu::{DropdownMenu as _, PopupMenuItem},
+        tab::{Tab, TabBar},
         table::{DataTable, TableEvent, TableState},
     },
     div,
@@ -72,6 +73,8 @@ pub struct State {
     /// The totals of the snapshot before the one the rows come from, and of that one.
     before: Option<Totals>,
     latest: Option<Totals>,
+    /// The snapshot `latest` was taken from, by the count of snapshots received.
+    sampled: u64,
     built: Option<Built>,
     /// Bumped by everything that changes which rows there are, other than a new snapshot.
     revision: u32,
@@ -132,6 +135,7 @@ impl State {
             transport: Transport::Any,
             before: None,
             latest: None,
+            sampled: 0,
             built: None,
             revision: 0,
             restore: Restore::Pending,
@@ -169,8 +173,9 @@ impl State {
         else {
             return;
         };
-        if self.built.map(|built| built.received) != Some(key.received) {
+        if self.sampled != key.received {
             self.before = self.latest.replace(rows::totals(snapshot));
+            self.sampled = key.received;
         }
         let filter = Filter {
             text: self.filter.read(cx).value().to_lowercase(),
@@ -378,55 +383,51 @@ pub fn render(
     };
 
     let shown = store.connections_tab;
-    let tabs = [
-        (
-            ConnectionsTab::Active,
-            "connections-tab-active",
-            t!("connections.tab_active"),
-        ),
-        (
-            ConnectionsTab::Closed,
-            "connections-tab-closed",
-            t!("connections.tab_closed"),
-        ),
-        (
-            ConnectionsTab::Statistics,
-            "connections-tab-statistics",
-            t!("connections.tab_statistics"),
-        ),
-    ]
-    .map(|(tab, id, label)| {
-        Button::new(id)
-            .accessibility_id(id)
-            .xsmall()
-            .label(label)
-            .selected(shown == tab)
-            .toggled(shown == tab)
-            .on_click(cx.listener(move |view, _, _, cx| {
-                let received = view.store.read(cx).connections_received;
-                view.store.update(cx, |store, cx| {
-                    store.connections_tab = tab;
-                    cx.notify();
-                });
-                // Away from Active no snapshots arrive: speeds start again from the next two, not
-                // from the snapshot the store still holds, which counts as seen.
-                change(view, cx, |state| {
-                    state.before = None;
-                    state.latest = None;
-                    state.built = Some(Built {
-                        received,
-                        revision: state.revision,
-                    });
-                });
-            }))
-    });
+    const TABS: [ConnectionsTab; 3] = [
+        ConnectionsTab::Active,
+        ConnectionsTab::Closed,
+        ConnectionsTab::Statistics,
+    ];
+    let tabs = TabBar::new("connections-tabs")
+        .underline()
+        .selected_index(
+            TABS.iter()
+                .position(|tab| *tab == shown)
+                .unwrap_or_default(),
+        )
+        .children(TABS.map(|tab| {
+            Tab::new().label(match tab {
+                ConnectionsTab::Active => t!("connections.tab_active"),
+                ConnectionsTab::Closed => t!("connections.tab_closed"),
+                ConnectionsTab::Statistics => t!("connections.tab_statistics"),
+            })
+        }))
+        .on_click(cx.listener(|view, index: &usize, _, cx| {
+            let Some(tab) = TABS.get(*index).copied() else {
+                return;
+            };
+            let received = view.store.read(cx).connections_received;
+            view.store.update(cx, |store, cx| {
+                store.connections_tab = tab;
+                cx.notify();
+            });
+            // Away from Active no snapshots arrive: speeds start again from the next two, not from
+            // the snapshot the store still holds, which counts as sampled. The rows are built
+            // again, with the filters as they are now.
+            change(view, cx, |state| {
+                state.before = None;
+                state.latest = None;
+                state.sampled = received;
+                state.built = None;
+            });
+        }));
     let page = div()
         .size_full()
         .v_flex()
         .gap_3()
         .p_6()
         .child(super::title(t!("nav.connections")))
-        .child(div().h_flex().gap_1().children(tabs));
+        .child(tabs);
     // The open connections' own tools, before and after the gap; the closed ones have none.
     let (feed, table, before, after): (_, _, Vec<AnyElement>, Vec<AnyElement>) = match shown {
         ConnectionsTab::Active => (
