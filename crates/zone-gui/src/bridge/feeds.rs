@@ -7,7 +7,7 @@ use zone_core::{AppPaths, Switch};
 
 use futures_util::{Stream, StreamExt};
 use mihomo_client::Client;
-use tokio::task::JoinHandle;
+use tokio::{sync::mpsc::UnboundedSender, task::JoinHandle};
 
 use super::{
     protocol::{Event, Feed},
@@ -37,10 +37,10 @@ enum Subscription {
 }
 
 impl Feeds {
-    pub(super) fn new(paths: &AppPaths) -> Self {
+    pub(super) fn new(paths: &AppPaths, events: UnboundedSender<Event>) -> Self {
         Self {
             subscriptions: HashMap::new(),
-            tap: Tap::new(paths),
+            tap: Tap::new(paths, events),
         }
     }
 

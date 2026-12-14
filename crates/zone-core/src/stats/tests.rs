@@ -353,3 +353,34 @@ fn a_day_turns_and_old_days_go_with_no_snapshot_arriving() {
         )
     );
 }
+
+#[test]
+fn a_day_that_could_not_be_written_at_midnight_is_written_later() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    fs::create_dir_all(paths.stats_dir()).unwrap();
+    let mut ledger = Ledger::open(&paths, date(2026, 12, 14), Keep::Month);
+    ledger.record(
+        date(2026, 12, 14),
+        folded(&[("a.test", tally(1, 2, 1))], Tally::default()),
+        Tallying::On,
+    );
+    let mode = |mode: u32| {
+        fs::set_permissions(paths.stats_dir(), fs::Permissions::from_mode(mode)).unwrap()
+    };
+    mode(0o500);
+    ledger.turn(date(2026, 12, 15));
+    let refused = files_in(&paths);
+    mode(0o700);
+    ledger.flush().unwrap();
+    let written = Ledger::open(&paths, date(2026, 12, 14), Keep::Month).report(Arc::default());
+    assert_eq!(
+        (refused, files_in(&paths), written.today.total),
+        (
+            Vec::<String>::new(),
+            vec!["2026-12-14.json".to_owned()],
+            tally(1, 2, 1)
+        )
+    );
+}

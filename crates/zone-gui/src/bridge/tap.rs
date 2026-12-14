@@ -19,7 +19,10 @@ use std::{
 
 use futures_util::StreamExt as _;
 use mihomo_client::{Client, Connections};
-use tokio::{sync::watch, task::JoinHandle};
+use tokio::{
+    sync::{mpsc::UnboundedSender, watch},
+    task::JoinHandle,
+};
 use zone_core::{
     AppPaths, Collector, Day, History, Ledger, Report, StatsError, StatsSettings, Switch, Tally,
     Tallying,
@@ -111,6 +114,8 @@ impl Shared {
 #[derive(Debug)]
 pub(super) struct Tap {
     paths: AppPaths,
+    /// The window, for the saved statistics while no task runs, as when the core did not start.
+    events: UnboundedSender<Event>,
     shared: Arc<Mutex<Shared>>,
     wanted: watch::Sender<Wanted>,
     settings: watch::Sender<StatsSettings>,
@@ -118,9 +123,10 @@ pub(super) struct Tap {
 }
 
 impl Tap {
-    pub(super) fn new(paths: &AppPaths) -> Self {
+    pub(super) fn new(paths: &AppPaths, events: UnboundedSender<Event>) -> Self {
         Self {
             paths: paths.clone(),
+            events,
             shared: Arc::default(),
             wanted: watch::Sender::new(Wanted {
                 connections: Switch::Off,
@@ -160,6 +166,12 @@ impl Tap {
     /// The window watches `feed`, one of the tap's, or stops watching it; remembered with no core
     /// running too.
     pub(super) fn watch(&self, feed: Feed, switch: Switch) {
+        // With no task to send them, as when the core did not start, what is saved goes at once.
+        if let (None, Feed::Stats, Switch::On) = (&self.task, feed, switch)
+            && let Some(report) = lock(&self.shared).report()
+        {
+            let _ = self.events.send(Event::Stats(Box::new(report)));
+        }
         self.wanted.send_if_modified(|wanted| {
             let before = *wanted;
             match feed {
@@ -346,8 +358,11 @@ async fn run(
                             .for_each(|(_, feed)| {
                                 let _ = replies.send(Event::FeedLost(feed));
                             });
-                        // The next snapshot tells the window the feed is back, changed or not.
+                        // The next snapshot tells the window the feed is back, changed or not. It may
+                        // come from another process, as when the core crashed and started again, whose
+                        // counts start from zero but may have passed the old ones: it is a new baseline.
                         owed = Switch::On;
+                        lock(&shared).baseline = Baseline::Reset;
                     }
                     // The stream reconnects for good; it ends only with the task.
                     None => return,

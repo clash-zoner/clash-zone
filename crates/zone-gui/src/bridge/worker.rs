@@ -133,6 +133,8 @@ impl Worker {
                 let settings = Settings::load(&self.paths.settings_file());
                 if let Ok(settings) = &settings {
                     self.send(Event::Settings(Box::new(settings.clone())));
+                    // The statistics saved so far stay readable with no core running.
+                    self.feeds.tap.configure(settings.core.stats);
                 }
                 // A core that is not there can be downloaded: none was found, or the downloaded
                 // one the settings name is gone, as from a backup restored on another machine.
@@ -332,7 +334,7 @@ pub(super) async fn run(
     let critical = Critical::default();
     // What a download that never finished left, as when the app was killed during one.
     sweep_core_downloads(&paths);
-    let feeds = Feeds::new(&paths);
+    let feeds = Feeds::new(&paths, events.clone());
     let mut worker = Worker {
         downloads: CoreDownloads::new(fetched_cores),
         tray,
@@ -363,9 +365,6 @@ pub(super) async fn run(
     };
     let mut backup_check = tokio::time::interval(BACKUP_CHECK);
     backup_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    // Whether the managed core is restarting by itself: when it runs again it is another process,
-    // whose counts the statistics start again from.
-    let mut restarting = false;
     while let Turn::Continue = turn {
         let wake = worker
             .session
@@ -391,14 +390,6 @@ pub(super) async fn run(
                     match (changed, current) {
                         (Ok(()), Some(current)) => {
                             let running = matches!(current, CoreState::Running { .. } | CoreState::Attached { .. });
-                            if running && restarting
-                                && let Some(session) = &worker.session
-                            {
-                                worker.feeds.tap.replace_core();
-                                worker.feeds.tap.start(session.client(), &worker.core.replies());
-                            }
-                            restarting = matches!(current, CoreState::Restarting { .. })
-                                || (restarting && !running);
                             worker.send(Event::Core(current));
                             if running {
                                 worker.core_answers().await;

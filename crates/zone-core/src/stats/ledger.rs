@@ -113,6 +113,8 @@ pub struct Ledger {
     /// Oldest first.
     closed: VecDeque<Closed>,
     written: Written,
+    /// A finished day whose write failed, written again with the next flush.
+    unsaved: Option<(Day, DayTotals)>,
 }
 
 impl Ledger {
@@ -128,6 +130,7 @@ impl Ledger {
             day: today,
             closed: VecDeque::new(),
             written: Written::Yes,
+            unsaved: None,
         }
     }
 
@@ -137,11 +140,14 @@ impl Ledger {
     pub fn turn(&mut self, day: Day) {
         if day != self.day {
             if let Err(error) = self.flush() {
-                tracing::warn!(%error, "could not write the day's traffic totals");
+                tracing::warn!(%error, "could not write the day's traffic totals; trying again later");
+                self.unsaved = Some((self.day, self.totals.clone()));
             }
             files::prune(&self.dir, day, self.keep);
             self.day = day;
             self.totals = files::read(&self.dir, day).unwrap_or_default();
+            // The new day is as its file has it, or empty: nothing of it to write yet.
+            self.written = Written::Yes;
         }
     }
 
@@ -170,6 +176,10 @@ impl Ledger {
 
     /// Write today's totals, if they changed since.
     pub fn flush(&mut self) -> Result<(), StatsError> {
+        if let Some((day, totals)) = &self.unsaved {
+            files::write(&self.dir, *day, totals)?;
+            self.unsaved = None;
+        }
         match self.written {
             Written::Yes => Ok(()),
             Written::No => {

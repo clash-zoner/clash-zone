@@ -131,6 +131,7 @@ pub fn render(shown: View, store: &Store, cx: &Context<AppView>) -> AnyElement {
         .child(
             div()
                 .h_flex()
+                .flex_wrap()
                 .items_center()
                 .gap_3()
                 .child(div().h_flex().gap_1().children(ranges))

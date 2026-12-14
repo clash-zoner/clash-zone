@@ -289,3 +289,58 @@ async fn clearing_forgets_the_statistics_and_their_files() {
         (true, 0, DayTotals::default(), 0)
     );
 }
+
+/// A core that does not start leaves the statistics saved so far readable.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn saved_statistics_show_with_no_core_running() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    Settings {
+        core: CoreSettings {
+            source: zone_core::CoreSource::Managed {
+                binary: Some(home.path().join("no-such-mihomo")),
+            },
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    }
+    .save(&paths.settings_file())
+    .unwrap();
+    std::fs::create_dir_all(paths.stats_dir()).unwrap();
+    std::fs::write(
+        paths.stats_dir().join(format!("{}.json", today())),
+        r#"{"version":1,"total":{"upload":5,"download":7,"connections":1}}"#,
+    )
+    .unwrap();
+    let (worker, mut window) = start(&paths).await;
+    let script = async {
+        window
+            .until(|event| matches!(event, Event::StartFailed(..)))
+            .await;
+        window
+            .commands
+            .send(Command::Watch(Feed::Stats, Switch::On))
+            .unwrap();
+        let total = loop {
+            match window.events.recv().await {
+                Some(Event::Stats(report)) => break report.today.total,
+                Some(_) => {}
+                None => panic!("the worker stopped before it sent the statistics"),
+            }
+        };
+        stop(&mut window).await;
+        total
+    };
+    let (finished, total) = tokio::join!(worker, script);
+    assert_eq!(
+        (finished.is_ok(), total),
+        (
+            true,
+            Tally {
+                upload: 5,
+                download: 7,
+                connections: 1
+            }
+        )
+    );
+}
