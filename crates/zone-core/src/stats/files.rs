@@ -67,22 +67,6 @@ fn day_of(name: &str) -> Option<Day> {
     (format!("{day}.json") == name).then_some(day)
 }
 
-/// Whether `name` is what an atomic write of a day stages before putting it in place,
-/// `.<yyyy-mm-dd>.json.<16 lowercase hex digits>.tmp` (`atomic::write_atomic`), left behind when
-/// the app stopped halfway. A name the writer never makes is someone else's, and stays.
-fn staged(name: &str) -> bool {
-    name.strip_prefix('.')
-        .and_then(|name| name.strip_suffix(".tmp"))
-        .and_then(|name| name.rsplit_once('.'))
-        .is_some_and(|(file, suffix)| {
-            day_of(file).is_some()
-                && suffix.len() == 16
-                && suffix
-                    .bytes()
-                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-        })
-}
-
 /// The names in `dir`, none for a directory that is not there.
 fn names(dir: &Path) -> io::Result<Vec<String>> {
     match fs::read_dir(dir) {
@@ -154,22 +138,46 @@ pub(super) fn history(dir: &Path, today: Day, first: Day) -> (Vec<(Day, DayTotal
     )
 }
 
-/// Delete what an atomic write left behind when the app stopped between staging a day and putting
-/// it in place: a copy of a day no clear or retention would reach otherwise.
-pub(super) fn sweep(dir: &Path) -> io::Result<()> {
-    names(dir)?
-        .iter()
-        .filter(|name| staged(name))
-        .try_for_each(|name| fs::remove_file(dir.join(name)))
+/// What a [`sweep`] deletes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Sweep {
+    /// What an atomic write left behind when the app stopped between staging a day and putting
+    /// it in place: a copy of a day no clear or retention would reach otherwise.
+    Staged,
+    /// Every day's file as well, as a clear does.
+    Everything,
 }
 
-/// Delete every day's file, and what was staged for one. A directory that cannot be read, or a
-/// file that cannot be deleted, is an error, so a clear never reports done while days are left.
-pub(super) fn remove_all(dir: &Path) -> Result<(), StatsError> {
-    sweep(dir)?;
+/// Delete what `what` names in `dir`, in one pass. A directory that cannot be read, or a file that
+/// cannot be deleted, is an error, so a clear never reports done while days are left; and a clear
+/// syncs the directory, so the days it deleted do not come back after a power loss.
+pub(super) fn sweep(dir: &Path, what: Sweep) -> io::Result<()> {
     names(dir)?
         .iter()
-        .filter(|name| day_of(name).is_some())
-        .try_for_each(|name| fs::remove_file(dir.join(name)))
-        .map_err(StatsError::from)
+        .filter(|name| {
+            // What `atomic::write_atomic` stages for a day: `.<day>.json.<16 lowercase hex
+            // digits>.tmp`. A name the writer never makes is someone else's, and stays.
+            let staged = name
+                .strip_prefix('.')
+                .and_then(|name| name.strip_suffix(".tmp"))
+                .and_then(|name| name.rsplit_once('.'))
+                .is_some_and(|(file, suffix)| {
+                    day_of(file).is_some()
+                        && suffix.len() == 16
+                        && suffix
+                            .bytes()
+                            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+                });
+            match what {
+                Sweep::Staged => staged,
+                Sweep::Everything => staged || day_of(name).is_some(),
+            }
+        })
+        .try_for_each(|name| fs::remove_file(dir.join(name)))?;
+    match (what, fs::File::open(dir)) {
+        (Sweep::Staged, _) => Ok(()),
+        (Sweep::Everything, Ok(directory)) => directory.sync_all(),
+        (Sweep::Everything, Err(error)) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        (Sweep::Everything, Err(error)) => Err(error),
+    }
 }

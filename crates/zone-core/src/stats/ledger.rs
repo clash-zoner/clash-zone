@@ -3,7 +3,8 @@ use std::{cmp::Reverse, collections::BTreeMap, collections::VecDeque, path::Path
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Closed, Day, Dimension, Folded, Keep, Keys, Range, Report, StatsError, Tally, files,
+    Closed, Day, Dimension, Folded, Keep, Keys, Range, Report, StatsError, Tally,
+    files::{self, Sweep},
     report::History,
 };
 use crate::paths::AppPaths;
@@ -148,7 +149,7 @@ impl Ledger {
     pub fn open(paths: &AppPaths, today: Day, keep: Keep) -> Self {
         let dir = paths.stats_dir();
         files::prune(&dir, today, keep);
-        if let Err(error) = files::sweep(&dir) {
+        if let Err(error) = files::sweep(&dir, Sweep::Staged) {
             tracing::warn!(%error, "could not delete staged traffic totals");
         }
         Self {
@@ -260,7 +261,7 @@ impl Ledger {
     /// Forget everything: every day's file, today's totals and the closed connections. The files go
     /// first: a clear that fails leaves what is in memory as it was, to be written again.
     pub fn clear(&mut self) -> Result<(), StatsError> {
-        files::remove_all(&self.dir)?;
+        files::sweep(&self.dir, Sweep::Everything)?;
         self.totals = DayTotals::default();
         self.unsaved.clear();
         self.closed.clear();
@@ -270,7 +271,7 @@ impl Ledger {
 
     /// Delete every day's file of `paths`, with no ledger open, as before the settings are known.
     pub fn clear_files(paths: &AppPaths) -> Result<(), StatsError> {
-        files::remove_all(&paths.stats_dir())
+        Ok(files::sweep(&paths.stats_dir(), Sweep::Everything)?)
     }
 
     /// Keep the days of `keep` from now on, deleting older ones.
