@@ -3,7 +3,8 @@ use std::{cmp::Reverse, collections::BTreeMap, collections::VecDeque, path::Path
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Closed, Day, Dimension, Folded, Keep, Range, Report, StatsError, Tally, files, report::History,
+    Closed, Day, Dimension, Folded, Keep, Keys, Range, Report, StatsError, Tally, files,
+    report::History,
 };
 use crate::paths::AppPaths;
 
@@ -84,16 +85,22 @@ impl DayTotals {
     pub(super) fn record(&mut self, folded: &Folded) {
         self.total = self.total.plus(folded.total);
         folded.moved.iter().for_each(|moved| {
-            Dimension::ALL.into_iter().for_each(|dimension| {
-                let key = moved.keys.get(dimension);
-                match dimension {
-                    Dimension::Process => self.process.add(key, moved.bytes),
-                    Dimension::Host => self.host.add(key, moved.bytes),
-                    Dimension::Source => self.source.add(key, moved.bytes),
-                    Dimension::Proxy => self.proxy.add(key, moved.bytes),
-                    Dimension::Rule => self.rule.add(key, moved.bytes),
-                }
-            })
+            let Keys {
+                process,
+                host,
+                source,
+                proxy,
+                rule,
+            } = &moved.keys;
+            [
+                (&mut self.process, process),
+                (&mut self.host, host),
+                (&mut self.source, source),
+                (&mut self.proxy, proxy),
+                (&mut self.rule, rule),
+            ]
+            .into_iter()
+            .for_each(|(breakdown, key)| breakdown.add(key, moved.bytes));
         });
     }
 }

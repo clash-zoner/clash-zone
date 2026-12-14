@@ -430,9 +430,11 @@ fn take(
         let folded = shared
             .collector
             .fold(&snapshot, jiff::Timestamp::now().as_second());
-        let moved = folded.total != Tally::default()
-            || !folded.moved.is_empty()
-            || !folded.closed.is_empty();
+        // Bytes change the report only while they are counted; closed connections always do.
+        let moved = match tallying {
+            Tallying::On => folded.total != Tally::default() || !folded.moved.is_empty(),
+            Tallying::Off => false,
+        } || !folded.closed.is_empty();
         let day = today();
         let Some(ledger) = shared.ledger.as_mut() else {
             return owed;

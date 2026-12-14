@@ -119,11 +119,13 @@ impl Worker {
                 self.feeds.tap.replace_core();
                 self.resubscribe();
                 self.publish_session();
-                self.refresh_all(&RUNNING_CONFIG).await;
+                // Feeds and the tap first, as after a settings change: the statistics count from
+                // the first snapshot, not after the core answered the slower requests below.
                 if let Some(session) = &self.session {
                     self.feeds
                         .restart_all(session.client(), &self.core.replies());
                 }
+                self.refresh_all(&RUNNING_CONFIG).await;
                 Ok(())
             }
             Err(error) => {

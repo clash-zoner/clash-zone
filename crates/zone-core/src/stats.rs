@@ -117,16 +117,6 @@ impl Keys {
             rule: connection.rule_label(),
         }
     }
-
-    pub fn get(&self, dimension: Dimension) -> &str {
-        match dimension {
-            Dimension::Process => &self.process,
-            Dimension::Host => &self.host,
-            Dimension::Source => &self.source,
-            Dimension::Proxy => &self.proxy,
-            Dimension::Rule => &self.rule,
-        }
-    }
 }
 
 /// What one snapshot added to the one before.
