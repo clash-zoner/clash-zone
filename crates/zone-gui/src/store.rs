@@ -77,6 +77,8 @@ pub enum ConnectionsTab {
     Active,
     /// The latest that closed.
     Closed,
+    /// What moved, by program, host, device, proxy or rule.
+    Statistics,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

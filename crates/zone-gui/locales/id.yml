@@ -95,6 +95,21 @@ connections.tab_active: Aktif
 connections.tab_closed: Ditutup
 connections.col.ended: Berakhir
 connections.closed_empty: Belum ada koneksi yang ditutup.
+connections.tab_statistics: Statistik
+stats.range_today: Hari ini
+stats.range_week: 7 hari
+stats.range_month: 30 hari
+stats.dim_process: Program
+stats.dim_host: Host
+stats.dim_source: Perangkat
+stats.dim_proxy: Proksi
+stats.dim_rule: Aturan
+stats.summary: "↓ %{download}  ↑ %{upload}  · %{count} koneksi"
+stats.unattributed: "%{bytes} berasal dari koneksi yang terlalu singkat untuk dilihat satu per satu."
+stats.unknown: Tidak diketahui
+stats.other: Lainnya
+stats.empty: Belum ada lalu lintas dalam rentang ini.
+stats.off: Statistik lalu lintas nonaktif. Aktifkan di Pengaturan → Data.
 
 # home.yml
 home.core: Inti

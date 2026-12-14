@@ -95,6 +95,21 @@ connections.tab_active: فعال
 connections.tab_closed: بسته‌شده
 connections.col.ended: پایان
 connections.closed_empty: هنوز اتصال بسته‌شده‌ای وجود ندارد.
+connections.tab_statistics: آمار
+stats.range_today: امروز
+stats.range_week: 7 روز
+stats.range_month: 30 روز
+stats.dim_process: برنامه
+stats.dim_host: میزبان
+stats.dim_source: دستگاه
+stats.dim_proxy: پروکسی
+stats.dim_rule: قانون
+stats.summary: "↓ %{download}  ↑ %{upload}  · %{count} اتصال"
+stats.unattributed: "%{bytes} از اتصال‌هایی است که برای ثبت جداگانه بیش از حد کوتاه بودند."
+stats.unknown: نامشخص
+stats.other: سایر
+stats.empty: هنوز ترافیکی در این بازه وجود ندارد.
+stats.off: آمار ترافیک خاموش است. آن را از تنظیمات ← داده‌ها روشن کنید.
 
 # home.yml
 home.core: هسته

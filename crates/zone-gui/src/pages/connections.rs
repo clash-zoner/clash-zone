@@ -9,6 +9,7 @@ mod closed;
 mod columns;
 mod detail;
 mod rows;
+mod statistics;
 mod table;
 mod time;
 
@@ -76,6 +77,7 @@ pub struct State {
     revision: u32,
     restore: Restore,
     closed: Closed,
+    statistics: statistics::View,
     _subscriptions: [Subscription; 2],
 }
 
@@ -134,6 +136,7 @@ impl State {
             revision: 0,
             restore: Restore::Pending,
             closed: Closed::new(window, cx),
+            statistics: statistics::View::default(),
             _subscriptions: [table_events, filter_events],
         }
     }
@@ -149,6 +152,7 @@ impl State {
                 };
                 self.closed.sync(store, filter, now(), cx);
             }
+            ConnectionsTab::Statistics => {}
         }
     }
 
@@ -211,7 +215,7 @@ fn save_columns(
 pub fn feeds(store: &Store) -> Vec<Feed> {
     match store.connections_tab {
         ConnectionsTab::Active => vec![Feed::Connections],
-        ConnectionsTab::Closed => vec![Feed::Stats],
+        ConnectionsTab::Closed | ConnectionsTab::Statistics => vec![Feed::Stats],
     }
 }
 
@@ -385,6 +389,11 @@ pub fn render(
             "connections-tab-closed",
             t!("connections.tab_closed"),
         ),
+        (
+            ConnectionsTab::Statistics,
+            "connections-tab-statistics",
+            t!("connections.tab_statistics"),
+        ),
     ]
     .map(|(tab, id, label)| {
         Button::new(id)
@@ -400,6 +409,13 @@ pub fn render(
                 })
             }))
     });
+    let page = div()
+        .size_full()
+        .v_flex()
+        .gap_3()
+        .p_6()
+        .child(super::title(t!("nav.connections")))
+        .child(div().h_flex().gap_1().children(tabs));
     // The open connections' own tools, before and after the gap; the closed ones have none.
     let (feed, table, before, after): (_, _, Vec<AnyElement>, Vec<AnyElement>) = match shown {
         ConnectionsTab::Active => (
@@ -413,39 +429,36 @@ pub fn render(
             ],
         ),
         ConnectionsTab::Closed => (Feed::Stats, &state.closed.table, Vec::new(), Vec::new()),
+        ConnectionsTab::Statistics => {
+            return page
+                .child(statistics::render(state.statistics, store, cx))
+                .into_any_element();
+        }
     };
-
-    div()
-        .size_full()
-        .v_flex()
-        .gap_3()
-        .p_6()
-        .child(super::title(t!("nav.connections")))
-        .child(div().h_flex().gap_1().children(tabs))
-        .child(
-            div()
-                .h_flex()
-                .items_center()
-                .gap_3()
-                .child(
-                    div()
-                        .id("connections-filter")
-                        .test_support()
-                        .accessibility_id("connections-filter")
-                        .w(px(280.))
-                        .child(Input::new(&state.filter)),
+    page.child(
+        div()
+            .h_flex()
+            .items_center()
+            .gap_3()
+            .child(
+                div()
+                    .id("connections-filter")
+                    .test_support()
+                    .accessibility_id("connections-filter")
+                    .w(px(280.))
+                    .child(Input::new(&state.filter)),
+            )
+            .child(div().h_flex().gap_1().children(transports))
+            .children(before)
+            .child(div().flex_1())
+            .children(store.stale.contains(&feed).then(|| {
+                summary(
+                    "connections-stale",
+                    t!("connections.reconnecting").to_string(),
                 )
-                .child(div().h_flex().gap_1().children(transports))
-                .children(before)
-                .child(div().flex_1())
-                .children(store.stale.contains(&feed).then(|| {
-                    summary(
-                        "connections-stale",
-                        t!("connections.reconnecting").to_string(),
-                    )
-                }))
-                .children(after),
-        )
-        .child(div().flex_1().min_h_0().child(DataTable::new(table)))
-        .into_any_element()
+            }))
+            .children(after),
+    )
+    .child(div().flex_1().min_h_0().child(DataTable::new(table)))
+    .into_any_element()
 }

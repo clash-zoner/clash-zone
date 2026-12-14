@@ -1,12 +1,16 @@
 //! The connections page's Closed tab, and the statistics settings.
 
 use std::{
+    collections::BTreeMap,
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use gpui_kit::TestAppContext;
-use zone_core::{Closed, CoreSettings, DayTotals, Keep, Report, Settings, StatsSettings, Switch};
+use zone_core::{
+    Breakdown, Closed, CoreSettings, DayTotals, Keep, Report, Settings, StatsSettings, Switch,
+    Tally,
+};
 
 use super::{
     Ui,
@@ -14,7 +18,10 @@ use super::{
     page_support::{headers, labels, right_click_in_row},
     settings::{choose, open, saved},
 };
-use crate::bridge::{Command, Event, Feed};
+use crate::{
+    bridge::{Command, Event, Feed},
+    format::bytes,
+};
 
 fn now() -> i64 {
     SystemTime::now()
@@ -121,5 +128,144 @@ fn the_statistics_settings_save_and_clear_asks_first(cx: &mut TestAppContext) {
             Vec::new(),
             vec![Command::ClearStats],
         )
+    );
+}
+
+fn tally(upload: u64, download: u64, connections: u64) -> Tally {
+    Tally {
+        upload,
+        download,
+        connections,
+    }
+}
+
+/// A day whose hosts and proxies moved `hosts`, and whose total adds `unseen` to that.
+fn day(hosts: &[(&str, Tally)], unseen: Tally) -> DayTotals {
+    let shown = hosts
+        .iter()
+        .fold(Tally::default(), |sum, (_, tally)| sum.plus(*tally));
+    DayTotals {
+        total: shown.plus(unseen),
+        host: Breakdown {
+            rows: hosts
+                .iter()
+                .map(|(host, tally)| ((*host).to_owned(), *tally))
+                .collect(),
+            other: Tally::default(),
+        },
+        proxy: Breakdown {
+            rows: BTreeMap::from([("DIRECT".to_owned(), shown)]),
+            other: Tally::default(),
+        },
+        ..DayTotals::default()
+    }
+}
+
+/// Today with two hosts and bytes no connection showed, and three days ago with a third host.
+fn report() -> Event {
+    let today = jiff::civil::date(2026, 12, 14);
+    Event::Stats(Box::new(Report {
+        day: today,
+        today: day(
+            &[("a.test", tally(50, 100, 0)), ("b.test", tally(50, 60, 1))],
+            tally(30, 40, 0),
+        ),
+        history: Arc::new(vec![(
+            jiff::civil::date(2026, 12, 11),
+            day(&[("c.test", tally(5, 5, 1))], Tally::default()),
+        )]),
+        closed: Vec::new(),
+    }))
+}
+
+fn row(name: &str, tally: Tally) -> String {
+    format!(
+        "{name} ↓ {} ↑ {} · {}",
+        bytes(tally.download),
+        bytes(tally.upload),
+        tally.connections
+    )
+}
+
+/// The window on the Statistics tab, with what opening it asked for already read.
+fn on_statistics(cx: &mut TestAppContext) -> Ui<'_> {
+    let mut ui = Ui::open(cx);
+    ui.click("nav-connections");
+    ui.click("connections-tab-statistics");
+    ui.sent();
+    ui
+}
+
+#[gpui_kit::test]
+fn statistics_rank_hosts_and_say_what_no_connection_showed(cx: &mut TestAppContext) {
+    let mut ui = on_statistics(cx);
+    let empty = ui.try_find("stats-empty").is_some();
+    ui.receive(report());
+    assert_eq!(
+        (
+            empty,
+            labels(&mut ui, "stats-row"),
+            labels(&mut ui, "stats-summary"),
+            labels(&mut ui, "stats-unattributed"),
+            ui.try_find("stats-off").is_some(),
+        ),
+        (
+            true,
+            vec![
+                row("a.test", tally(50, 100, 0)),
+                row("b.test", tally(50, 60, 1)),
+            ],
+            vec![format!(
+                "↓ {}  ↑ {}  · 1 connections",
+                bytes(200),
+                bytes(130)
+            )],
+            vec![format!(
+                "{} came from connections too short to be seen one by one.",
+                bytes(70)
+            )],
+            false,
+        )
+    );
+}
+
+#[gpui_kit::test]
+fn the_range_and_the_breakdown_change_the_rows_without_asking_the_worker(cx: &mut TestAppContext) {
+    let mut ui = on_statistics(cx);
+    ui.receive(report());
+    ui.click("stats-range-week");
+    let week = labels(&mut ui, "stats-row");
+    ui.click("stats-dim-proxy");
+    let proxies = labels(&mut ui, "stats-row");
+    assert_eq!(
+        (week, proxies, ui.sent()),
+        (
+            vec![
+                row("a.test", tally(50, 100, 0)),
+                row("b.test", tally(50, 60, 1)),
+                row("c.test", tally(5, 5, 1)),
+            ],
+            vec![row("DIRECT", tally(105, 165, 2))],
+            Vec::new(),
+        )
+    );
+}
+
+#[gpui_kit::test]
+fn the_tab_says_when_statistics_are_off(cx: &mut TestAppContext) {
+    let mut ui = on_statistics(cx);
+    ui.receive(Event::Settings(Box::new(Settings {
+        core: CoreSettings {
+            stats: StatsSettings {
+                enable: false,
+                ..StatsSettings::default()
+            },
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    })));
+    assert_eq!(
+        labels(&mut ui, "stats-off"),
+        ["Traffic statistics are off. Turn them on in Settings → Data."]
     );
 }

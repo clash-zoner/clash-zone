@@ -95,6 +95,21 @@ connections.tab_active: 使用中
 connections.tab_closed: 已關閉
 connections.col.ended: 已結束
 connections.closed_empty: 尚無已關閉的連線。
+connections.tab_statistics: 統計
+stats.range_today: 今天
+stats.range_week: 7 天
+stats.range_month: 30 天
+stats.dim_process: 程式
+stats.dim_host: 主機
+stats.dim_source: 裝置
+stats.dim_proxy: 代理
+stats.dim_rule: 規則
+stats.summary: "↓ %{download}  ↑ %{upload}  · %{count} 個連線"
+stats.unattributed: "%{bytes} 來自過短而無法逐一記錄的連線。"
+stats.unknown: 未知
+stats.other: 其他
+stats.empty: 此時間範圍內尚無流量。
+stats.off: 流量統計已關閉，可在「設定 → 資料」中開啟。
 
 # home.yml
 home.core: 核心

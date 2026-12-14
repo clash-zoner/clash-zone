@@ -137,3 +137,48 @@ connections.col.ended:
 connections.closed_empty:
   en: No closed connections yet.
   zh-CN: 暂无已关闭的连接。
+connections.tab_statistics:
+  en: Statistics
+  zh-CN: 统计
+stats.range_today:
+  en: Today
+  zh-CN: 今天
+stats.range_week:
+  en: 7 days
+  zh-CN: 7 天
+stats.range_month:
+  en: 30 days
+  zh-CN: 30 天
+stats.dim_process:
+  en: Program
+  zh-CN: 程序
+stats.dim_host:
+  en: Host
+  zh-CN: 主机
+stats.dim_source:
+  en: Device
+  zh-CN: 设备
+stats.dim_proxy:
+  en: Proxy
+  zh-CN: 代理
+stats.dim_rule:
+  en: Rule
+  zh-CN: 规则
+stats.summary:
+  en: "↓ %{download}  ↑ %{upload}  · %{count} connections"
+  zh-CN: "↓ %{download}  ↑ %{upload}  · %{count} 个连接"
+stats.unattributed:
+  en: "%{bytes} came from connections too short to be seen one by one."
+  zh-CN: "%{bytes} 来自过短而无法逐一记录的连接。"
+stats.unknown:
+  en: Unknown
+  zh-CN: 未知
+stats.other:
+  en: Others
+  zh-CN: 其他
+stats.empty:
+  en: No traffic in this range yet.
+  zh-CN: 此时间范围内暂无流量。
+stats.off:
+  en: Traffic statistics are off. Turn them on in Settings → Data.
+  zh-CN: 流量统计已关闭，可在“设置 → 数据”中开启。

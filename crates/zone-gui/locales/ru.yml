@@ -95,6 +95,21 @@ connections.tab_active: Активные
 connections.tab_closed: Закрытые
 connections.col.ended: Завершено
 connections.closed_empty: Закрытых соединений пока нет.
+connections.tab_statistics: Статистика
+stats.range_today: Сегодня
+stats.range_week: 7 дней
+stats.range_month: 30 дней
+stats.dim_process: Программа
+stats.dim_host: Хост
+stats.dim_source: Устройство
+stats.dim_proxy: Прокси
+stats.dim_rule: Правило
+stats.summary: "↓ %{download}  ↑ %{upload}  · Соединений: %{count}"
+stats.unattributed: "%{bytes} пришлось на соединения, слишком короткие, чтобы увидеть их по отдельности."
+stats.unknown: Неизвестно
+stats.other: Прочее
+stats.empty: За этот период трафика пока нет.
+stats.off: Статистика трафика отключена. Включить её можно в разделе Настройки → Данные.
 
 # home
 home.core: Ядро

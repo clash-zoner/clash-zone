@@ -95,6 +95,21 @@ connections.tab_active: アクティブ
 connections.tab_closed: 切断済み
 connections.col.ended: 終了
 connections.closed_empty: 切断された接続はまだありません。
+connections.tab_statistics: 統計
+stats.range_today: 今日
+stats.range_week: 7 日間
+stats.range_month: 30 日間
+stats.dim_process: プログラム
+stats.dim_host: ホスト
+stats.dim_source: デバイス
+stats.dim_proxy: プロキシ
+stats.dim_rule: ルール
+stats.summary: "↓ %{download}  ↑ %{upload}  · %{count} 件の接続"
+stats.unattributed: "%{bytes} は、短すぎて個別に確認できなかった接続によるものです。"
+stats.unknown: 不明
+stats.other: その他
+stats.empty: この期間のトラフィックはまだありません。
+stats.off: トラフィック統計はオフです。「設定 → データ」でオンにできます。
 
 # home.yml
 home.core: コア

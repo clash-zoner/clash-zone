@@ -95,6 +95,21 @@ connections.tab_active: Aktiv
 connections.tab_closed: Geschlossen
 connections.col.ended: Beendet
 connections.closed_empty: Noch keine geschlossenen Verbindungen.
+connections.tab_statistics: Statistik
+stats.range_today: Heute
+stats.range_week: 7 Tage
+stats.range_month: 30 Tage
+stats.dim_process: Programm
+stats.dim_host: Host
+stats.dim_source: Gerät
+stats.dim_proxy: Proxy
+stats.dim_rule: Regel
+stats.summary: "↓ %{download}  ↑ %{upload}  · Verbindungen: %{count}"
+stats.unattributed: "%{bytes} stammen von Verbindungen, die zu kurz waren, um einzeln erfasst zu werden."
+stats.unknown: Unbekannt
+stats.other: Sonstige
+stats.empty: In diesem Zeitraum gab es noch keinen Verkehr.
+stats.off: Die Verkehrsstatistik ist ausgeschaltet. Sie lässt sich unter Einstellungen → Daten einschalten.
 
 # home
 home.core: Kern

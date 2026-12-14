@@ -95,6 +95,21 @@ connections.tab_active: Activas
 connections.tab_closed: Cerradas
 connections.col.ended: Finalizada
 connections.closed_empty: Aún no hay conexiones cerradas.
+connections.tab_statistics: Estadísticas
+stats.range_today: Hoy
+stats.range_week: 7 días
+stats.range_month: 30 días
+stats.dim_process: Programa
+stats.dim_host: Host
+stats.dim_source: Dispositivo
+stats.dim_proxy: Proxy
+stats.dim_rule: Regla
+stats.summary: "↓ %{download}  ↑ %{upload}  · Conexiones: %{count}"
+stats.unattributed: "%{bytes} provienen de conexiones demasiado breves para verse una por una."
+stats.unknown: Desconocido
+stats.other: Otros
+stats.empty: Aún no hay tráfico en este periodo.
+stats.off: Las estadísticas de tráfico están desactivadas. Pueden activarse en Ajustes → Datos.
 
 # home
 home.core: Núcleo

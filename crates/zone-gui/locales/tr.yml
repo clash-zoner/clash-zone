@@ -95,6 +95,21 @@ connections.tab_active: Aktif
 connections.tab_closed: Kapatılan
 connections.col.ended: Bitiş
 connections.closed_empty: Henüz kapatılmış bağlantı yok.
+connections.tab_statistics: İstatistikler
+stats.range_today: Bugün
+stats.range_week: 7 gün
+stats.range_month: 30 gün
+stats.dim_process: Program
+stats.dim_host: Host
+stats.dim_source: Cihaz
+stats.dim_proxy: Proxy
+stats.dim_rule: Kural
+stats.summary: "↓ %{download}  ↑ %{upload}  · %{count} bağlantı"
+stats.unattributed: "%{bytes}, tek tek görülemeyecek kadar kısa süren bağlantılardan geldi."
+stats.unknown: Bilinmiyor
+stats.other: Diğer
+stats.empty: Bu aralıkta henüz trafik yok.
+stats.off: Trafik istatistikleri kapalı. Ayarlar → Veri bölümünden açabilirsiniz.
 
 # home.yml
 home.core: Çekirdek

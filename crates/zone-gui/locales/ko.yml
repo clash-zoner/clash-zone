@@ -95,6 +95,21 @@ connections.tab_active: 활성
 connections.tab_closed: 끊어짐
 connections.col.ended: 종료
 connections.closed_empty: 끊어진 연결이 아직 없습니다.
+connections.tab_statistics: 통계
+stats.range_today: 오늘
+stats.range_week: 7일
+stats.range_month: 30일
+stats.dim_process: 프로그램
+stats.dim_host: 호스트
+stats.dim_source: 장치
+stats.dim_proxy: 프록시
+stats.dim_rule: 규칙
+stats.summary: "↓ %{download}  ↑ %{upload}  · 연결 %{count}개"
+stats.unattributed: "너무 짧아 하나씩 확인할 수 없었던 연결의 트래픽: %{bytes}"
+stats.unknown: 알 수 없음
+stats.other: 기타
+stats.empty: 이 기간의 트래픽이 아직 없습니다.
+stats.off: 트래픽 통계가 꺼져 있습니다. 설정 → 데이터에서 켤 수 있습니다.
 
 # home.yml
 home.core: 코어

@@ -95,6 +95,21 @@ connections.tab_active: نشطة
 connections.tab_closed: مغلقة
 connections.col.ended: انتهى
 connections.closed_empty: لا توجد اتصالات مغلقة بعد.
+connections.tab_statistics: إحصاءات
+stats.range_today: اليوم
+stats.range_week: 7 أيام
+stats.range_month: 30 يومًا
+stats.dim_process: البرنامج
+stats.dim_host: المضيف
+stats.dim_source: الجهاز
+stats.dim_proxy: الوكيل
+stats.dim_rule: القاعدة
+stats.summary: "↓ %{download}  ↑ %{upload}  · الاتصالات: %{count}"
+stats.unattributed: "%{bytes} مصدرها اتصالات قصيرة جدًا لا يمكن رصدها كلًّا على حدة."
+stats.unknown: غير معروف
+stats.other: أخرى
+stats.empty: لا توجد حركة مرور في هذه الفترة بعد.
+stats.off: إحصاءات حركة المرور متوقفة. فعّلها من الإعدادات ← البيانات.
 
 # home.yml
 home.core: النواة

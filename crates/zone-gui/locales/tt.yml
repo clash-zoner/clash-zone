@@ -95,6 +95,21 @@ connections.tab_active: Актив
 connections.tab_closed: Ябылган
 connections.col.ended: Тәмамланды
 connections.closed_empty: Ябылган тоташулар әлегә юк.
+connections.tab_statistics: Статистика
+stats.range_today: Бүген
+stats.range_week: 7 көн
+stats.range_month: 30 көн
+stats.dim_process: Программа
+stats.dim_host: Хост
+stats.dim_source: Җайланма
+stats.dim_proxy: Прокси
+stats.dim_rule: Кагыйдә
+stats.summary: "↓ %{download}  ↑ %{upload}  · %{count} тоташу"
+stats.unattributed: "%{bytes} һәрберсен аерым күреп булмаслык кыска тоташулардан килгән."
+stats.unknown: Билгесез
+stats.other: Башкалар
+stats.empty: Бу вакыт аралыгында трафик әлегә юк.
+stats.off: Трафик статистикасы сүндерелгән. Аны Көйләүләр → Мәгълүмат бүлегендә кабызырга мөмкин.
 
 # home.yml
 home.core: Үзәк

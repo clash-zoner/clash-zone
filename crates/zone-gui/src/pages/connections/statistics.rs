@@ -1,0 +1,261 @@
+//! The connections page's Statistics tab: what moved over today, a week or a month, by program,
+//! host, device, proxy or rule, busiest first.
+
+use gpui_kit::{
+    AnyElement, Context, SharedString,
+    base::TestSupportExt as _,
+    component::{
+        ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _, button::Button,
+        scroll::ScrollableElement as _,
+    },
+    div,
+    prelude::*,
+    px, relative,
+};
+use rust_i18n::t;
+use zone_core::{Dimension, Range, Ranked, Tally};
+
+use crate::{app::AppView, format, store::Store};
+
+/// The most keys the list names; the rest add up in one row.
+const SHOWN: usize = 200;
+
+/// What the tab shows; kept while the page is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct View {
+    range: Range,
+    dimension: Dimension,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            range: Range::Today,
+            dimension: Dimension::Host,
+        }
+    }
+}
+
+/// Run `edit` on the open page's view of the statistics, then redraw.
+fn change(view: &mut AppView, cx: &mut Context<AppView>, edit: impl FnOnce(&mut View)) {
+    if let Some(state) = view.pages.connections.as_mut() {
+        edit(&mut state.statistics);
+        cx.notify();
+    }
+}
+
+fn bytes(tally: Tally) -> u64 {
+    tally.upload.saturating_add(tally.download)
+}
+
+pub fn render(shown: View, store: &Store, cx: &Context<AppView>) -> AnyElement {
+    let ranges = [
+        (Range::Today, "stats-range-today", t!("stats.range_today")),
+        (Range::Week, "stats-range-week", t!("stats.range_week")),
+        (Range::Month, "stats-range-month", t!("stats.range_month")),
+    ]
+    .map(|(range, id, label)| {
+        Button::new(id)
+            .accessibility_id(id)
+            .xsmall()
+            .label(label)
+            .selected(shown.range == range)
+            .toggled(shown.range == range)
+            .on_click(
+                cx.listener(move |view, _, _, cx| change(view, cx, |shown| shown.range = range)),
+            )
+    });
+    let dimensions = Dimension::ALL.map(|dimension| {
+        let (id, label) = name(dimension);
+        Button::new(id)
+            .accessibility_id(id)
+            .xsmall()
+            .label(label)
+            .selected(shown.dimension == dimension)
+            .toggled(shown.dimension == dimension)
+            .on_click(cx.listener(move |view, _, _, cx| {
+                change(view, cx, |shown| shown.dimension = dimension)
+            }))
+    });
+    let ranked = store
+        .stats
+        .as_ref()
+        .map(|report| report.top(shown.range, shown.dimension, SHOWN))
+        .unwrap_or_default();
+    let note = |id: &'static str, text: SharedString| {
+        div()
+            .id(id)
+            .test_support()
+            .accessibility_id(id)
+            .aria_label(text.clone())
+            .text_sm()
+            .text_color(cx.theme().muted_foreground)
+            .child(text)
+    };
+    let summary = note(
+        "stats-summary",
+        t!(
+            "stats.summary",
+            download = format::bytes(ranked.total.download),
+            upload = format::bytes(ranked.total.upload),
+            count = ranked.total.connections
+        )
+        .into(),
+    );
+    let off =
+        (!store.settings.core.stats.enable).then(|| note("stats-off", t!("stats.off").into()));
+    let unattributed = (bytes(ranked.unattributed) > 0).then(|| {
+        note(
+            "stats-unattributed",
+            t!(
+                "stats.unattributed",
+                bytes = format::bytes(bytes(ranked.unattributed))
+            )
+            .into(),
+        )
+    });
+    div()
+        .size_full()
+        .v_flex()
+        .gap_3()
+        .child(
+            div()
+                .h_flex()
+                .items_center()
+                .gap_3()
+                .child(div().h_flex().gap_1().children(ranges))
+                .child(div().h_flex().gap_1().children(dimensions))
+                .child(div().flex_1())
+                .child(summary),
+        )
+        .children(off)
+        .children(unattributed)
+        .child(list(&ranked, cx))
+        .into_any_element()
+}
+
+/// The id and label of a dimension's button.
+fn name(dimension: Dimension) -> (&'static str, SharedString) {
+    match dimension {
+        Dimension::Process => ("stats-dim-process", t!("stats.dim_process").into()),
+        Dimension::Host => ("stats-dim-host", t!("stats.dim_host").into()),
+        Dimension::Source => ("stats-dim-source", t!("stats.dim_source").into()),
+        Dimension::Proxy => ("stats-dim-proxy", t!("stats.dim_proxy").into()),
+        Dimension::Rule => ("stats-dim-rule", t!("stats.dim_rule").into()),
+    }
+}
+
+/// The ranked keys, then what the rest moved, each with its share of the busiest.
+fn list(ranked: &Ranked, cx: &Context<AppView>) -> AnyElement {
+    let rows: Vec<(SharedString, Tally)> = ranked
+        .rows
+        .iter()
+        .map(|(key, tally)| {
+            let key: SharedString = match key.is_empty() {
+                true => t!("stats.unknown").into(),
+                false => key.clone().into(),
+            };
+            (key, *tally)
+        })
+        .chain((bytes(ranked.other) > 0).then(|| (t!("stats.other").into(), ranked.other)))
+        .collect();
+    let busiest = rows
+        .iter()
+        .map(|(_, tally)| bytes(*tally))
+        .max()
+        .unwrap_or(1)
+        .max(1);
+    let body = match rows.is_empty() {
+        true => vec![
+            div()
+                .id("stats-empty")
+                .test_support()
+                .accessibility_id("stats-empty")
+                .p_6()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(t!("stats.empty").to_string())
+                .into_any_element(),
+        ],
+        // Each row has an id of its own, so the observed one inside has a path of its own: tests read
+        // the rows by the same id, one per row.
+        false => rows
+            .into_iter()
+            .enumerate()
+            .map(|(index, (key, tally))| {
+                let share = bytes(tally) as f32 / busiest as f32;
+                let row = div()
+                    .id("stats-row")
+                    .test_support()
+                    .accessibility_id("stats-row")
+                    .aria_label(SharedString::from(format!(
+                        "{key} ↓ {} ↑ {} · {}",
+                        format::bytes(tally.download),
+                        format::bytes(tally.upload),
+                        tally.connections
+                    )))
+                    .h_flex()
+                    .items_center()
+                    .gap_4()
+                    .px_3()
+                    .py_1p5()
+                    .border_t_1()
+                    .border_color(cx.theme().border)
+                    .text_sm()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(key),
+                    )
+                    .child(
+                        div()
+                            .w(px(120.))
+                            .h(px(6.))
+                            .rounded_full()
+                            .bg(cx.theme().muted)
+                            .child(
+                                div()
+                                    .h_full()
+                                    .w(relative(share))
+                                    .rounded_full()
+                                    .bg(cx.theme().primary),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w(px(90.))
+                            .text_right()
+                            .child(format!("↓ {}", format::bytes(tally.download))),
+                    )
+                    .child(
+                        div()
+                            .w(px(90.))
+                            .text_right()
+                            .child(format!("↑ {}", format::bytes(tally.upload))),
+                    )
+                    .child(
+                        div()
+                            .w(px(60.))
+                            .text_right()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(tally.connections.to_string()),
+                    );
+                div()
+                    .id(("stats-item", index))
+                    .child(row)
+                    .into_any_element()
+            })
+            .collect(),
+    };
+    div()
+        .id("stats-list")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scrollbar()
+        .child(div().v_flex().children(body))
+        .into_any_element()
+}
