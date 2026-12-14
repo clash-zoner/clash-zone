@@ -59,19 +59,6 @@ impl DayTotals {
         }
     }
 
-    /// Compact every breakdown to [`BREAKDOWN_KEYS`] keys, as a day on disk has them.
-    fn compact(&mut self) {
-        [
-            &mut self.process,
-            &mut self.host,
-            &mut self.source,
-            &mut self.proxy,
-            &mut self.rule,
-        ]
-        .into_iter()
-        .for_each(Breakdown::compact);
-    }
-
     pub(super) fn record(&mut self, folded: &Folded) {
         self.total = self.total.plus(folded.total);
         folded.moved.iter().for_each(|moved| {
@@ -249,7 +236,16 @@ impl Ledger {
             Written::Yes => {}
             Written::No => {
                 // A day on disk names at most BREAKDOWN_KEYS keys in each breakdown.
-                self.totals.compact();
+                let totals = &mut self.totals;
+                [
+                    &mut totals.process,
+                    &mut totals.host,
+                    &mut totals.source,
+                    &mut totals.proxy,
+                    &mut totals.rule,
+                ]
+                .into_iter()
+                .for_each(Breakdown::compact);
                 match files::write(&self.dir, self.day, &self.totals) {
                     Ok(()) => self.written = Written::Yes,
                     Err(error) => {

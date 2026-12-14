@@ -68,15 +68,18 @@ fn day_of(name: &str) -> Option<Day> {
 }
 
 /// Whether `name` is what an atomic write of a day stages before putting it in place,
-/// `.<yyyy-mm-dd>.json.<hex>.tmp`, left behind when the app stopped halfway.
+/// `.<yyyy-mm-dd>.json.<16 lowercase hex digits>.tmp` (`atomic::write_atomic`), left behind when
+/// the app stopped halfway. A name the writer never makes is someone else's, and stays.
 fn staged(name: &str) -> bool {
     name.strip_prefix('.')
         .and_then(|name| name.strip_suffix(".tmp"))
         .and_then(|name| name.rsplit_once('.'))
         .is_some_and(|(file, suffix)| {
             day_of(file).is_some()
-                && !suffix.is_empty()
-                && suffix.bytes().all(|byte| byte.is_ascii_hexdigit())
+                && suffix.len() == 16
+                && suffix
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
         })
 }
 

@@ -431,16 +431,31 @@ fn staged_leftovers_go_and_history_reaches_back_only_as_far_as_a_view() {
         )
         .unwrap();
     });
-    fs::write(paths.stats_dir().join(".2026-12-13.json.00ff.tmp"), "{}").unwrap();
+    fs::write(
+        paths
+            .stats_dir()
+            .join(".2026-12-13.json.00ff00ff00ff00ff.tmp"),
+        "{}",
+    )
+    .unwrap();
+    // A name the atomic writer never makes: someone else's, which stays.
+    fs::write(paths.stats_dir().join(".2026-12-13.json.bad.tmp"), "{}").unwrap();
     let ledger = Ledger::open(&paths, today, Keep::Year);
     let history = ledger.history().0;
     assert_eq!(
         (
-            files_in(&paths).iter().any(|name| name.ends_with(".tmp")),
+            files_in(&paths)
+                .into_iter()
+                .filter(|name| name.ends_with(".tmp"))
+                .collect::<Vec<_>>(),
             history.first().map(|(day, _)| *day),
             history.len(),
         ),
-        (false, Some(date(2026, 11, 15)), 29)
+        (
+            vec![".2026-12-13.json.bad.tmp".to_owned()],
+            Some(date(2026, 11, 15)),
+            29
+        )
     );
 }
 
