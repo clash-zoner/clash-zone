@@ -47,6 +47,13 @@ impl Worker {
                 self.send(autostart::event(&self.paths));
                 return;
             }
+            // Forgetting the traffic statistics needs no core either.
+            Command::ClearStats => {
+                if self.report(self.feeds.tap.clear()).is_some() {
+                    self.notice(Severity::Success, t!("notice.stats_cleared"));
+                }
+                return;
+            }
             // Each kind of data says whether it needs a core; opening a page asks for its data
             // before anything has started, so a missing core is nothing to report.
             Command::Refresh(data) => {
@@ -94,6 +101,16 @@ impl Worker {
                             true => {}
                             false => self.core.advance(),
                         }
+                        // Another source or controller relaunches the core (`session::change`),
+                        // whose counts start again. Marked before, as for Restart Core: one that
+                        // fails to take over brings the previous managed core back as another
+                        // process, and the tap may fold a snapshot of either meanwhile. One refused
+                        // costs a snapshot's worth of attribution, never a wrong count.
+                        if settings.core.source != core_before.source
+                            || settings.core.controller != core_before.controller
+                        {
+                            self.feeds.tap.replace_core();
+                        }
                         // May relaunch the core and change the desktop's proxy.
                         let saved = {
                             let _critical = self.critical.enter().await;
@@ -106,18 +123,6 @@ impl Worker {
                             && self.session.as_ref().is_some_and(|session| {
                                 session.settings().core.runs_alike(&core_before)
                             });
-                        // Another source or controller relaunched the core: its counts start again
-                        // (`session::change`). What decides is the core the session runs now, as a
-                        // change refused leaves the same one, and one taken may still report an
-                        // error after, such as for the system proxy.
-                        let relaunched = self.session.as_ref().is_some_and(|session| {
-                            let core = &session.settings().core;
-                            core.source != core_before.source
-                                || core.controller != core_before.controller
-                        });
-                        if relaunched {
-                            self.feeds.tap.replace_core();
-                        }
                         self.report(saved);
                         match core_unchanged {
                             true => self.publish_session(),
@@ -151,10 +156,6 @@ impl Worker {
         };
         // Nor does a core download: see `bridge::core_download`.
         let Some(command) = self.handle_core_download(command).await else {
-            return;
-        };
-        // Nor do the traffic statistics: see `bridge::stats`.
-        let Some(command) = self.handle_stats(command) else {
             return;
         };
         let Some(session) = self.session.as_mut() else {

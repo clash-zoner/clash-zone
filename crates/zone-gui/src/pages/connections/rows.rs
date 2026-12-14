@@ -73,82 +73,74 @@ pub fn build(
     snapshot
         .connections
         .iter()
-        .filter(|connection| {
-            let network = connection.metadata.network.as_str();
-            match filter.transport {
-                Transport::Any => true,
-                Transport::Tcp => network.eq_ignore_ascii_case("tcp"),
-                Transport::Udp => network.eq_ignore_ascii_case("udp"),
+        .filter_map(|connection| row(connection, before, now, filter))
+        .collect()
+}
+
+/// `connection`'s row if it passes `filter`, with `before` and `now` as for [`build`].
+fn row(connection: &Connection, before: Option<&Totals>, now: i64, filter: &Filter) -> Option<Row> {
+    let network = connection.metadata.network.as_str();
+    let on_transport = match filter.transport {
+        Transport::Any => true,
+        Transport::Tcp => network.eq_ignore_ascii_case("tcp"),
+        Transport::Udp => network.eq_ignore_ascii_case("udp"),
+    };
+    on_transport.then_some(connection).and_then(|connection| {
+        let metadata = &connection.metadata;
+        let host = match metadata.host.is_empty() {
+            false => metadata.host.clone(),
+            true => match metadata.destination_ip.contains(':') {
+                true => format!(
+                    "[{}]:{}",
+                    metadata.destination_ip, metadata.destination_port
+                ),
+                false => format!("{}:{}", metadata.destination_ip, metadata.destination_port),
+            },
+        };
+        let chains = connection.chain_label();
+        let rule = connection.rule_label();
+        let wanted = [&host, &metadata.process, &chains, &rule]
+            .into_iter()
+            .any(|field| field.to_lowercase().contains(&filter.text));
+        wanted.then(|| {
+            let (upload_speed, download_speed) = match before {
+                None => (0, 0),
+                Some(before) => {
+                    let (upload, download) =
+                        before.get(&connection.id).copied().unwrap_or_default();
+                    (
+                        connection.upload.saturating_sub(upload),
+                        connection.download.saturating_sub(download),
+                    )
+                }
+            };
+            Row {
+                id: connection.id.clone(),
+                host: host.into(),
+                network: metadata.network.to_uppercase().into(),
+                kind: metadata.kind.clone().into(),
+                chains: chains.into(),
+                rule: rule.into(),
+                upload: connection.upload,
+                download: connection.download,
+                upload_speed,
+                download_speed,
+                age: time::epoch_seconds(&connection.start).map_or(0, |start| (now - start).max(0)),
             }
         })
-        .filter_map(|connection| {
-            let metadata = &connection.metadata;
-            let host = match metadata.host.is_empty() {
-                false => metadata.host.clone(),
-                true => match metadata.destination_ip.contains(':') {
-                    true => format!(
-                        "[{}]:{}",
-                        metadata.destination_ip, metadata.destination_port
-                    ),
-                    false => format!("{}:{}", metadata.destination_ip, metadata.destination_port),
-                },
-            };
-            let chains = connection.chain_label();
-            let rule = connection.rule_label();
-            let wanted = [&host, &metadata.process, &chains, &rule]
-                .into_iter()
-                .any(|field| field.to_lowercase().contains(&filter.text));
-            wanted.then(|| {
-                let (upload_speed, download_speed) = match before {
-                    None => (0, 0),
-                    Some(before) => {
-                        let (upload, download) =
-                            before.get(&connection.id).copied().unwrap_or_default();
-                        (
-                            connection.upload.saturating_sub(upload),
-                            connection.download.saturating_sub(download),
-                        )
-                    }
-                };
-                Row {
-                    id: connection.id.clone(),
-                    host: host.into(),
-                    network: metadata.network.to_uppercase().into(),
-                    kind: metadata.kind.clone().into(),
-                    chains: chains.into(),
-                    rule: rule.into(),
-                    upload: connection.upload,
-                    download: connection.download,
-                    upload_speed,
-                    download_speed,
-                    age: time::epoch_seconds(&connection.start)
-                        .map_or(0, |start| (now - start).max(0)),
-                }
-            })
-        })
-        .collect()
+    })
 }
 
 /// The rows of the closed connections that pass `filter`, with no speed. Their age is how long ago
 /// they closed, so with no sort chosen the latest come first.
 pub fn closed(closed: &[Closed], now: i64, filter: &Filter) -> Vec<Row> {
-    let snapshot = Connections {
-        download_total: 0,
-        upload_total: 0,
-        connections: closed
-            .iter()
-            .map(|closed| closed.connection.clone())
-            .collect(),
-        memory: 0,
-    };
-    build(&snapshot, None, now, filter)
-        .into_iter()
-        .map(|row| Row {
-            age: closed
-                .iter()
-                .find(|closed| closed.connection.id == row.id)
-                .map_or(row.age, |closed| (now - closed.closed_at).max(0)),
-            ..row
+    closed
+        .iter()
+        .filter_map(|closed| {
+            row(&closed.connection, None, now, filter).map(|row| Row {
+                age: (now - closed.closed_at).max(0),
+                ..row
+            })
         })
         .collect()
 }

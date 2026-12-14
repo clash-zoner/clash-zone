@@ -305,6 +305,11 @@ async fn run(
     let mut flush = tokio::time::interval(FLUSH_EVERY);
     flush.reset();
     let mut paced = pace(*wanted.borrow_and_update(), *settings.borrow_and_update());
+    // Paused from the start, as when statistics went off and the task that would have seen it was
+    // replaced first: the last snapshot is let go of here, as at a pause below.
+    if paced.is_none() {
+        lock(&shared).collector = Collector::default();
+    }
     let mut stream = paced.map(|every| Box::pin(client.connection_updates(every)));
     // A window that already watches gets what is saved at once, whether or not the core answers;
     // the next snapshot brings it up to date.
