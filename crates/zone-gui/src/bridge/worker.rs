@@ -10,8 +10,8 @@ use tokio::sync::{
 };
 use zone_core::{
     AppPaths, CoreEvent, CoreSettings, CoreSource, CoreState, Critical, DesktopIntegration,
-    InstanceMessage, PrimaryInstance, Session, SessionError, Settings, SupervisorError, Switch,
-    UnlockCache, sweep_core_downloads,
+    InstanceMessage, PrimaryInstance, Session, SessionError, Settings, StatsSettings,
+    SupervisorError, Switch, UnlockCache, sweep_core_downloads,
 };
 
 use super::{
@@ -363,6 +363,9 @@ pub(super) async fn run(
     };
     let mut backup_check = tokio::time::interval(BACKUP_CHECK);
     backup_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    // Whether the managed core is restarting by itself: when it runs again it is another process,
+    // whose counts the statistics start again from.
+    let mut restarting = false;
     while let Turn::Continue = turn {
         let wake = worker
             .session
@@ -388,6 +391,14 @@ pub(super) async fn run(
                     match (changed, current) {
                         (Ok(()), Some(current)) => {
                             let running = matches!(current, CoreState::Running { .. } | CoreState::Attached { .. });
+                            if running && restarting
+                                && let Some(session) = &worker.session
+                            {
+                                worker.feeds.tap.replace_core();
+                                worker.feeds.tap.start(session.client(), &worker.core.replies());
+                            }
+                            restarting = matches!(current, CoreState::Restarting { .. })
+                                || (restarting && !running);
                             worker.send(Event::Core(current));
                             if running {
                                 worker.core_answers().await;
@@ -474,9 +485,15 @@ pub(super) async fn run(
                 .fold(in_effect, |settings, change| change.onto(&settings))
         })
         .map(|settings| match worker.session.as_ref() {
+            // What no running core reads is kept as queued: where downloads come from, and how long
+            // statistics are kept.
             Some(session) => Settings {
                 core: CoreSettings {
                     download: settings.core.download.clone(),
+                    stats: StatsSettings {
+                        keep: settings.core.stats.keep,
+                        ..session.settings().core.stats
+                    },
                     ..session.settings().core.clone()
                 },
                 ..settings

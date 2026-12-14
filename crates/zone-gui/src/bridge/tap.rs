@@ -56,8 +56,11 @@ struct Shared {
     /// What the snapshots so far add up to. It outlives a task: the same core given another
     /// config keeps its connections and counts, so a reload loses nothing between snapshots.
     collector: Collector,
-    /// Whether the next task follows another core process, which starts a new baseline.
+    /// Whether the next snapshot comes from another core process, which starts a new baseline.
     baseline: Baseline,
+    /// The task whose snapshots count. One aborted, or one following a core being replaced,
+    /// may still hold a snapshot; it is dropped rather than folded.
+    generation: u64,
 }
 
 /// Whether the collector carries on with the next task.
@@ -79,15 +82,20 @@ impl Shared {
         Some(ledger.report(history))
     }
 
-    /// Turn to today, if a day ended, without waiting for a snapshot.
-    fn turn(&mut self) {
+    /// Turn to today, if a day ended, without waiting for a snapshot. Whether it did.
+    fn turn(&mut self) -> bool {
+        let day = today();
+        let turned = self
+            .ledger
+            .as_ref()
+            .is_some_and(|ledger| ledger.day() != day);
         if let Some(ledger) = self.ledger.as_mut() {
-            let day = today();
-            if ledger.day() != day {
-                self.history = None;
-            }
             ledger.turn(day);
         }
+        if turned {
+            self.history = None;
+        }
+        turned
     }
 
     /// Write the totals if they changed, logging a failure.
@@ -136,6 +144,11 @@ impl Tap {
                 Some(_) => {}
                 None => shared.ledger = Some(Ledger::open(&self.paths, today(), settings.keep)),
             }
+            // Counting again after statistics were off: what moved meanwhile is not counted. Done
+            // here, as the task that saw them off may be replaced before it sees them on.
+            if !self.settings.borrow().enable && settings.enable {
+                shared.baseline = Baseline::Reset;
+            }
         }
         self.settings.send_if_modified(|current| {
             let changed = *current != settings;
@@ -163,18 +176,17 @@ impl Tap {
     /// on from the last snapshot unless [`Tap::replace_core`] said another process comes.
     pub(super) fn start(&mut self, client: &Client, replies: &CoreReplies) {
         self.stop();
-        {
+        let generation = {
             let mut shared = lock(&self.shared);
             shared.flush();
-            if shared.baseline == Baseline::Reset {
-                shared.collector = Collector::default();
-                shared.baseline = Baseline::Keep;
-            }
-        }
+            shared.generation += 1;
+            shared.generation
+        };
         self.task = Some(tokio::spawn(run(
             client.clone(),
             replies.clone(),
             Arc::clone(&self.shared),
+            generation,
             self.wanted.subscribe(),
             self.settings.subscribe(),
         )));
@@ -184,7 +196,10 @@ impl Tap {
     /// relaunch it: the next [`Tap::start`] counts from a new baseline. Marked rather than reset
     /// now, as the task may still fold a snapshot of the old core until then.
     pub(super) fn replace_core(&self) {
-        lock(&self.shared).baseline = Baseline::Reset;
+        let mut shared = lock(&self.shared);
+        shared.baseline = Baseline::Reset;
+        // What the task still gets until it is replaced is the old core's.
+        shared.generation += 1;
     }
 
     /// Stop following the core, as when the session is given up, and write the totals. A later
@@ -252,6 +267,7 @@ async fn run(
     client: Client,
     replies: CoreReplies,
     shared: Arc<Mutex<Shared>>,
+    generation: u64,
     mut wanted: watch::Receiver<Wanted>,
     mut settings: watch::Receiver<StatsSettings>,
 ) {
@@ -259,8 +275,16 @@ async fn run(
     flush.reset();
     let mut paced = pace(*wanted.borrow_and_update(), *settings.borrow_and_update());
     let mut stream = paced.map(|every| Box::pin(client.connection_updates(every)));
-    // A window that watches the statistics gets them at once, not with the next change.
+    // A window that already watches gets what is saved at once, whether or not the core answers;
+    // the next snapshot brings it up to date.
     let mut owed = Switch::On;
+    let report = match wanted.borrow().stats {
+        Switch::On => lock(&shared).report(),
+        Switch::Off => None,
+    };
+    if let Some(report) = report {
+        let _ = replies.send(Event::Stats(Box::new(report)));
+    }
     loop {
         let next = async {
             match stream.as_mut() {
@@ -290,9 +314,19 @@ async fn run(
                 }
             }
             _ = flush.tick() => {
-                let mut shared = lock(&shared);
-                shared.turn();
-                shared.flush();
+                // A day that ended is Today no more for a window that watches.
+                let report = {
+                    let mut shared = lock(&shared);
+                    let turned = shared.turn();
+                    shared.flush();
+                    match (turned, wanted.borrow().stats) {
+                        (true, Switch::On) => shared.report(),
+                        (true, Switch::Off) | (false, _) => None,
+                    }
+                };
+                if let Some(report) = report {
+                    let _ = replies.send(Event::Stats(Box::new(report)));
+                }
                 continue;
             }
             item = next => {
@@ -303,7 +337,7 @@ async fn run(
                 };
                 match item {
                     Some(Ok(snapshot)) => {
-                        owed = take(&shared, &replies, snapshot, watching, tallying, owed);
+                        owed = take(&shared, generation, &replies, snapshot, watching, tallying, owed);
                     }
                     Some(Err(_)) => {
                         [(watching.connections, Feed::Connections), (watching.stats, Feed::Stats)]
@@ -339,6 +373,7 @@ async fn run(
 /// statistics are still owed to the window.
 fn take(
     shared: &Mutex<Shared>,
+    generation: u64,
     replies: &CoreReplies,
     snapshot: Connections,
     watching: Wanted,
@@ -347,6 +382,14 @@ fn take(
 ) -> Switch {
     let report = {
         let mut shared = lock(shared);
+        // A task replaced meanwhile holds another core's snapshot.
+        if shared.generation != generation {
+            return owed;
+        }
+        if shared.baseline == Baseline::Reset {
+            shared.collector = Collector::default();
+            shared.baseline = Baseline::Keep;
+        }
         let folded = shared
             .collector
             .fold(&snapshot, jiff::Timestamp::now().as_second());
