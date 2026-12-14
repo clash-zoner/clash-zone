@@ -20,8 +20,10 @@ use crate::{app::AppView, store::Store};
 /// What the rows were built from, so a redraw that changed nothing keeps them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Built {
-    /// How many closed connections there were, and the latest of them.
-    closed: (usize, Option<String>),
+    /// How many closed connections there were, the oldest kept and the latest. The list only
+    /// grows at the end and loses its oldest once full, and no id is in it twice: any change
+    /// changes one of these.
+    closed: (usize, Option<String>, Option<String>),
     filter: Filter,
     /// The ages count from now, which a second later is another now.
     now: i64,
@@ -87,6 +89,7 @@ impl Closed {
         let built = Built {
             closed: (
                 closed.len(),
+                closed.first().map(|closed| closed.connection.id.clone()),
                 closed.last().map(|closed| closed.connection.id.clone()),
             ),
             filter,
