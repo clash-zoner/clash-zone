@@ -8,16 +8,6 @@ use serde_json::json;
 use super::*;
 use crate::{paths::AppPaths, settings::CoreSettings};
 
-fn keys(host: &str) -> Keys {
-    Keys {
-        process: "curl".into(),
-        host: host.into(),
-        source: "127.0.0.1".into(),
-        proxy: "DIRECT".into(),
-        rule: "MATCH".into(),
-    }
-}
-
 fn tally(upload: u64, download: u64, connections: u64) -> Tally {
     Tally {
         upload,
@@ -33,7 +23,13 @@ fn folded(bytes: &[(&str, Tally)], extra: Tally) -> Folded {
         moved: bytes
             .iter()
             .map(|(host, tally)| Moved {
-                keys: keys(host),
+                keys: Keys {
+                    process: "curl".into(),
+                    host: (*host).into(),
+                    source: "127.0.0.1".into(),
+                    proxy: "DIRECT".into(),
+                    rule: "MATCH".into(),
+                },
                 bytes: *tally,
             })
             .collect(),

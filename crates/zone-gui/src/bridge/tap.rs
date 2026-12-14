@@ -250,7 +250,8 @@ impl Tap {
     }
 
     /// Forget every day's totals and the closed connections, also before the settings are known,
-    /// as when the core did not start, and send the window the report as it now stands.
+    /// as when the core did not start, and send the window the report as it now stands. The task
+    /// is left behind: a running core is followed again with [`Tap::start`].
     pub(super) fn clear(&self) -> Result<(), StatsError> {
         let mut shared = lock(&self.shared);
         let cleared = match shared.ledger.as_mut() {
@@ -260,8 +261,11 @@ impl Tap {
         match cleared {
             Ok(()) => {
                 shared.history = Some(History::default());
-                // What the last snapshot showed is no baseline for after the clear.
+                // What the last snapshot showed is no baseline for after the clear, and a snapshot
+                // the task already holds, or that waits on its socket, was taken before it: the
+                // task's are dropped from now on, and [`Tap::start`] follows the core afresh.
                 shared.collector = Collector::default();
+                shared.generation += 1;
                 // Under the lock, as every report, so none built before the clear comes after.
                 if let Some(report) = shared.report() {
                     let _ = self.events.send(Event::SavedStats(Box::new(report)));

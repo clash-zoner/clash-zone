@@ -41,18 +41,6 @@ fn life() -> impl Strategy<Value = Life> {
     )
 }
 
-fn connection(id: usize, (upload, download): (u64, u64)) -> Connection {
-    serde_json::from_value(json!({
-        "id": format!("c{id}"),
-        "metadata": { "host": format!("h{}", id % 3), "process": "curl", "sourceIP": "127.0.0.1" },
-        "upload": upload,
-        "download": download,
-        "chains": ["DIRECT"],
-        "rule": "MATCH",
-    }))
-    .unwrap()
-}
-
 /// What the core reports at `step`: the connections open then, and its totals, which also hold
 /// what closed connections moved while they were open.
 fn snapshot(lives: &[Life], step: usize) -> Connections {
@@ -67,7 +55,18 @@ fn snapshot(lives: &[Life], step: usize) -> Connections {
             .iter()
             .enumerate()
             .filter(|(_, life)| life.born <= step && step < life.died)
-            .map(|(id, life)| connection(id, life.bytes[step]))
+            .map(|(id, life)| {
+                let (upload, download) = life.bytes[step];
+                serde_json::from_value::<Connection>(json!({
+                    "id": format!("c{id}"),
+                    "metadata": { "host": format!("h{}", id % 3), "process": "curl", "sourceIP": "127.0.0.1" },
+                    "upload": upload,
+                    "download": download,
+                    "chains": ["DIRECT"],
+                    "rule": "MATCH",
+                }))
+                .unwrap()
+            })
             .collect(),
         memory: 0,
     }

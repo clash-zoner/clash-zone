@@ -147,47 +147,39 @@ impl State {
 
     /// Rebuild the shown tab's rows when what they come from or the filters changed.
     fn sync(&mut self, store: &Store, cx: &gpui_kit::App) {
-        match store.connections_tab {
-            ConnectionsTab::Active => self.sync_active(store, cx),
-            ConnectionsTab::Closed => {
-                let filter = Filter {
-                    text: self.filter.read(cx).value().to_lowercase(),
-                    transport: self.transport,
-                };
-                self.closed.sync(store, filter, now(), cx);
-            }
-            ConnectionsTab::Statistics => {}
-        }
-    }
-
-    /// Rebuild the open connections' rows when a snapshot arrived or the filters changed.
-    fn sync_active(&mut self, store: &Store, cx: &gpui_kit::App) {
-        let key = Built {
-            received: store.connections_received,
-            revision: self.revision,
-        };
-        let Some(snapshot) = store
-            .connections
-            .as_ref()
-            .filter(|_| self.built != Some(key))
-        else {
-            return;
-        };
-        if self.sampled != key.received {
-            self.before = self.latest.replace(rows::totals(snapshot));
-            self.sampled = key.received;
-        }
         let filter = Filter {
             text: self.filter.read(cx).value().to_lowercase(),
             transport: self.transport,
         };
-        self.shared.borrow_mut().replace(rows::build(
-            snapshot,
-            self.before.as_ref(),
-            now(),
-            &filter,
-        ));
-        self.built = Some(key);
+        match store.connections_tab {
+            // The open connections' rows, when a snapshot arrived or the filters changed.
+            ConnectionsTab::Active => {
+                let key = Built {
+                    received: store.connections_received,
+                    revision: self.revision,
+                };
+                let Some(snapshot) = store
+                    .connections
+                    .as_ref()
+                    .filter(|_| self.built != Some(key))
+                else {
+                    return;
+                };
+                if self.sampled != key.received {
+                    self.before = self.latest.replace(rows::totals(snapshot));
+                    self.sampled = key.received;
+                }
+                self.shared.borrow_mut().replace(rows::build(
+                    snapshot,
+                    self.before.as_ref(),
+                    now(),
+                    &filter,
+                ));
+                self.built = Some(key);
+            }
+            ConnectionsTab::Closed => self.closed.sync(store, filter, now(), cx),
+            ConnectionsTab::Statistics => {}
+        }
     }
 }
 

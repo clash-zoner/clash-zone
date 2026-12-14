@@ -48,8 +48,13 @@ impl Worker {
                 return;
             }
             // Forgetting the traffic statistics needs no core either.
+            // The core is followed again with a new subscription, so nothing taken before the
+            // clear counts after it.
             Command::ClearStats => {
                 if self.report(self.feeds.tap.clear()).is_some() {
+                    if let Some(session) = &self.session {
+                        self.feeds.tap.start(session.client(), &self.core.replies());
+                    }
                     self.notice(Severity::Success, t!("notice.stats_cleared"));
                 }
                 return;

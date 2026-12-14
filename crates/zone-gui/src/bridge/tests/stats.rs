@@ -150,7 +150,7 @@ async fn statistics_are_counted_and_written_while_the_window_watches() {
         report
     };
     let (finished, report) = tokio::join!(worker, script);
-    let written = Ledger::open(&paths, today(), Keep::Month).report(Arc::default());
+    let written = Ledger::open(&paths, report.day, Keep::Month).report(Arc::default());
     assert_eq!(
         (
             finished.is_ok(),
@@ -293,7 +293,7 @@ async fn clearing_forgets_the_statistics_and_their_files() {
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
-    let left = Ledger::open(&paths, today(), Keep::Month).report(Arc::default());
+    let left = Ledger::open(&paths, cleared.day, Keep::Month).report(Arc::default());
     assert_eq!(
         (
             finished.is_ok(),
@@ -323,8 +323,9 @@ async fn saved_statistics_show_with_no_core_running() {
     .save(&paths.settings_file())
     .unwrap();
     std::fs::create_dir_all(paths.stats_dir()).unwrap();
+    let saved = today();
     std::fs::write(
-        paths.stats_dir().join(format!("{}.json", today())),
+        paths.stats_dir().join(format!("{saved}.json")),
         r#"{"version":1,"total":{"upload":5,"download":7,"connections":1}}"#,
     )
     .unwrap();
@@ -339,7 +340,18 @@ async fn saved_statistics_show_with_no_core_running() {
             .unwrap();
         let total = loop {
             match window.events.recv().await {
-                Some(Event::SavedStats(report)) => break report.today.total,
+                // The saved day's, as today or, past midnight, as the day before.
+                Some(Event::SavedStats(report)) => {
+                    break match report.day == saved {
+                        true => report.today.total,
+                        false => report
+                            .history
+                            .iter()
+                            .find(|(day, _)| *day == saved)
+                            .map(|(_, totals)| totals.total)
+                            .unwrap_or_default(),
+                    };
+                }
                 Some(_) => {}
                 None => panic!("the worker stopped before it sent the statistics"),
             }
