@@ -48,6 +48,7 @@ mod quit;
 mod scheduled;
 mod selection;
 mod settings;
+mod stats;
 #[cfg(target_os = "linux")]
 mod system_proxy;
 
@@ -432,7 +433,14 @@ struct Answers {
     mixed_port: Option<u16>,
     /// How `PUT /configs`, a config handed over in the request, is answered.
     reloads: Reloads,
+    /// The snapshots `/connections` sends one after another, whatever the interval asked for;
+    /// then it holds the stream open until the core restarts.
+    snapshots: &'static [&'static str],
 }
+
+/// A core with no connections.
+const ONE_EMPTY_SNAPSHOT: &[&str] =
+    &[r#"{"downloadTotal":0,"uploadTotal":0,"connections":[],"memory":0}"#];
 
 /// How a [`FakeCore`] answers a config it is handed.
 #[derive(Clone, Copy)]
@@ -469,6 +477,7 @@ impl FakeCore {
             data_after: Duration::ZERO,
             mixed_port: None,
             reloads: Reloads::Taken,
+            snapshots: ONE_EMPTY_SNAPSHOT,
         })
         .await
     }
@@ -581,7 +590,7 @@ async fn answer(
             .eq_ignore_ascii_case("sec-websocket-key")
             .then(|| value.trim().to_owned())
     });
-    // The connection stream: a first, empty snapshot, then open until the core restarts, as
+    // The connection stream: the scripted snapshots, then open until the core restarts, as
     // mihomo's process takes its streams with it when it replaces itself.
     if let ("/connections", Some(key)) = (path, websocket_key) {
         let accept = derive_accept_key(key.as_bytes());
@@ -592,8 +601,9 @@ async fn answer(
         let mut restarted = restarts.subscribe();
         if stream.write_all(upgrade.as_bytes()).await.is_ok() {
             let mut socket = WebSocketStream::from_raw_socket(stream, Role::Server, None).await;
-            let snapshot = r#"{"downloadTotal":0,"uploadTotal":0,"connections":[],"memory":0}"#;
-            let _ = socket.send(Message::text(snapshot)).await;
+            for snapshot in answers.snapshots {
+                let _ = socket.send(Message::text(*snapshot)).await;
+            }
             let _ = restarted.changed().await;
         }
         return;
@@ -674,6 +684,7 @@ async fn a_stop_while_the_session_starts_does_not_wait_for_the_cores_data() {
         data_after: Duration::from_secs(30),
         mixed_port: None,
         reloads: Reloads::Taken,
+        snapshots: ONE_EMPTY_SNAPSHOT,
     })
     .await;
     let home = tempfile::tempdir().unwrap();

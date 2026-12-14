@@ -5,7 +5,7 @@ use std::{collections::HashMap, time::Duration};
 
 use zone_core::{AppPaths, CoreSettings, CoreState, ProfileStore, Settings};
 
-use super::{Answers, FakeCore, Reloads, Window, free_port, start};
+use super::{Answers, FakeCore, ONE_EMPTY_SNAPSHOT, Reloads, Window, free_port, start};
 use crate::{
     bridge::{Command, DelayTarget, Event, SettingsChange, stop::Lifecycle},
     store::{DelayState, Store},
@@ -113,6 +113,7 @@ async fn an_answer_from_before_a_profile_change_is_dropped() {
             data_after: Duration::ZERO,
             mixed_port: Some(mixed_port),
             reloads: Reloads::Taken,
+            snapshots: ONE_EMPTY_SNAPSHOT,
         })
         .await;
         let home = tempfile::tempdir().unwrap();
@@ -167,6 +168,7 @@ async fn an_answer_from_the_old_core_during_a_switch_is_dropped() {
         data_after: Duration::ZERO,
         mixed_port: None,
         reloads: Reloads::Taken,
+        snapshots: ONE_EMPTY_SNAPSHOT,
     })
     .await;
     let home = tempfile::tempdir().unwrap();

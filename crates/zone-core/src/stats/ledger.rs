@@ -157,6 +157,11 @@ impl Ledger {
         self.closed.drain(..excess);
     }
 
+    /// The day the ledger counts for.
+    pub fn day(&self) -> Day {
+        self.day
+    }
+
     /// Write today's totals, if they changed since.
     pub fn flush(&mut self) -> Result<(), StatsError> {
         match self.written {

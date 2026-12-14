@@ -11,8 +11,8 @@ use mihomo_client::{
     RuleProvider, Traffic,
 };
 use zone_core::{
-    CoreState, CoreVersion, Cores, IpInfo, Profile, ProfileId, ProfileName, RemoteBackup, Settings,
-    Switch, UnlockCheckResult, UnlockRoute, UnlockService, UpdatePolicy,
+    CoreState, CoreVersion, Cores, IpInfo, Profile, ProfileId, ProfileName, RemoteBackup, Report,
+    Settings, Switch, UnlockCheckResult, UnlockRoute, UnlockService, UpdatePolicy,
 };
 
 use super::change::SettingsChange;
@@ -90,6 +90,8 @@ pub enum Feed {
     Memory,
     Logs(LogLevel),
     Connections,
+    /// The traffic statistics and the closed connections ([`Event::Stats`]), sent when they change.
+    Stats,
 }
 
 /// What a delay test measures.
@@ -227,6 +229,8 @@ pub enum Event {
     Memory(Memory),
     Logs(Vec<LogLine>),
     Connections(Box<Connections>),
+    /// The traffic statistics as they stand, while the window watches [`Feed::Stats`].
+    Stats(Box<Report>),
     /// A realtime stream dropped and is reconnecting.
     FeedLost(Feed),
     Unlock(UnlockCheckResult),

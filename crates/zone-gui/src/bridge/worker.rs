@@ -193,6 +193,7 @@ impl Worker {
         self.send(profiles_event(session));
         self.tray.update(session, self.reported.as_ref());
         self.hotkeys.bind(&session.settings().ui.hotkeys);
+        self.feeds.tap.configure(session.settings().core.stats);
     }
 
     pub(super) async fn refresh_all(&mut self, data: &[Data]) {
@@ -327,6 +328,7 @@ pub(super) async fn run(
     let critical = Critical::default();
     // What a download that never finished left, as when the app was killed during one.
     sweep_core_downloads(&paths);
+    let feeds = Feeds::new(&paths);
     let mut worker = Worker {
         downloads: CoreDownloads::new(fetched_cores),
         tray,
@@ -338,7 +340,7 @@ pub(super) async fn run(
         reported: None,
         requeue,
         events,
-        feeds: Feeds::default(),
+        feeds,
         state: None,
         core_events: None,
         hotkeys: Hotkeys::new(hotkey_reports),

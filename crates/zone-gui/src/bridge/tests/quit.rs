@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::{mpsc::unbounded_channel, watch};
 use zone_core::{AppPaths, CoreSettings, CoreState, ProfileStore, Settings, UiSettings};
 
-use super::{Answers, FakeCore, Reloads, Window, free_port, start};
+use super::{Answers, FakeCore, ONE_EMPTY_SNAPSHOT, Reloads, Window, free_port, start};
 use crate::bridge::{
     BridgeThread, Command, Commands, Event, SettingsChange, WindowRequest, run_until_abandoned,
     stop::{Lifecycle, SIGNAL_GRACE},
@@ -100,6 +100,7 @@ async fn a_quit_during_an_activation_lets_it_roll_back() {
         data_after: Duration::ZERO,
         mixed_port: None,
         reloads: Reloads::RefusedAfter(Duration::from_secs(1)),
+        snapshots: ONE_EMPTY_SNAPSHOT,
     })
     .await;
     let home = tempfile::tempdir().unwrap();

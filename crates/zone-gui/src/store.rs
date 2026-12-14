@@ -8,8 +8,8 @@ use mihomo_client::{
     Traffic,
 };
 use zone_core::{
-    CoreState, CoreVersion, Cores, IpInfo, Profile, ProfileId, RemoteBackup, Settings, Switch,
-    UnlockCheckResult,
+    CoreState, CoreVersion, Cores, IpInfo, Profile, ProfileId, RemoteBackup, Report, Settings,
+    Switch, UnlockCheckResult,
 };
 
 use crate::{
@@ -116,6 +116,8 @@ pub struct Store {
     pub connections: Option<Connections>,
     /// Connection snapshots ever received, to tell a new one from a redraw of the same.
     pub connections_received: u64,
+    /// The traffic statistics and closed connections, while a page watches them.
+    pub stats: Option<Report>,
     /// Feeds that dropped and have not delivered since.
     pub stale: HashSet<Feed>,
     pub unlock: Vec<UnlockCheckResult>,
@@ -204,6 +206,10 @@ impl Store {
                 self.stale.remove(&Feed::Connections);
                 self.connections_received += 1;
                 self.connections = Some(*snapshot);
+            }
+            Event::Stats(report) => {
+                self.stale.remove(&Feed::Stats);
+                self.stats = Some(*report);
             }
             Event::FeedLost(feed) => {
                 self.stale.insert(feed);

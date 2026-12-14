@@ -22,6 +22,7 @@ mod shortcuts;
 pub(crate) use shortcuts::Registered;
 pub(crate) use shortcuts::Unbound;
 mod stop;
+mod tap;
 #[cfg(test)]
 mod tests;
 mod tray;
