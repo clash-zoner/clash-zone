@@ -122,6 +122,11 @@ A second launch hands its request to the running app: `clash-zone --toggle-windo
   Apple certificate, which a Nix build cannot hold, so it belongs to a release step that does not
   exist yet. A locally built bundle relies on the ad-hoc signature the linker gives arm64
   binaries; like the rest of the macOS code, this is untested.
+- Traffic statistics are on by default. While they are on, the runtime config sets
+  `find-process-mode: always` over the profile's own value, so the core looks up the program
+  behind every connection. They are kept unencrypted under the app home's `stats/` and left out
+  of backups. `--headless` collects none, and a connection that opens and closes between two
+  snapshots counts in the totals but in no breakdown.
 - A core attached over `https://` can be controlled and its settings changed, but it cannot be
   given a profile: a profile replaces the core's whole config, including the TLS certificate its
   controller serves with, which the app has no copy of. Attach over a unix socket or plain HTTP

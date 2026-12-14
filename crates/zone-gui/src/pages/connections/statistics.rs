@@ -66,7 +66,13 @@ pub fn render(shown: View, store: &Store, cx: &Context<AppView>) -> AnyElement {
             )
     });
     let dimensions = Dimension::ALL.map(|dimension| {
-        let (id, label) = name(dimension);
+        let (id, label): (&str, SharedString) = match dimension {
+            Dimension::Process => ("stats-dim-process", t!("stats.dim_process").into()),
+            Dimension::Host => ("stats-dim-host", t!("stats.dim_host").into()),
+            Dimension::Source => ("stats-dim-source", t!("stats.dim_source").into()),
+            Dimension::Proxy => ("stats-dim-proxy", t!("stats.dim_proxy").into()),
+            Dimension::Rule => ("stats-dim-rule", t!("stats.dim_rule").into()),
+        };
         Button::new(id)
             .accessibility_id(id)
             .xsmall()
@@ -132,17 +138,6 @@ pub fn render(shown: View, store: &Store, cx: &Context<AppView>) -> AnyElement {
         .children(unattributed)
         .child(list(&ranked, cx))
         .into_any_element()
-}
-
-/// The id and label of a dimension's button.
-fn name(dimension: Dimension) -> (&'static str, SharedString) {
-    match dimension {
-        Dimension::Process => ("stats-dim-process", t!("stats.dim_process").into()),
-        Dimension::Host => ("stats-dim-host", t!("stats.dim_host").into()),
-        Dimension::Source => ("stats-dim-source", t!("stats.dim_source").into()),
-        Dimension::Proxy => ("stats-dim-proxy", t!("stats.dim_proxy").into()),
-        Dimension::Rule => ("stats-dim-rule", t!("stats.dim_rule").into()),
-    }
 }
 
 /// The ranked keys, then what the rest moved, each with its share of the busiest.
