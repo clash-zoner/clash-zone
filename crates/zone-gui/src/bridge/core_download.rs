@@ -281,6 +281,7 @@ impl Worker {
                 }
                 // The core is replaced: what its tasks measure falls silent first.
                 self.core.advance();
+                self.feeds.tap.replace_core();
                 let ran = {
                     let _critical = self.critical.enter().await;
                     match replaced {

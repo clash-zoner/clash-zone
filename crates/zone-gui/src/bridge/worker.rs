@@ -115,15 +115,14 @@ impl Worker {
         match started {
             Ok(session) => {
                 self.session = Some(session);
+                // Whatever ran before, this is a session of its own: counts start again.
+                self.feeds.tap.replace_core();
                 self.resubscribe();
                 self.publish_session();
                 self.refresh_all(&RUNNING_CONFIG).await;
                 if let Some(session) = &self.session {
-                    self.feeds.restart_all(
-                        session.client(),
-                        &self.core.replies(),
-                        &session.settings().core.source,
-                    );
+                    self.feeds
+                        .restart_all(session.client(), &self.core.replies());
                 }
                 Ok(())
             }
@@ -164,8 +163,10 @@ impl Worker {
 
     /// Stop the session and start it again from the files on disk, after they were replaced.
     pub(super) async fn restart_session(&mut self) {
-        // Before the core stops: what its tasks measure from here on is not the next core's.
+        // Before the core stops: what its tasks measure from here on is not the next core's, and
+        // the statistics stop counting it whether or not the next one starts.
         self.core.advance();
+        self.feeds.tap.pause();
         if let Some(session) = self.session.take() {
             let _critical = self.critical.enter().await;
             session.shutdown().await;

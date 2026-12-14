@@ -403,10 +403,21 @@ pub fn render(
             .selected(shown == tab)
             .toggled(shown == tab)
             .on_click(cx.listener(move |view, _, _, cx| {
+                let received = view.store.read(cx).connections_received;
                 view.store.update(cx, |store, cx| {
                     store.connections_tab = tab;
                     cx.notify();
-                })
+                });
+                // Away from Active no snapshots arrive: speeds start again from the next two, not
+                // from the snapshot the store still holds, which counts as seen.
+                change(view, cx, |state| {
+                    state.before = None;
+                    state.latest = None;
+                    state.built = Some(Built {
+                        received,
+                        revision: state.revision,
+                    });
+                });
             }))
     });
     let page = div()

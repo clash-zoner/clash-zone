@@ -27,6 +27,11 @@ pub(super) async fn apply(
 ) -> Result<(), SessionError> {
     let patch = changes(previous, next)
         .map_err(|settings| SessionError::NeedsProfile(settings.join(" and ")))?;
+    // A change only the app reads, such as whether it keeps statistics, asks nothing of the core:
+    // a core that cannot be reached does not hold it back.
+    if patch == ConfigPatch::default() {
+        return Ok(());
+    }
     let before = client.configs().await?;
     // From here on the core may hold the patch whatever it answers: a patch or a read-back that
     // fails is put back like a key that did not take, or the session would keep the previous
@@ -202,6 +207,29 @@ mod tests {
 
     use super::*;
     use crate::fake_http::{FakeResponse, FakeServer};
+
+    /// Whether the app keeps statistics is the app's alone: an attached core that does not answer
+    /// does not hold the change back, and is not asked anything.
+    #[tokio::test]
+    async fn a_change_the_core_does_not_read_sends_nothing() {
+        let server = FakeServer::start(|_| FakeResponse::new(500, r#"{"message":"down"}"#)).await;
+        let client = Client::new(Endpoint::Http {
+            base: server.url("").parse().unwrap(),
+            secret: None,
+        })
+        .unwrap();
+        let next = CoreSettings {
+            stats: crate::stats::StatsSettings {
+                enable: false,
+                ..crate::stats::StatsSettings::default()
+            },
+            ..CoreSettings::default()
+        };
+        let outcome = apply(&client, &CoreSettings::default(), &next)
+            .await
+            .map_err(|error| error.to_string());
+        assert_eq!((outcome, server.requests().len()), (Ok(()), 0));
+    }
 
     #[tokio::test]
     async fn a_patch_whose_read_back_fails_is_put_back() {

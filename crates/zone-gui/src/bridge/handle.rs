@@ -94,6 +94,15 @@ impl Worker {
                             true => {}
                             false => self.core.advance(),
                         }
+                        // Another source or controller relaunches the core: its counts start
+                        // again (`session::change`).
+                        match (
+                            settings.core.source == core_before.source,
+                            settings.core.controller == core_before.controller,
+                        ) {
+                            (true, true) => {}
+                            (false, _) | (_, false) => self.feeds.tap.replace_core(),
+                        }
                         // May relaunch the core and change the desktop's proxy.
                         let saved = {
                             let _critical = self.critical.enter().await;
@@ -382,6 +391,7 @@ impl Worker {
             // it the active profile failed, since the process may have restarted all the same.
             Command::RestartCore => {
                 self.core.advance();
+                self.feeds.tap.replace_core();
                 let restarted = {
                     let _critical = self.critical.enter().await;
                     session.restart_core().await
@@ -437,11 +447,8 @@ impl Worker {
             self.send(profiles_event(session));
             self.send(Event::SystemProxy(session.system_proxy()));
             self.tray.update(session, self.reported.as_ref());
-            self.feeds.restart_all(
-                session.client(),
-                &self.core.replies(),
-                &session.settings().core.source,
-            );
+            self.feeds
+                .restart_all(session.client(), &self.core.replies());
         }
         self.refresh_all(&RUNNING_CONFIG).await;
     }
@@ -452,11 +459,8 @@ impl Worker {
         self.resubscribe();
         self.publish_session();
         if let Some(session) = &self.session {
-            self.feeds.restart_all(
-                session.client(),
-                &self.core.replies(),
-                &session.settings().core.source,
-            );
+            self.feeds
+                .restart_all(session.client(), &self.core.replies());
         }
         self.refresh_all(&RUNNING_CONFIG).await;
     }

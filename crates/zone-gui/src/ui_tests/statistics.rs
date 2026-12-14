@@ -20,7 +20,7 @@ use super::{
 };
 use crate::{
     bridge::{Command, Event, Feed},
-    format::bytes,
+    format::{bytes, rate},
 };
 
 fn now() -> i64 {
@@ -290,5 +290,40 @@ fn a_range_with_only_unattributed_traffic_is_not_called_empty(cx: &mut TestAppCo
             labels(&mut ui, "stats-row"),
         ),
         (false, true, Vec::<String>::new())
+    );
+}
+
+/// Back on Active after a while away, no snapshot arrived in between: the first one has no speed
+/// rather than all that moved meanwhile as one second's.
+#[gpui_kit::test]
+fn speeds_start_again_after_another_tab(cx: &mut TestAppContext) {
+    let snapshot = |download: u64| {
+        Event::Connections(Box::new(mihomo_client::Connections {
+            download_total: download,
+            upload_total: 0,
+            connections: vec![connection(
+                "a",
+                "example.com",
+                "tcp",
+                &["DIRECT"],
+                (0, download),
+                OLDER,
+            )],
+            memory: 0,
+        }))
+    };
+    let mut ui = Ui::open(cx);
+    ui.click("nav-connections");
+    ui.receive(snapshot(100));
+    ui.receive(snapshot(150));
+    let before = labels(&mut ui, "connection-download_speed");
+    ui.click("connections-tab-statistics");
+    ui.click("connections-tab-active");
+    ui.receive(snapshot(60_000));
+    let back = labels(&mut ui, "connection-download_speed");
+    ui.receive(snapshot(60_100));
+    assert_eq!(
+        (before, back, labels(&mut ui, "connection-download_speed")),
+        (vec![rate(50)], vec![rate(0)], vec![rate(100)])
     );
 }

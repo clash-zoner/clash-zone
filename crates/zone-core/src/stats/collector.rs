@@ -21,6 +21,11 @@ pub struct Collector {
 impl Collector {
     /// What `snapshot` adds to the last one; `at` is when it arrived, in seconds since the epoch.
     pub fn fold(&mut self, snapshot: &Connections, at: i64) -> Folded {
+        let current: HashMap<String, Connection> = snapshot
+            .connections
+            .iter()
+            .map(|connection| (connection.id.clone(), connection.clone()))
+            .collect();
         let since = |before: u64, now: u64| now.checked_sub(before).unwrap_or(now);
         let folded = match self.totals {
             None => Folded::default(),
@@ -50,12 +55,7 @@ impl Collector {
                 let mut closed: Vec<Closed> = self
                     .seen
                     .values()
-                    .filter(|before| {
-                        !snapshot
-                            .connections
-                            .iter()
-                            .any(|connection| connection.id == before.id)
-                    })
+                    .filter(|before| !current.contains_key(&before.id))
                     .map(|before| Closed {
                         connection: before.clone(),
                         closed_at: at,
@@ -79,11 +79,7 @@ impl Collector {
                 }
             }
         };
-        self.seen = snapshot
-            .connections
-            .iter()
-            .map(|connection| (connection.id.clone(), connection.clone()))
-            .collect();
+        self.seen = current;
         self.totals = Some((snapshot.upload_total, snapshot.download_total));
         folded
     }

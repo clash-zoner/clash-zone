@@ -131,20 +131,23 @@ impl Ledger {
         }
     }
 
-    /// Count what moved on `day`. A day after the ledger's writes the finished one and starts
-    /// the new one, from its file where there is one.
-    pub fn record(&mut self, day: Day, folded: Folded, tallying: Tallying) {
-        match day == self.day {
-            true => {}
-            false => {
-                if let Err(error) = self.flush() {
-                    tracing::warn!(%error, "could not write the day's traffic totals");
-                }
-                files::prune(&self.dir, day, self.keep);
-                self.day = day;
-                self.totals = files::read(&self.dir, day).unwrap_or_default();
+    /// Move on to `day`, if it is another: write the finished day, delete the days no longer kept,
+    /// and start the new one from its file where there is one. Called with every snapshot, and
+    /// now and then without, so days are deleted on time also when none arrive.
+    pub fn turn(&mut self, day: Day) {
+        if day != self.day {
+            if let Err(error) = self.flush() {
+                tracing::warn!(%error, "could not write the day's traffic totals");
             }
+            files::prune(&self.dir, day, self.keep);
+            self.day = day;
+            self.totals = files::read(&self.dir, day).unwrap_or_default();
         }
+    }
+
+    /// Count what moved on `day`, turning to it first ([`Ledger::turn`]).
+    pub fn record(&mut self, day: Day, folded: Folded, tallying: Tallying) {
+        self.turn(day);
         match (
             tallying,
             folded.total == Tally::default() && folded.moved.is_empty(),

@@ -3,7 +3,7 @@
 
 use std::{collections::HashMap, time::Duration};
 
-use zone_core::{AppPaths, CoreSource, Switch};
+use zone_core::{AppPaths, Switch};
 
 use futures_util::{Stream, StreamExt};
 use mihomo_client::Client;
@@ -84,19 +84,14 @@ impl Feeds {
     }
 
     /// Point every feed asked for, and the tap, at a new client, after the core was relaunched,
-    /// first started or handed another config. `source` names the core.
-    pub(super) fn restart_all(
-        &mut self,
-        client: &Client,
-        replies: &CoreReplies,
-        source: &CoreSource,
-    ) {
+    /// first started or handed another config.
+    pub(super) fn restart_all(&mut self, client: &Client, replies: &CoreReplies) {
         let asked_for: Vec<Feed> = self.subscriptions.keys().copied().collect();
         asked_for.into_iter().for_each(|feed| {
             self.stop(feed);
             self.start(feed, client, replies);
         });
-        self.tap.start(client, replies, source);
+        self.tap.start(client, replies);
     }
 
     /// Stop every feed and the tap, writing the traffic totals; nothing here waits.

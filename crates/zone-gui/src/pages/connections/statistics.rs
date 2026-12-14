@@ -15,7 +15,7 @@ use gpui_kit::{
 use rust_i18n::t;
 use zone_core::{Dimension, Range, Ranked, Tally};
 
-use crate::{app::AppView, format, store::Store};
+use crate::{app::AppView, bridge::Feed, format, store::Store};
 
 /// The most keys the list names; the rest add up in one row.
 const SHOWN: usize = 200;
@@ -110,6 +110,10 @@ pub fn render(shown: View, store: &Store, cx: &Context<AppView>) -> AnyElement {
     );
     let off =
         (!store.settings.core.stats.enable).then(|| note("stats-off", t!("stats.off").into()));
+    let stale = store
+        .stale
+        .contains(&Feed::Stats)
+        .then(|| note("stats-stale", t!("connections.reconnecting").into()));
     let unattributed = (bytes(ranked.unattributed) > 0).then(|| {
         note(
             "stats-unattributed",
@@ -135,6 +139,7 @@ pub fn render(shown: View, store: &Store, cx: &Context<AppView>) -> AnyElement {
                 .child(summary),
         )
         .children(off)
+        .children(stale)
         .children(unattributed)
         .child(list(&ranked, cx))
         .into_any_element()
@@ -203,7 +208,7 @@ fn list(ranked: &Ranked, cx: &Context<AppView>) -> AnyElement {
                     .child(
                         div()
                             .flex_1()
-                            .min_w_0()
+                            .min_w(px(160.))
                             .overflow_hidden()
                             .whitespace_nowrap()
                             .text_ellipsis()
@@ -247,11 +252,20 @@ fn list(ranked: &Ranked, cx: &Context<AppView>) -> AnyElement {
             })
             .collect(),
     };
+    // Rows keep room for their names in a narrow window and scroll sideways there.
     div()
         .id("stats-list")
+        .flex()
         .flex_1()
         .min_h_0()
-        .overflow_y_scrollbar()
-        .child(div().v_flex().children(body))
+        .overflow_scrollbar()
+        .child(
+            div()
+                .flex_shrink_0()
+                .w_full()
+                .min_w(px(640.))
+                .v_flex()
+                .children(body),
+        )
         .into_any_element()
 }

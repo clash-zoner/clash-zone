@@ -42,6 +42,7 @@ impl Worker {
         match (restarted, self.session.as_mut()) {
             (true, Some(session)) => {
                 self.core.advance();
+                self.feeds.tap.replace_core();
                 let followed = {
                     let _critical = self.critical.enter().await;
                     session.follow_core_restart().await

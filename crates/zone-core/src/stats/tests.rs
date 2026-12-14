@@ -329,3 +329,27 @@ proptest! {
         prop_assert_eq!((sum, ranked.rows.len() <= limit, busiest_first), (ranked.total, true, true));
     }
 }
+
+#[test]
+fn a_day_turns_and_old_days_go_with_no_snapshot_arriving() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    let mut ledger = Ledger::open(&paths, date(2026, 12, 14), Keep::Week);
+    ledger.record(
+        date(2026, 12, 14),
+        folded(&[("a.test", tally(1, 1, 1))], Tally::default()),
+        Tallying::On,
+    );
+    // A week later, with no snapshot in between: the 14th is written, then deleted as too old.
+    ledger.turn(date(2026, 12, 15));
+    let written = files_in(&paths);
+    ledger.turn(date(2026, 12, 21));
+    assert_eq!(
+        (written, files_in(&paths), ledger.day()),
+        (
+            vec!["2026-12-14.json".to_owned()],
+            Vec::<String>::new(),
+            date(2026, 12, 21)
+        )
+    );
+}

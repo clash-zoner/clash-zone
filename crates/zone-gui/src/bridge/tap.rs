@@ -21,8 +21,8 @@ use futures_util::StreamExt as _;
 use mihomo_client::{Client, Connections};
 use tokio::{sync::watch, task::JoinHandle};
 use zone_core::{
-    AppPaths, Collector, CoreSource, Day, History, Ledger, Report, StatsError, StatsSettings,
-    Switch, Tally, Tallying,
+    AppPaths, Collector, Day, History, Ledger, Report, StatsError, StatsSettings, Switch, Tally,
+    Tallying,
 };
 
 use super::{
@@ -56,8 +56,19 @@ struct Shared {
     /// What the snapshots so far add up to. It outlives a task: the same core given another
     /// config keeps its connections and counts, so a reload loses nothing between snapshots.
     collector: Collector,
-    /// The core the collector counts for; another starts a new baseline.
-    source: Option<CoreSource>,
+    /// Whether the next task follows another core process, which starts a new baseline.
+    baseline: Baseline,
+}
+
+/// Whether the collector carries on with the next task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Baseline {
+    /// The same core, handed another config.
+    #[default]
+    Keep,
+    /// Another core process, whose counts start again: what the last one reported is no baseline
+    /// for them, even where they already passed it.
+    Reset,
 }
 
 impl Shared {
@@ -66,6 +77,17 @@ impl Shared {
         let ledger = self.ledger.as_ref()?;
         let history = self.history.get_or_insert_with(|| ledger.history()).clone();
         Some(ledger.report(history))
+    }
+
+    /// Turn to today, if a day ended, without waiting for a snapshot.
+    fn turn(&mut self) {
+        if let Some(ledger) = self.ledger.as_mut() {
+            let day = today();
+            if ledger.day() != day {
+                self.history = None;
+            }
+            ledger.turn(day);
+        }
     }
 
     /// Write the totals if they changed, logging a failure.
@@ -136,17 +158,17 @@ impl Tap {
         });
     }
 
-    /// Follow the core behind `client`, which `source` names. The totals are written first, so
-    /// that restarts, as when profiles change one after another, cannot keep putting off the
-    /// next write; another core than before starts from a new baseline.
-    pub(super) fn start(&mut self, client: &Client, replies: &CoreReplies, source: &CoreSource) {
+    /// Follow the core behind `client`. The totals are written first, so that restarts, as when
+    /// profiles change one after another, cannot keep putting off the next write. The counts go
+    /// on from the last snapshot unless [`Tap::replace_core`] said another process comes.
+    pub(super) fn start(&mut self, client: &Client, replies: &CoreReplies) {
         self.stop();
         {
             let mut shared = lock(&self.shared);
             shared.flush();
-            if shared.source.as_ref() != Some(source) {
+            if shared.baseline == Baseline::Reset {
                 shared.collector = Collector::default();
-                shared.source = Some(source.clone());
+                shared.baseline = Baseline::Keep;
             }
         }
         self.task = Some(tokio::spawn(run(
@@ -156,6 +178,20 @@ impl Tap {
             self.wanted.subscribe(),
             self.settings.subscribe(),
         )));
+    }
+
+    /// The core is about to be replaced by another process, as when it restarts or the settings
+    /// relaunch it: the next [`Tap::start`] counts from a new baseline. Marked rather than reset
+    /// now, as the task may still fold a snapshot of the old core until then.
+    pub(super) fn replace_core(&self) {
+        lock(&self.shared).baseline = Baseline::Reset;
+    }
+
+    /// Stop following the core, as when the session is given up, and write the totals. A later
+    /// [`Tap::start`] follows the next one.
+    pub(super) fn pause(&mut self) {
+        self.stop();
+        lock(&self.shared).flush();
     }
 
     fn stop(&mut self) {
@@ -182,6 +218,8 @@ impl Tap {
             None => Ledger::clear_files(&self.paths)?,
         }
         shared.history = Some(History::default());
+        // What the last snapshot showed is no baseline for after the clear.
+        shared.collector = Collector::default();
         Ok(shared.report())
     }
 }
@@ -235,6 +273,15 @@ async fn run(
                 if changed.is_err() {
                     return;
                 }
+                // A window that starts watching gets what is saved at once, whether or not the
+                // core answers; the next snapshot brings it up to date.
+                let report = match wanted.borrow().stats {
+                    Switch::On => lock(&shared).report(),
+                    Switch::Off => None,
+                };
+                if let Some(report) = report {
+                    let _ = replies.send(Event::Stats(Box::new(report)));
+                }
                 owed = Switch::On;
             }
             changed = settings.changed() => {
@@ -243,7 +290,9 @@ async fn run(
                 }
             }
             _ = flush.tick() => {
-                lock(&shared).flush();
+                let mut shared = lock(&shared);
+                shared.turn();
+                shared.flush();
                 continue;
             }
             item = next => {
@@ -276,6 +325,10 @@ async fn run(
         // keeping what was folded so far.
         let now = pace(*wanted.borrow(), *settings.borrow());
         if now != paced {
+            // Counting again after a pause: what moved during it is not counted.
+            if paced.is_none() {
+                lock(&shared).collector = Collector::default();
+            }
             paced = now;
             stream = paced.map(|every| Box::pin(client.connection_updates(every)));
         }
