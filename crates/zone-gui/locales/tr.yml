@@ -105,7 +105,7 @@ stats.dim_source: Cihaz
 stats.dim_proxy: Proxy
 stats.dim_rule: Kural
 stats.summary: "↓ %{download}  ↑ %{upload}  · %{count} bağlantı"
-stats.unattributed: "%{bytes}, tek tek görülemeyecek kadar kısa süren bağlantılardan geldi."
+stats.unattributed: "%{bytes}, hiçbir dökümde yer almıyor: iki anlık görüntü arasında açılıp kapatılan bağlantılar ve kapatılan bağlantıların son baytları."
 stats.unknown: Bilinmiyor
 stats.other: Diğer
 stats.empty: Bu aralıkta henüz trafik yok.

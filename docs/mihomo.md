@@ -25,6 +25,9 @@ Observed with mihomo 1.19.34:
   by attaching over HTTP with its secret: the app cannot write its config, so a profile is
   delivered as a payload. The module's `serviceMode` shares a config directory instead, so
   profiles survive a restart of the service.
+- mihomo's default `find-process-mode: strict` looks a program up only in rule mode, and only for
+  a rule that names one (`PROCESS-NAME`, `PROCESS-PATH`); `always` looks one up for every
+  connection, which the traffic statistics need. `off` never does.
 - `find-process-mode: always` names the program behind a connection to the mixed port without
   any privileges (`metadata.process`, `processPath`), but not always: a connection made right
   after the core started had none. `GET /configs` reports the mode.

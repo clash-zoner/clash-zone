@@ -8,7 +8,7 @@ use zone_core::{
     Switch, Tally,
 };
 
-use super::{Answers, FakeCore, ONE_EMPTY_SNAPSHOT, Reloads, Window, free_port, start};
+use super::{Answers, FakeCore, Reloads, Window, free_port, start};
 use crate::bridge::{Command, Event, Feed, stop::Lifecycle};
 
 /// A connection to `a.test` that grows, then closes, and one to `b.test` that opens in between.
@@ -161,8 +161,8 @@ async fn statistics_are_counted_and_written_while_the_window_watches() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn with_no_window_watching_the_statistics_follow_at_a_slower_pace() {
-    let core = core(ONE_EMPTY_SNAPSHOT).await;
+async fn with_no_window_watching_the_statistics_follow_at_a_slower_pace_and_are_written() {
+    let core = core(SNAPSHOTS).await;
     let (_home, paths) = home(&core, StatsSettings::default());
     let (worker, mut window) = start(&paths).await;
     let script = async {
@@ -176,12 +176,19 @@ async fn with_no_window_watching_the_statistics_follow_at_a_slower_pace() {
         })
         .await
         .expect("the statistics subscribe with no window watching");
+        // The stand-in sends its snapshots at once; folding them takes no time to speak of.
+        tokio::time::sleep(Duration::from_millis(500)).await;
         stop(&mut window).await;
     };
     let (finished, ()) = tokio::join!(worker, script);
+    let written = Ledger::open(&paths, today(), Keep::Month).report(Arc::default());
     assert_eq!(
-        (finished.is_ok(), tapped(&core),),
-        (true, vec!["/connections?interval=5000".to_owned()])
+        (finished.is_ok(), tapped(&core), written.today),
+        (
+            true,
+            vec!["/connections?interval=5000".to_owned()],
+            expected()
+        )
     );
 }
 
@@ -239,6 +246,14 @@ async fn with_statistics_off_the_connections_page_alone_subscribes() {
 async fn clearing_forgets_the_statistics_and_their_files() {
     let core = core(SNAPSHOTS).await;
     let (_home, paths) = home(&core, StatsSettings::default());
+    // A day written before, which the clear must delete from disk.
+    let yesterday = today().yesterday().unwrap();
+    std::fs::create_dir_all(paths.stats_dir()).unwrap();
+    std::fs::write(
+        paths.stats_dir().join(format!("{yesterday}.json")),
+        r#"{"version":1,"total":{"upload":1}}"#,
+    )
+    .unwrap();
     let (worker, mut window) = start(&paths).await;
     let script = async {
         window
@@ -264,9 +279,13 @@ async fn clearing_forgets_the_statistics_and_their_files() {
         stop(&mut window).await;
     };
     let (finished, ()) = tokio::join!(worker, script);
+    let files: Vec<_> = std::fs::read_dir(paths.stats_dir())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
     let left = Ledger::open(&paths, today(), Keep::Month).report(Arc::default());
     assert_eq!(
-        (finished.is_ok(), left.today, left.closed.len()),
-        (true, DayTotals::default(), 0)
+        (finished.is_ok(), files.len(), left.today, left.closed.len()),
+        (true, 0, DayTotals::default(), 0)
     );
 }

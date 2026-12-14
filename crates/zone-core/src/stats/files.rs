@@ -112,10 +112,19 @@ pub(super) fn history(dir: &Path, today: Day, keep: Keep) -> Vec<(Day, DayTotals
         .collect()
 }
 
-/// Delete every day's file.
+/// Delete every day's file. A directory that cannot be read is an error, so a clear never
+/// reports done while days are left.
 pub(super) fn remove_all(dir: &Path) -> Result<(), StatsError> {
-    days(dir)
+    let listing = match fs::read_dir(dir) {
+        Ok(listing) => listing,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    listing
+        .map(|entry| entry.map(|entry| entry.file_name()))
+        .collect::<io::Result<Vec<_>>>()?
         .into_iter()
+        .filter_map(|name| name.to_str()?.strip_suffix(".json")?.parse::<Day>().ok())
         .try_for_each(|day| fs::remove_file(path(dir, day)))
         .map_err(StatsError::from)
 }

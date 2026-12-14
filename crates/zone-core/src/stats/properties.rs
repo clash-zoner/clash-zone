@@ -157,19 +157,21 @@ proptest! {
         prop_assert_eq!(collector.fold(&snapshot, 2), Folded::default());
     }
 
-    /// A core that started again reports smaller totals and new connections: what it moved
-    /// since counts from zero, and the old connections are closed.
+    /// A core that started again reports a smaller total, upload or download, and new
+    /// connections: what it reports counts in full both ways, and the old connections are closed.
     #[test]
-    fn a_restarted_core_counts_from_zero(lives in vec(life(), 1..6), after in vec(life(), 0..6)) {
+    fn a_restarted_core_counts_from_zero(
+        lives in vec(life(), 1..6),
+        upload in 0..20_000_u64,
+        download in 0..20_000_u64,
+    ) {
         let before = snapshot(&lives, STEPS - 1);
+        prop_assume!(upload < before.upload_total || download < before.download_total);
         let restarted = Connections {
+            upload_total: upload,
+            download_total: download,
             connections: Vec::new(),
-            ..snapshot(&after, 0)
-        };
-        let restarted = Connections {
-            upload_total: restarted.upload_total.min(before.upload_total.saturating_sub(1)),
-            download_total: restarted.download_total.min(before.download_total.saturating_sub(1)),
-            ..restarted
+            memory: 0,
         };
         let mut collector = Collector::default();
         collector.fold(&before, 0);
@@ -181,14 +183,8 @@ proptest! {
             ),
             (
                 Tally {
-                    upload: match restarted.upload_total < before.upload_total {
-                        true => restarted.upload_total,
-                        false => 0,
-                    },
-                    download: match restarted.download_total < before.download_total {
-                        true => restarted.download_total,
-                        false => 0,
-                    },
+                    upload,
+                    download,
                     connections: 0,
                 },
                 ids(&before),

@@ -119,8 +119,11 @@ impl Worker {
                 self.publish_session();
                 self.refresh_all(&RUNNING_CONFIG).await;
                 if let Some(session) = &self.session {
-                    self.feeds
-                        .restart_all(session.client(), &self.core.replies());
+                    self.feeds.restart_all(
+                        session.client(),
+                        &self.core.replies(),
+                        &session.settings().core.source,
+                    );
                 }
                 Ok(())
             }

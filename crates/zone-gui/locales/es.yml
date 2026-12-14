@@ -105,7 +105,7 @@ stats.dim_source: Dispositivo
 stats.dim_proxy: Proxy
 stats.dim_rule: Regla
 stats.summary: "↓ %{download}  ↑ %{upload}  · Conexiones: %{count}"
-stats.unattributed: "%{bytes} provienen de conexiones demasiado breves para verse una por una."
+stats.unattributed: "%{bytes} no están desglosados: conexiones que se abrieron y se cerraron entre dos instantáneas, y los últimos bytes de las conexiones que se cerraron."
 stats.unknown: Desconocido
 stats.other: Otros
 stats.empty: Aún no hay tráfico en este periodo.

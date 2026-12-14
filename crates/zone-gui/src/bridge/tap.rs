@@ -21,8 +21,8 @@ use futures_util::StreamExt as _;
 use mihomo_client::{Client, Connections};
 use tokio::{sync::watch, task::JoinHandle};
 use zone_core::{
-    AppPaths, Collector, Day, History, Ledger, Report, StatsError, StatsSettings, Switch, Tally,
-    Tallying,
+    AppPaths, Collector, CoreSource, Day, History, Ledger, Report, StatsError, StatsSettings,
+    Switch, Tally, Tallying,
 };
 
 use super::{
@@ -44,13 +44,20 @@ struct Wanted {
     stats: Switch,
 }
 
-/// The ledger and the days before today, once read; shared by the worker and the task.
+/// What the task and the worker share: the ledger, the days before today once read, and what was
+/// folded so far.
 #[derive(Debug, Default)]
 struct Shared {
-    /// `None` until the settings are known: opening it deletes the days they do not keep.
+    /// `None` until the settings are known, since opening it deletes the days they do not keep,
+    /// and again once the tap has finished.
     ledger: Option<Ledger>,
     /// `None` until read, and again once a day ended.
     history: Option<History>,
+    /// What the snapshots so far add up to. It outlives a task: the same core given another
+    /// config keeps its connections and counts, so a reload loses nothing between snapshots.
+    collector: Collector,
+    /// The core the collector counts for; another starts a new baseline.
+    source: Option<CoreSource>,
 }
 
 impl Shared {
@@ -59,6 +66,15 @@ impl Shared {
         let ledger = self.ledger.as_ref()?;
         let history = self.history.get_or_insert_with(|| ledger.history()).clone();
         Some(ledger.report(history))
+    }
+
+    /// Write the totals if they changed, logging a failure.
+    fn flush(&mut self) {
+        if let Some(ledger) = self.ledger.as_mut()
+            && let Err(error) = ledger.flush()
+        {
+            tracing::warn!(%error, "could not write the traffic totals");
+        }
     }
 }
 
@@ -120,9 +136,19 @@ impl Tap {
         });
     }
 
-    /// Follow the core behind `client`, from a new baseline.
-    pub(super) fn start(&mut self, client: &Client, replies: &CoreReplies) {
+    /// Follow the core behind `client`, which `source` names. The totals are written first, so
+    /// that restarts, as when profiles change one after another, cannot keep putting off the
+    /// next write; another core than before starts from a new baseline.
+    pub(super) fn start(&mut self, client: &Client, replies: &CoreReplies, source: &CoreSource) {
         self.stop();
+        {
+            let mut shared = lock(&self.shared);
+            shared.flush();
+            if shared.source.as_ref() != Some(source) {
+                shared.collector = Collector::default();
+                shared.source = Some(source.clone());
+            }
+        }
         self.task = Some(tokio::spawn(run(
             client.clone(),
             replies.clone(),
@@ -138,28 +164,25 @@ impl Tap {
         }
     }
 
-    /// Stop following the core and write the totals, without waiting on anything.
+    /// Stop following the core and write the totals, without waiting on anything. The ledger is
+    /// taken out first, so a snapshot the aborted task still holds cannot count after the write.
     pub(super) fn finish(&mut self) {
         self.stop();
-        if let Some(ledger) = lock(&self.shared).ledger.as_mut()
-            && let Err(error) = ledger.flush()
-        {
-            tracing::warn!(%error, "could not write the traffic totals");
-        }
+        let mut shared = lock(&self.shared);
+        shared.flush();
+        shared.ledger = None;
     }
 
-    /// Forget every day's totals and the closed connections. The report as it now stands, for a
-    /// window that watches the statistics.
+    /// Forget every day's totals and the closed connections, also before the settings are known,
+    /// as when the core did not start. The report as it now stands, for the window.
     pub(super) fn clear(&self) -> Result<Option<Report>, StatsError> {
         let mut shared = lock(&self.shared);
-        if let Some(ledger) = shared.ledger.as_mut() {
-            ledger.clear()?;
+        match shared.ledger.as_mut() {
+            Some(ledger) => ledger.clear()?,
+            None => Ledger::clear_files(&self.paths)?,
         }
         shared.history = Some(History::default());
-        Ok(match self.wanted.borrow().stats {
-            Switch::On => shared.report(),
-            Switch::Off => None,
-        })
+        Ok(shared.report())
     }
 }
 
@@ -194,7 +217,6 @@ async fn run(
     mut wanted: watch::Receiver<Wanted>,
     mut settings: watch::Receiver<StatsSettings>,
 ) {
-    let mut collector = Collector::default();
     let mut flush = tokio::time::interval(FLUSH_EVERY);
     flush.reset();
     let mut paced = pace(*wanted.borrow_and_update(), *settings.borrow_and_update());
@@ -221,11 +243,7 @@ async fn run(
                 }
             }
             _ = flush.tick() => {
-                if let Some(ledger) = lock(&shared).ledger.as_mut()
-                    && let Err(error) = ledger.flush()
-                {
-                    tracing::warn!(%error, "could not write the traffic totals");
-                }
+                lock(&shared).flush();
                 continue;
             }
             item = next => {
@@ -236,7 +254,7 @@ async fn run(
                 };
                 match item {
                     Some(Ok(snapshot)) => {
-                        owed = take(&shared, &mut collector, &replies, snapshot, watching, tallying, owed);
+                        owed = take(&shared, &replies, snapshot, watching, tallying, owed);
                     }
                     Some(Err(_)) => {
                         [(watching.connections, Feed::Connections), (watching.stats, Feed::Stats)]
@@ -245,6 +263,8 @@ async fn run(
                             .for_each(|(_, feed)| {
                                 let _ = replies.send(Event::FeedLost(feed));
                             });
+                        // The next snapshot tells the window the feed is back, changed or not.
+                        owed = Switch::On;
                     }
                     // The stream reconnects for good; it ends only with the task.
                     None => return,
@@ -266,18 +286,20 @@ async fn run(
 /// statistics are still owed to the window.
 fn take(
     shared: &Mutex<Shared>,
-    collector: &mut Collector,
     replies: &CoreReplies,
     snapshot: Connections,
     watching: Wanted,
     tallying: Tallying,
     owed: Switch,
 ) -> Switch {
-    let folded = collector.fold(&snapshot, jiff::Timestamp::now().as_second());
-    let moved =
-        folded.total != Tally::default() || !folded.moved.is_empty() || !folded.closed.is_empty();
     let report = {
         let mut shared = lock(shared);
+        let folded = shared
+            .collector
+            .fold(&snapshot, jiff::Timestamp::now().as_second());
+        let moved = folded.total != Tally::default()
+            || !folded.moved.is_empty()
+            || !folded.closed.is_empty();
         let day = today();
         let Some(ledger) = shared.ledger.as_mut() else {
             return owed;

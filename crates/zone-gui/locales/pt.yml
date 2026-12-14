@@ -105,7 +105,7 @@ stats.dim_source: Dispositivo
 stats.dim_proxy: Proxy
 stats.dim_rule: Regra
 stats.summary: "↓ %{download}  ↑ %{upload}  · %{count} conexões"
-stats.unattributed: "%{bytes} vieram de conexões curtas demais para serem vistas uma a uma."
+stats.unattributed: "%{bytes} não estão detalhados: conexões que foram abertas e fechadas entre dois instantâneos, e os últimos bytes das conexões que foram fechadas."
 stats.unknown: Desconhecido
 stats.other: Outros
 stats.empty: Ainda não há tráfego neste período.

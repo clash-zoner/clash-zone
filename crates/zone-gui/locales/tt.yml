@@ -105,7 +105,7 @@ stats.dim_source: Җайланма
 stats.dim_proxy: Прокси
 stats.dim_rule: Кагыйдә
 stats.summary: "↓ %{download}  ↑ %{upload}  · %{count} тоташу"
-stats.unattributed: "%{bytes} һәрберсен аерым күреп булмаслык кыска тоташулардан килгән."
+stats.unattributed: "%{bytes} аерым күрсәтелми: ике снимок арасында ачылып ябылган тоташулар һәм ябылган тоташуларның соңгы байтлары."
 stats.unknown: Билгесез
 stats.other: Башкалар
 stats.empty: Бу вакыт аралыгында трафик әлегә юк.

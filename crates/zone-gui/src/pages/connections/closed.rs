@@ -52,7 +52,7 @@ impl Closed {
             |view, table, event: &TableEvent, window, cx| match event {
                 TableEvent::DoubleClickedRow(row_ix) => {
                     if let Some(id) = table.read(cx).delegate().id_at(*row_ix) {
-                        detail::open(view, &id, window, cx);
+                        detail::open(view, &id, Mode::Closed, window, cx);
                     }
                 }
                 TableEvent::ColumnWidthsChanged(widths) => table.update(cx, |table, _| {

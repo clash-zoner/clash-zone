@@ -241,29 +241,57 @@ fn cases() -> ProptestConfig {
 proptest! {
     #![proptest_config(cases())]
 
-    /// However many hosts a day sees, each breakdown names at most twice the kept keys, and
-    /// what it names plus its `other` is what moved.
+    /// However many keys a day sees, every breakdown adds up to what moved, compacted or not, and
+    /// the day as written names at most BREAKDOWN_KEYS keys in each.
     #[test]
-    fn a_breakdown_stays_small_and_loses_nothing(
-        moves in vec((0..1000_usize, 0..100_u64, 0..100_u64), 0..1200),
+    fn every_breakdown_adds_up_and_a_written_day_stays_small(
+        moves in vec(([0..1000_usize, 0..1000, 0..50, 0..5, 0..30], 0..100_u64, 0..100_u64), 0..1200),
     ) {
         let home = tempfile::tempdir().unwrap();
         let paths = AppPaths::at(home.path());
         let today = date(2026, 12, 14);
         let mut ledger = Ledger::open(&paths, today, Keep::Month);
-        moves.iter().for_each(|(host, upload, download)| {
+        moves.iter().for_each(|([process, host, source, proxy, rule], upload, download)| {
+            let bytes = tally(*upload, *download, 1);
             ledger.record(
                 today,
-                folded(&[(&format!("h{host}"), tally(*upload, *download, 1))], Tally::default()),
+                Folded {
+                    total: bytes,
+                    moved: vec![Moved {
+                        keys: Keys {
+                            process: format!("p{process}"),
+                            host: format!("h{host}"),
+                            source: format!("s{source}"),
+                            proxy: format!("x{proxy}"),
+                            rule: format!("r{rule}"),
+                        },
+                        bytes,
+                    }],
+                    closed: Vec::new(),
+                },
                 Tallying::On,
             )
         });
-        let hosts = ledger.report(Arc::default()).today.host;
-        let named = hosts.rows.values().fold(hosts.other, |sum, tally| sum.plus(*tally));
         let moved = moves
             .iter()
             .fold(Tally::default(), |sum, (_, upload, download)| sum.plus(tally(*upload, *download, 1)));
-        prop_assert_eq!((hosts.rows.len() < 2 * BREAKDOWN_KEYS, named), (true, moved));
+        let sums = |totals: &DayTotals| {
+            Dimension::ALL.map(|dimension| {
+                let breakdown = totals.breakdown(dimension);
+                breakdown.rows.values().fold(breakdown.other, |sum, tally| sum.plus(*tally))
+            })
+        };
+        let kept = ledger.report(Arc::default()).today;
+        ledger.flush().unwrap();
+        let written = Ledger::open(&paths, today, Keep::Month).report(Arc::default()).today;
+        prop_assert_eq!(
+            (
+                sums(&kept),
+                sums(&written),
+                Dimension::ALL.iter().all(|dimension| written.breakdown(*dimension).rows.len() <= BREAKDOWN_KEYS),
+            ),
+            ([moved; 5], [moved; 5], true)
+        );
     }
 
     /// The rows, `other` and what no connection showed add up to the total, over any range of

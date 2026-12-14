@@ -22,22 +22,25 @@ pub struct Breakdown {
 }
 
 impl Breakdown {
-    /// Count `bytes` for `key`. A breakdown that grew to twice [`BREAKDOWN_KEYS`] keeps the
-    /// busiest of them and adds up the rest in `other`, so that one with many hosts stays small;
-    /// a key dropped and seen again starts from zero.
+    /// Count `bytes` for `key`. A breakdown that grew to twice [`BREAKDOWN_KEYS`] is compacted,
+    /// so that one with many hosts stays small; a key dropped and seen again starts from zero.
     fn add(&mut self, key: &str, bytes: Tally) {
         let entry = self.rows.entry(key.to_owned()).or_default();
         *entry = entry.plus(bytes);
         if self.rows.len() >= 2 * BREAKDOWN_KEYS {
-            let mut rows: Vec<(String, Tally)> =
-                std::mem::take(&mut self.rows).into_iter().collect();
-            rows.sort_by_key(|(_, tally)| Reverse(tally.upload.saturating_add(tally.download)));
-            let rest = rows.split_off(BREAKDOWN_KEYS);
-            self.other = rest
-                .into_iter()
-                .fold(self.other, |other, (_, tally)| other.plus(tally));
-            self.rows = rows.into_iter().collect();
+            self.compact();
         }
+    }
+
+    /// Keep the [`BREAKDOWN_KEYS`] busiest keys and add up the rest in `other`.
+    fn compact(&mut self) {
+        let mut rows: Vec<(String, Tally)> = std::mem::take(&mut self.rows).into_iter().collect();
+        rows.sort_by_key(|(_, tally)| Reverse(tally.upload.saturating_add(tally.download)));
+        let rest = rows.split_off(BREAKDOWN_KEYS.min(rows.len()));
+        self.other = rest
+            .into_iter()
+            .fold(self.other, |other, (_, tally)| other.plus(tally));
+        self.rows = rows.into_iter().collect();
     }
 }
 
@@ -167,6 +170,16 @@ impl Ledger {
         match self.written {
             Written::Yes => Ok(()),
             Written::No => {
+                // A day on disk names at most BREAKDOWN_KEYS keys in each breakdown.
+                [
+                    &mut self.totals.process,
+                    &mut self.totals.host,
+                    &mut self.totals.source,
+                    &mut self.totals.proxy,
+                    &mut self.totals.rule,
+                ]
+                .into_iter()
+                .for_each(Breakdown::compact);
                 files::write(&self.dir, self.day, &self.totals)?;
                 self.written = Written::Yes;
                 Ok(())
@@ -180,6 +193,11 @@ impl Ledger {
         self.closed.clear();
         self.written = Written::Yes;
         files::remove_all(&self.dir)
+    }
+
+    /// Delete every day's file of `paths`, with no ledger open, as before the settings are known.
+    pub fn clear_files(paths: &AppPaths) -> Result<(), StatsError> {
+        files::remove_all(&paths.stats_dir())
     }
 
     /// Keep the days of `keep` from now on, deleting older ones.

@@ -105,7 +105,7 @@ stats.dim_source: دستگاه
 stats.dim_proxy: پروکسی
 stats.dim_rule: قانون
 stats.summary: "↓ %{download}  ↑ %{upload}  · %{count} اتصال"
-stats.unattributed: "%{bytes} از اتصال‌هایی است که برای ثبت جداگانه بیش از حد کوتاه بودند."
+stats.unattributed: "%{bytes} در هیچ تفکیکی نیامده است: اتصال‌هایی که بین دو نمای لحظه‌ای باز و بسته شدند، و آخرین بایت‌های اتصال‌هایی که بسته شدند."
 stats.unknown: نامشخص
 stats.other: سایر
 stats.empty: هنوز ترافیکی در این بازه وجود ندارد.

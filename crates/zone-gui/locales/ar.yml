@@ -105,7 +105,7 @@ stats.dim_source: الجهاز
 stats.dim_proxy: الوكيل
 stats.dim_rule: القاعدة
 stats.summary: "↓ %{download}  ↑ %{upload}  · الاتصالات: %{count}"
-stats.unattributed: "%{bytes} مصدرها اتصالات قصيرة جدًا لا يمكن رصدها كلًّا على حدة."
+stats.unattributed: "%{bytes} غير مدرجة في أي تفصيل: اتصالات فُتحت وأُغلقت بين لقطتين، وآخر ما نُقل عبر الاتصالات التي أُغلقت."
 stats.unknown: غير معروف
 stats.other: أخرى
 stats.empty: لا توجد حركة مرور في هذه الفترة بعد.

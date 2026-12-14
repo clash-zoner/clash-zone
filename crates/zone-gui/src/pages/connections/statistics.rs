@@ -6,11 +6,11 @@ use gpui_kit::{
     base::TestSupportExt as _,
     component::{
         ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _, button::Button,
-        scroll::ScrollableElement as _,
+        progress::Progress, scroll::ScrollableElement as _,
     },
     div,
     prelude::*,
-    px, relative,
+    px,
 };
 use rust_i18n::t;
 use zone_core::{Dimension, Range, Ranked, Tally};
@@ -152,7 +152,7 @@ fn list(ranked: &Ranked, cx: &Context<AppView>) -> AnyElement {
             };
             (key, *tally)
         })
-        .chain((bytes(ranked.other) > 0).then(|| (t!("stats.other").into(), ranked.other)))
+        .chain((ranked.other != Tally::default()).then(|| (t!("stats.other").into(), ranked.other)))
         .collect();
     let busiest = rows
         .iter()
@@ -160,8 +160,10 @@ fn list(ranked: &Ranked, cx: &Context<AppView>) -> AnyElement {
         .max()
         .unwrap_or(1)
         .max(1);
-    let body = match rows.is_empty() {
-        true => vec![
+    // With nothing listed but traffic counted, the line on unattributed bytes says it all.
+    let body = match (rows.is_empty(), ranked.total == Tally::default()) {
+        (true, false) => Vec::new(),
+        (true, true) => vec![
             div()
                 .id("stats-empty")
                 .test_support()
@@ -174,7 +176,7 @@ fn list(ranked: &Ranked, cx: &Context<AppView>) -> AnyElement {
         ],
         // Each row has an id of its own, so the observed one inside has a path of its own: tests read
         // the rows by the same id, one per row.
-        false => rows
+        (false, _) => rows
             .into_iter()
             .enumerate()
             .map(|(index, (key, tally))| {
@@ -184,9 +186,10 @@ fn list(ranked: &Ranked, cx: &Context<AppView>) -> AnyElement {
                     .test_support()
                     .accessibility_id("stats-row")
                     .aria_label(SharedString::from(format!(
-                        "{key} ↓ {} ↑ {} · {}",
+                        "{key} ↓ {} ↑ {} Σ {} · {}",
                         format::bytes(tally.download),
                         format::bytes(tally.upload),
+                        format::bytes(bytes(tally)),
                         tally.connections
                     )))
                     .h_flex()
@@ -207,18 +210,9 @@ fn list(ranked: &Ranked, cx: &Context<AppView>) -> AnyElement {
                             .child(key),
                     )
                     .child(
-                        div()
-                            .w(px(120.))
-                            .h(px(6.))
-                            .rounded_full()
-                            .bg(cx.theme().muted)
-                            .child(
-                                div()
-                                    .h_full()
-                                    .w(relative(share))
-                                    .rounded_full()
-                                    .bg(cx.theme().primary),
-                            ),
+                        Progress::new(SharedString::from(format!("stats-share-{index}")))
+                            .value(share * 100.)
+                            .w(px(120.)),
                     )
                     .child(
                         div()
@@ -231,6 +225,13 @@ fn list(ranked: &Ranked, cx: &Context<AppView>) -> AnyElement {
                             .w(px(90.))
                             .text_right()
                             .child(format!("↑ {}", format::bytes(tally.upload))),
+                    )
+                    .child(
+                        div()
+                            .w(px(90.))
+                            .text_right()
+                            .font_medium()
+                            .child(format!("Σ {}", format::bytes(bytes(tally)))),
                     )
                     .child(
                         div()

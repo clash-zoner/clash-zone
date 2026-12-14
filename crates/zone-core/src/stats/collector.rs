@@ -8,8 +8,8 @@ use super::{Closed, Folded, Keys, Moved, Tally};
 ///
 /// The first snapshot is only a baseline: what a core moved before the app saw it is not counted,
 /// as when the app attaches to a core that has run for days. After it, a connection not seen
-/// before counts all its bytes. A count that went backwards means the core started again and
-/// counts from zero; it is taken from zero here too.
+/// before counts all its bytes. A total that went backwards, upload or download, means the core
+/// started again and counts both from zero; they are taken from zero here too.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Collector {
     /// The connections of the last snapshot, by id.
@@ -62,10 +62,16 @@ impl Collector {
                     })
                     .collect();
                 closed.sort_by(|a, b| a.connection.id.cmp(&b.connection.id));
+                // Either total going backwards is a core that started again: both count from zero.
+                let (upload, download) =
+                    match snapshot.upload_total < upload || snapshot.download_total < download {
+                        true => (0, 0),
+                        false => (upload, download),
+                    };
                 Folded {
                     total: Tally {
-                        upload: since(upload, snapshot.upload_total),
-                        download: since(download, snapshot.download_total),
+                        upload: snapshot.upload_total - upload,
+                        download: snapshot.download_total - download,
                         connections: moved.iter().map(|moved| moved.bytes.connections).sum(),
                     },
                     moved,

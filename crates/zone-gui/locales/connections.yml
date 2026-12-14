@@ -168,8 +168,8 @@ stats.summary:
   en: "↓ %{download}  ↑ %{upload}  · %{count} connections"
   zh-CN: "↓ %{download}  ↑ %{upload}  · %{count} 个连接"
 stats.unattributed:
-  en: "%{bytes} came from connections too short to be seen one by one."
-  zh-CN: "%{bytes} 来自过短而无法逐一记录的连接。"
+  en: "%{bytes} is not broken down: connections that opened and closed between two snapshots, and the last bytes of those that closed."
+  zh-CN: "%{bytes} 未计入分项：在两次快照之间打开又关闭的连接，以及已关闭连接最后的流量。"
 stats.unknown:
   en: Unknown
   zh-CN: 未知

@@ -93,13 +93,7 @@ pub fn build(
                     false => format!("{}:{}", metadata.destination_ip, metadata.destination_port),
                 },
             };
-            let chains = connection
-                .chains
-                .iter()
-                .rev()
-                .map(String::as_str)
-                .collect::<Vec<_>>()
-                .join(" → ");
+            let chains = connection.chain_label();
             let rule = connection.rule_label();
             let wanted = [&host, &metadata.process, &chains, &rule]
                 .into_iter()

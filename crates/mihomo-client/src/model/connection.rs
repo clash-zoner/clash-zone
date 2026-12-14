@@ -39,6 +39,16 @@ pub struct Connection {
 }
 
 impl Connection {
+    /// The chain from the matched group out to the node the connection leaves by: `Proxy → hk-01`.
+    pub fn chain_label(&self) -> String {
+        self.chains
+            .iter()
+            .rev()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(" → ")
+    }
+
     /// The rule that matched, with its payload where it has one: `DOMAIN-SUFFIX(example.com)`.
     pub fn rule_label(&self) -> String {
         match self.rule_payload.is_empty() {

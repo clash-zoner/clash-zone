@@ -180,9 +180,10 @@ fn report() -> Event {
 
 fn row(name: &str, tally: Tally) -> String {
     format!(
-        "{name} ↓ {} ↑ {} · {}",
+        "{name} ↓ {} ↑ {} Σ {} · {}",
         bytes(tally.download),
         bytes(tally.upload),
+        bytes(tally.upload + tally.download),
         tally.connections
     )
 }
@@ -221,7 +222,8 @@ fn statistics_rank_hosts_and_say_what_no_connection_showed(cx: &mut TestAppConte
                 bytes(130)
             )],
             vec![format!(
-                "{} came from connections too short to be seen one by one.",
+                "{} is not broken down: connections that opened and closed between two snapshots, \
+                 and the last bytes of those that closed.",
                 bytes(70)
             )],
             false,
@@ -267,5 +269,26 @@ fn the_tab_says_when_statistics_are_off(cx: &mut TestAppContext) {
     assert_eq!(
         labels(&mut ui, "stats-off"),
         ["Traffic statistics are off. Turn them on in Settings → Data."]
+    );
+}
+
+/// Traffic that no connection showed is not "no traffic": the list is left empty, and the line on
+/// it says what moved.
+#[gpui_kit::test]
+fn a_range_with_only_unattributed_traffic_is_not_called_empty(cx: &mut TestAppContext) {
+    let mut ui = on_statistics(cx);
+    ui.receive(Event::Stats(Box::new(Report {
+        day: jiff::civil::date(2026, 12, 14),
+        today: day(&[], tally(30, 40, 0)),
+        history: Arc::default(),
+        closed: Vec::new(),
+    })));
+    assert_eq!(
+        (
+            ui.try_find("stats-empty").is_some(),
+            ui.try_find("stats-unattributed").is_some(),
+            labels(&mut ui, "stats-row"),
+        ),
+        (false, true, Vec::<String>::new())
     );
 }

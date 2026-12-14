@@ -105,7 +105,7 @@ stats.dim_source: 裝置
 stats.dim_proxy: 代理
 stats.dim_rule: 規則
 stats.summary: "↓ %{download}  ↑ %{upload}  · %{count} 個連線"
-stats.unattributed: "%{bytes} 來自過短而無法逐一記錄的連線。"
+stats.unattributed: "%{bytes} 未計入分項：在兩次快照之間開啟又關閉的連線，以及已關閉連線最後的流量。"
 stats.unknown: 未知
 stats.other: 其他
 stats.empty: 此時間範圍內尚無流量。

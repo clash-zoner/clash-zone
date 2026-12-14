@@ -16,24 +16,30 @@ use rust_i18n::t;
 use super::{rows, table::Mode};
 use crate::{app::AppView, bridge::Command, format};
 
-/// Open the sheet for the connection with this id: as it is in the latest snapshot while it is open,
-/// which it can be closed from, else as it was last seen before it closed. Nothing happens for one
-/// that is in neither.
-pub fn open(view: &mut AppView, id: &str, window: &mut Window, cx: &mut Context<AppView>) {
+/// Open the sheet for the connection with this id, from the table of `mode`: an open one as it is
+/// in the latest snapshot, which it can be closed from, or a closed one as it was last seen. Nothing
+/// happens for one that table no longer has.
+pub fn open(
+    view: &mut AppView,
+    id: &str,
+    mode: Mode,
+    window: &mut Window,
+    cx: &mut Context<AppView>,
+) {
     let store = view.store.read(cx);
-    let live = store
-        .connections
-        .as_ref()
-        .and_then(|snapshot| rows::find(snapshot, id))
-        .map(|connection| (connection.clone(), Mode::Live));
-    let Some((connection, mode)) = live.or_else(|| {
-        store
+    let found = match mode {
+        Mode::Live => store
+            .connections
+            .as_ref()
+            .and_then(|snapshot| rows::find(snapshot, id)),
+        Mode::Closed => store
             .stats
             .iter()
             .flat_map(|report| &report.closed)
             .find(|closed| closed.connection.id == id)
-            .map(|closed| (closed.connection.clone(), Mode::Closed))
-    }) else {
+            .map(|closed| &closed.connection),
+    };
+    let Some(connection) = found.cloned() else {
         return;
     };
     let commands = view.commands.clone();
@@ -54,16 +60,7 @@ pub fn open(view: &mut AppView, id: &str, window: &mut Window, cx: &mut Context<
             ("dns_mode", metadata.dns_mode.clone()),
             ("rule", connection.rule.clone()),
             ("payload", connection.rule_payload.clone()),
-            (
-                "chains",
-                connection
-                    .chains
-                    .iter()
-                    .rev()
-                    .map(String::as_str)
-                    .collect::<Vec<_>>()
-                    .join(" → "),
-            ),
+            ("chains", connection.chain_label()),
             (
                 "start",
                 connection

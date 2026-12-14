@@ -105,7 +105,7 @@ stats.dim_source: Устройство
 stats.dim_proxy: Прокси
 stats.dim_rule: Правило
 stats.summary: "↓ %{download}  ↑ %{upload}  · Соединений: %{count}"
-stats.unattributed: "%{bytes} пришлось на соединения, слишком короткие, чтобы увидеть их по отдельности."
+stats.unattributed: "%{bytes} не входят в разбивку: соединения, которые открылись и закрылись между двумя снимками, и последние байты соединений, которые закрылись."
 stats.unknown: Неизвестно
 stats.other: Прочее
 stats.empty: За этот период трафика пока нет.

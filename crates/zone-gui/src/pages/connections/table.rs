@@ -238,13 +238,14 @@ impl TableDelegate for ConnectionsTable {
                     .child(label.clone())
             })
         };
-        let (details_owner, close_owner) = (self.owner.clone(), self.owner.clone());
+        let (details_owner, close_owner, mode) =
+            (self.owner.clone(), self.owner.clone(), self.mode);
         let (details_id, close_id) = (connection.clone(), connection);
         let menu = menu.item(
             entry("connection-menu-details", t!("connections.details").into()).on_click(
                 move |_, window, cx| {
                     _ = details_owner.update(cx, |view, cx| {
-                        super::detail::open(view, &details_id, window, cx);
+                        super::detail::open(view, &details_id, mode, window, cx);
                     });
                 },
             ),

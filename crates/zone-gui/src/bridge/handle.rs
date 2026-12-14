@@ -437,8 +437,11 @@ impl Worker {
             self.send(profiles_event(session));
             self.send(Event::SystemProxy(session.system_proxy()));
             self.tray.update(session, self.reported.as_ref());
-            self.feeds
-                .restart_all(session.client(), &self.core.replies());
+            self.feeds.restart_all(
+                session.client(),
+                &self.core.replies(),
+                &session.settings().core.source,
+            );
         }
         self.refresh_all(&RUNNING_CONFIG).await;
     }
@@ -449,8 +452,11 @@ impl Worker {
         self.resubscribe();
         self.publish_session();
         if let Some(session) = &self.session {
-            self.feeds
-                .restart_all(session.client(), &self.core.replies());
+            self.feeds.restart_all(
+                session.client(),
+                &self.core.replies(),
+                &session.settings().core.source,
+            );
         }
         self.refresh_all(&RUNNING_CONFIG).await;
     }

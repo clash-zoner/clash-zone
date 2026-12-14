@@ -105,7 +105,7 @@ stats.dim_source: デバイス
 stats.dim_proxy: プロキシ
 stats.dim_rule: ルール
 stats.summary: "↓ %{download}  ↑ %{upload}  · %{count} 件の接続"
-stats.unattributed: "%{bytes} は、短すぎて個別に確認できなかった接続によるものです。"
+stats.unattributed: "%{bytes} は内訳に含まれません。2 回のスナップショットの間に開始して切断された接続と、切断された接続の最後の分です。"
 stats.unknown: 不明
 stats.other: その他
 stats.empty: この期間のトラフィックはまだありません。
