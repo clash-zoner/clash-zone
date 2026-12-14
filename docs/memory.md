@@ -46,3 +46,23 @@ GPUI's wgpu loads every installed Vulkan driver while it looks for an adapter. O
 Mesa installs them all, limiting the loader to the GPU's own driver (`VK_DRIVER_FILES` pointing at
 the matching ICD) saved 4–8 MB RSS in two runs. The app does not set it: the right file depends on
 the machine.
+
+## Traffic statistics
+
+Statistics, on by default, keep a subscription to the core's connections while the window is
+closed, one snapshot every five seconds, and set `find-process-mode: always`. Measured with the
+debug build under Xvfb and software Vulkan, Home open, 200 connections held open through the
+mixed port, one 20-second `memcmp` run each, the app and the core apart:
+
+| | app PSS | core PSS (median / peak) | core CPU | core wakeups |
+|---|---|---|---|---|
+| before statistics (`main`) | 161.6 MB | 26.7 / 26.8 MB | 0.5% | 470/s |
+| statistics on | 163.9 MB | 37.6 / 50.9 MB | 0.7% | 592/s |
+| statistics off | 163.6 MB | 26.8 / 26.8 MB | 0.5% | 518/s |
+
+- The app itself costs about 2 MB more, with no change in CPU or wakeups.
+- The core holds about 11 MB more, 24 MB at its peak, and uses a little more CPU. The connections
+  opened before the run, so this is most likely the core building the snapshots rather than
+  looking up programs; that was not measured apart.
+- With no connections, the app and core together measured the same before and after.
+- These are debug-build figures for comparing the two, not the release figures above.
