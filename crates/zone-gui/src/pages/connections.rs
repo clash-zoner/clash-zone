@@ -403,7 +403,12 @@ pub fn render(
             })
         }))
         .on_click(cx.listener(|view, index: &usize, _, cx| {
-            let Some(tab) = TABS.get(*index).copied() else {
+            // The tab shown, clicked again, changes nothing: its speeds go on.
+            let Some(tab) = TABS
+                .get(*index)
+                .copied()
+                .filter(|tab| *tab != view.store.read(cx).connections_tab)
+            else {
                 return;
             };
             let received = view.store.read(cx).connections_received;

@@ -609,9 +609,10 @@ async fn answer(
             let from = sent
                 .load(std::sync::atomic::Ordering::SeqCst)
                 .saturating_sub(1);
-            // The supervisor's hourly subscription of an attached core only watches the core is
-            // there: it gets what the core has now and moves the script on for no one.
-            let watching_only = target.ends_with("interval=3600000");
+            // The script is played to the live subscription, a second apart, which the tests that
+            // script snapshots watch: any other, as the tap's background one before the watch or the
+            // supervisor's hourly one, gets what the core has now and moves the script on for no one.
+            let watching_only = !target.ends_with("interval=1000");
             for (index, snapshot) in answers.snapshots.iter().enumerate().skip(from) {
                 let _ = socket.send(Message::text(*snapshot)).await;
                 match watching_only {

@@ -144,6 +144,8 @@ impl Tap {
             let shared = &mut *guard;
             match shared.ledger.as_mut() {
                 Some(ledger) if self.settings.borrow().keep != settings.keep => {
+                    // Today first, under the days kept so far, as no task may have turned it.
+                    ledger.turn(today());
                     ledger.keep(settings.keep);
                     shared.history = None;
                 }
