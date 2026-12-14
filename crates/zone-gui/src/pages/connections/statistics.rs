@@ -15,7 +15,7 @@ use gpui_kit::{
     px,
 };
 use rust_i18n::t;
-use zone_core::{Dimension, Range, Ranked, Tally};
+use zone_core::{Dimension, Keep, Range, Ranked, Tally};
 
 use crate::{app::AppView, bridge::Feed, format, store::Store};
 
@@ -51,19 +51,32 @@ fn bytes(tally: Tally) -> u64 {
 }
 
 pub fn render(shown: View, store: &Store, cx: &Context<AppView>) -> AnyElement {
+    // A range longer than the days kept would show those days alone: it is left out, and one
+    // picked before the retention was shortened shows as the longest that is kept.
+    let kept = |range: Range| match (range, store.settings.core.stats.keep) {
+        (Range::Month, Keep::Week) => false,
+        (Range::Today | Range::Week, _)
+        | (Range::Month, Keep::Month | Keep::Quarter | Keep::Year) => true,
+    };
+    let range = match kept(shown.range) {
+        true => shown.range,
+        false => Range::Week,
+    };
     let ranges = [
         (Range::Today, "stats-range-today", t!("stats.range_today")),
         (Range::Week, "stats-range-week", t!("stats.range_week")),
         (Range::Month, "stats-range-month", t!("stats.range_month")),
     ]
-    .map(|(range, id, label)| {
+    .into_iter()
+    .filter(|(option, _, _)| kept(*option))
+    .map(|(option, id, label)| {
         Button::new(id)
             .accessibility_id(id)
             .xsmall()
             .label(label)
-            .selected(shown.range == range)
+            .selected(range == option)
             .on_click(
-                cx.listener(move |view, _, _, cx| change(view, cx, |shown| shown.range = range)),
+                cx.listener(move |view, _, _, cx| change(view, cx, |shown| shown.range = option)),
             )
     });
     let dimensions = Dimension::ALL.map(|dimension| {
@@ -86,7 +99,7 @@ pub fn render(shown: View, store: &Store, cx: &Context<AppView>) -> AnyElement {
     let ranked = store
         .stats
         .as_ref()
-        .map(|report| report.top(shown.range, shown.dimension, SHOWN))
+        .map(|report| report.top(range, shown.dimension, SHOWN))
         .unwrap_or_default();
     let note = |id: &'static str, text: SharedString| {
         div()

@@ -1,10 +1,6 @@
 //! The connections page's Closed tab, and the statistics settings.
 
-use std::{
-    collections::BTreeMap,
-    sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{collections::BTreeMap, sync::Arc};
 
 use gpui_kit::{TestAppContext, test::TestWindowExt as _};
 use zone_core::{
@@ -28,15 +24,9 @@ fn tab(ui: &mut Ui, index: usize) {
     ui.act(|window, cx| window.within("connections-tabs").click(index, cx));
 }
 
-fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs() as i64)
-}
-
 /// A report of no traffic, with `a` closed a minute ago and `b` just now.
 fn closed_two() -> Event {
-    let now = now();
+    let now = jiff::Timestamp::now().as_second();
     Event::Stats(Box::new(Report {
         day: jiff::civil::date(2026, 12, 14),
         today: DayTotals::default(),
@@ -333,5 +323,36 @@ fn speeds_start_again_after_another_tab(cx: &mut TestAppContext) {
     assert_eq!(
         (before, back, labels(&mut ui, "connection-download_speed")),
         (vec![rate(50)], vec![rate(0)], vec![rate(100)])
+    );
+}
+
+/// With a week kept, the 30-day range would show that week alone: it is left out, and one picked
+/// before the retention was shortened shows the week.
+#[gpui_kit::test]
+fn a_range_longer_than_the_days_kept_is_left_out(cx: &mut TestAppContext) {
+    let mut ui = on_statistics(cx);
+    ui.receive(report());
+    ui.click("stats-range-week");
+    let week = labels(&mut ui, "stats-row");
+    ui.click("stats-range-month");
+    let offered = ui.try_find("stats-range-month").is_some();
+    ui.receive(Event::Settings(Box::new(Settings {
+        core: CoreSettings {
+            stats: StatsSettings {
+                keep: Keep::Week,
+                ..StatsSettings::default()
+            },
+            ..CoreSettings::default()
+        },
+        ..Settings::default()
+    })));
+    ui.frames();
+    assert_eq!(
+        (
+            offered,
+            ui.try_find("stats-range-month").is_some(),
+            labels(&mut ui, "stats-row"),
+        ),
+        (true, false, week)
     );
 }

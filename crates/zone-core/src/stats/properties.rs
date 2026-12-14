@@ -81,16 +81,8 @@ fn ids(snapshot: &Connections) -> BTreeSet<String> {
         .collect()
 }
 
-fn cases() -> ProptestConfig {
-    ProptestConfig {
-        failure_persistence: None,
-        cases: 256,
-        ..ProptestConfig::default()
-    }
-}
-
 proptest! {
-    #![proptest_config(cases())]
+    #![proptest_config(ProptestConfig { failure_persistence: None, cases: 256, ..ProptestConfig::default() })]
 
     /// The totals add up to the core's own since the first snapshot. What open connections
     /// moved is counted once each: from what a connection had at the first snapshot, or from

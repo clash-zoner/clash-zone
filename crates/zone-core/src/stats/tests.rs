@@ -230,16 +230,8 @@ fn only_how_long_statistics_are_kept_leaves_the_core_alone() {
     );
 }
 
-fn cases() -> ProptestConfig {
-    ProptestConfig {
-        failure_persistence: None,
-        cases: 128,
-        ..ProptestConfig::default()
-    }
-}
-
 proptest! {
-    #![proptest_config(cases())]
+    #![proptest_config(ProptestConfig { failure_persistence: None, cases: 128, ..ProptestConfig::default() })]
 
     /// However many keys a day sees, every breakdown adds up to what moved, compacted or not, and
     /// the day as written names at most BREAKDOWN_KEYS keys in each.
