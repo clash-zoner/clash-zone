@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
-use gpui_kit::{TestAppContext, test::TestWindowExt as _};
+use gpui_kit::{AppContext as _, TestAppContext, test::TestWindowExt as _};
 use zone_core::{
     Breakdown, Closed, CoreSettings, DayTotals, Keep, Report, Settings, StatsSettings, Switch,
     Tally,
@@ -354,5 +354,40 @@ fn a_range_longer_than_the_days_kept_is_left_out(cx: &mut TestAppContext) {
             labels(&mut ui, "stats-row"),
         ),
         (true, false, week)
+    );
+}
+
+/// More rows than the window shows make the list's content as tall as all of them, so it scrolls
+/// down to the last: the content is not squeezed into the view's height with rows past its end.
+#[gpui_kit::test]
+fn a_long_ranking_holds_its_last_row(cx: &mut TestAppContext) {
+    let mut ui = on_statistics(cx);
+    let hosts: Vec<(String, Tally)> = (0..100)
+        .map(|index| (format!("host-{index:03}.test"), tally(10, 10, 1)))
+        .collect();
+    let hosts: Vec<(&str, Tally)> = hosts
+        .iter()
+        .map(|(host, tally)| (host.as_str(), *tally))
+        .collect();
+    ui.receive(Event::Stats(Box::new(Report {
+        day: jiff::civil::date(2026, 12, 14),
+        today: day(&hosts, Tally::default()),
+        history: Arc::default(),
+        closed: Vec::new(),
+    })));
+    let (content, last) = ui
+        .cx
+        .update_window(ui.window, |_, window, cx| {
+            window.render_frame(cx);
+            (
+                window.find_all("stats-rows")[0].bounds(),
+                window.find_all("stats-row").last().map(|row| row.bounds()),
+            )
+        })
+        .expect("the window closed");
+    let last = last.expect("no rows were drawn");
+    assert!(
+        last.bottom() <= content.bottom(),
+        "the last row ({last:?}) is past the end of the content ({content:?})"
     );
 }

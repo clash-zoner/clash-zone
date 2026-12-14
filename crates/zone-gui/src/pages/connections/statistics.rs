@@ -266,15 +266,20 @@ fn list(ranked: &Ranked, cx: &Context<AppView>) -> AnyElement {
             })
             .collect(),
     };
-    // Rows keep room for their names in a narrow window and scroll sideways there.
+    // Rows keep room for their names in a narrow window and scroll sideways there. The content is
+    // as tall as its rows, not stretched to the view, so the list scrolls down to the last one.
     div()
         .id("stats-list")
         .flex()
+        .items_start()
         .flex_1()
         .min_h_0()
         .overflow_scrollbar()
         .child(
             div()
+                .id("stats-rows")
+                .test_support()
+                .accessibility_id("stats-rows")
                 .flex_shrink_0()
                 .w_full()
                 .min_w(px(640.))
