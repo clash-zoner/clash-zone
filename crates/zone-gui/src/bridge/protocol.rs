@@ -233,6 +233,10 @@ pub enum Event {
     Connections(Box<Connections>),
     /// The traffic statistics as they stand, while the window watches [`Feed::Stats`].
     Stats(Box<Report>),
+    /// The statistics as saved, sent without a snapshot from the core: when the window starts
+    /// watching, when a day ends, after a clear. Unlike [`Event::Stats`] it says nothing of the
+    /// feed, which may still be reconnecting.
+    SavedStats(Box<Report>),
     /// A realtime stream dropped and is reconnecting.
     FeedLost(Feed),
     Unlock(UnlockCheckResult),

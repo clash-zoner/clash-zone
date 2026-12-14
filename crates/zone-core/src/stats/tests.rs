@@ -354,46 +354,20 @@ fn a_day_turns_and_old_days_go_with_no_snapshot_arriving() {
     );
 }
 
-#[test]
-fn a_day_that_could_not_be_written_at_midnight_is_written_later() {
-    use std::os::unix::fs::PermissionsExt as _;
-    let home = tempfile::tempdir().unwrap();
-    let paths = AppPaths::at(home.path());
-    fs::create_dir_all(paths.stats_dir()).unwrap();
-    let mut ledger = Ledger::open(&paths, date(2026, 12, 14), Keep::Month);
-    ledger.record(
-        date(2026, 12, 14),
-        folded(&[("a.test", tally(1, 2, 1))], Tally::default()),
-        Tallying::On,
-    );
-    let mode = |mode: u32| {
-        fs::set_permissions(paths.stats_dir(), fs::Permissions::from_mode(mode)).unwrap()
-    };
-    mode(0o500);
-    ledger.turn(date(2026, 12, 15));
-    let refused = files_in(&paths);
-    mode(0o700);
-    ledger.flush().unwrap();
-    let written = Ledger::open(&paths, date(2026, 12, 14), Keep::Month).report(Arc::default());
-    assert_eq!(
-        (refused, files_in(&paths), written.today.total),
-        (
-            Vec::<String>::new(),
-            vec!["2026-12-14.json".to_owned()],
-            tally(1, 2, 1)
-        )
-    );
+/// A directory where a day's file goes: the day cannot be written there, for root too.
+fn block(paths: &AppPaths, day: Day) -> std::path::PathBuf {
+    let blocked = paths.stats_dir().join(format!("{day}.json"));
+    fs::create_dir_all(&blocked).unwrap();
+    blocked
 }
 
 #[test]
-fn days_that_could_not_be_written_wait_together_and_a_clear_drops_them() {
-    use std::os::unix::fs::PermissionsExt as _;
+fn a_day_that_cannot_be_written_waits_without_holding_the_next_back() {
     let home = tempfile::tempdir().unwrap();
     let paths = AppPaths::at(home.path());
-    fs::create_dir_all(paths.stats_dir()).unwrap();
-    let mode = |mode: u32| {
-        fs::set_permissions(paths.stats_dir(), fs::Permissions::from_mode(mode)).unwrap()
-    };
+    let (fourteenth, fifteenth) = (date(2026, 12, 14), date(2026, 12, 15));
+    let blocked = block(&paths, fourteenth);
+    let mut ledger = Ledger::open(&paths, fourteenth, Keep::Month);
     let moved = |ledger: &mut Ledger, day| {
         ledger.record(
             day,
@@ -401,29 +375,55 @@ fn days_that_could_not_be_written_wait_together_and_a_clear_drops_them() {
             Tallying::On,
         )
     };
-    let mut ledger = Ledger::open(&paths, date(2026, 12, 13), Keep::Month);
-    mode(0o500);
-    moved(&mut ledger, date(2026, 12, 13));
-    moved(&mut ledger, date(2026, 12, 14));
-    ledger.turn(date(2026, 12, 15));
-    // Both days wait, and history shows them as they stand.
+    moved(&mut ledger, fourteenth);
+    moved(&mut ledger, fifteenth);
+    let held = ledger.flush().is_err();
     let waiting: Vec<Day> = ledger.history().iter().map(|(day, _)| *day).collect();
-    mode(0o700);
-    let mut cleared = Ledger::open(&paths, date(2026, 12, 15), Keep::Month);
-    mode(0o500);
-    moved(&mut cleared, date(2026, 12, 15));
-    cleared.turn(date(2026, 12, 16));
-    mode(0o700);
-    cleared.clear().unwrap();
-    cleared.flush().unwrap();
-    let after_clear = files_in(&paths);
+    let written_meanwhile = files_in(&paths);
+    fs::remove_dir(blocked).unwrap();
     ledger.flush().unwrap();
     assert_eq!(
-        (waiting, after_clear, files_in(&paths)),
+        (held, waiting, written_meanwhile, files_in(&paths)),
         (
-            vec![date(2026, 12, 13), date(2026, 12, 14)],
-            Vec::<String>::new(),
-            vec!["2026-12-13.json".to_owned(), "2026-12-14.json".into()],
+            true,
+            vec![fourteenth],
+            vec!["2026-12-14.json".to_owned(), "2026-12-15.json".into()],
+            vec!["2026-12-14.json".to_owned(), "2026-12-15.json".into()],
         )
+    );
+}
+
+#[test]
+fn a_waiting_day_resumes_when_the_clock_goes_back_and_goes_with_a_clear_or_its_time() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = AppPaths::at(home.path());
+    let (fourteenth, fifteenth) = (date(2026, 12, 14), date(2026, 12, 15));
+    let blocked = block(&paths, fourteenth);
+    let waiting = |keep| {
+        let mut ledger = Ledger::open(&paths, fourteenth, keep);
+        ledger.record(
+            fourteenth,
+            folded(&[("a.test", tally(1, 2, 1))], Tally::default()),
+            Tallying::On,
+        );
+        ledger.turn(fifteenth);
+        ledger
+    };
+    let mut back = waiting(Keep::Month);
+    back.turn(fourteenth);
+    let resumed = (
+        back.report(back.history()).today.total,
+        back.history().len(),
+    );
+    let mut cleared = waiting(Keep::Month);
+    let mut expired = waiting(Keep::Week);
+    expired.turn(date(2026, 12, 22));
+    fs::remove_dir(blocked).unwrap();
+    cleared.clear().unwrap();
+    cleared.flush().unwrap();
+    expired.flush().unwrap();
+    assert_eq!(
+        (resumed, files_in(&paths)),
+        ((tally(1, 2, 1), 0), Vec::<String>::new())
     );
 }

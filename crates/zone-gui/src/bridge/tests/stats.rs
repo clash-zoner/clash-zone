@@ -323,7 +323,7 @@ async fn saved_statistics_show_with_no_core_running() {
             .unwrap();
         let total = loop {
             match window.events.recv().await {
-                Some(Event::Stats(report)) => break report.today.total,
+                Some(Event::SavedStats(report)) => break report.today.total,
                 Some(_) => {}
                 None => panic!("the worker stopped before it sent the statistics"),
             }

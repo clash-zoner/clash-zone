@@ -15,7 +15,7 @@ impl Worker {
         };
         if let Some(report) = self.report(self.feeds.tap.clear()) {
             if let Some(report) = report {
-                self.send(Event::Stats(Box::new(report)));
+                self.send(Event::SavedStats(Box::new(report)));
             }
             self.notice(Severity::Success, t!("notice.stats_cleared"));
         }

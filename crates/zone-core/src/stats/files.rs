@@ -80,7 +80,7 @@ fn days(dir: &Path) -> Vec<Day> {
 }
 
 /// The first day `keep` keeps, counting back from `today`.
-fn first_kept(today: Day, keep: Keep) -> Day {
+pub(super) fn first_kept(today: Day, keep: Keep) -> Day {
     today
         .checked_sub((keep.days() - 1).days())
         .unwrap_or(Day::MIN)

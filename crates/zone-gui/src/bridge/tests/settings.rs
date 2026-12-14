@@ -157,7 +157,12 @@ async fn only_a_core_change_reloads_what_the_core_runs() {
                 .await
                 .is_some_and(|event| event != Event::SaveAnswered)
             {}
-            core.asked().split_off(before)
+            // The statistics and the supervisor subscribe to connections on their own time.
+            core.asked()
+                .split_off(before)
+                .into_iter()
+                .filter(|asked| !asked.starts_with("/connections"))
+                .collect::<Vec<_>>()
         };
         // The worker takes the first save once it has started and fetched what the core runs.
         asked_for(&settings, &themed).await;

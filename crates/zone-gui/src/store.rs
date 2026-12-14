@@ -226,6 +226,7 @@ impl Store {
                 self.stale.remove(&Feed::Stats);
                 self.stats = Some(*report);
             }
+            Event::SavedStats(report) => self.stats = Some(*report),
             Event::FeedLost(feed) => {
                 self.stale.insert(feed);
             }

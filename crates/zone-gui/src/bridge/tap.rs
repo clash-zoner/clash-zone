@@ -175,7 +175,7 @@ impl Tap {
                 shared.report()
             }
         {
-            let _ = self.events.send(Event::Stats(Box::new(report)));
+            let _ = self.events.send(Event::SavedStats(Box::new(report)));
         }
         self.wanted.send_if_modified(|wanted| {
             let before = *wanted;
@@ -300,7 +300,7 @@ async fn run(
         Switch::Off => None,
     };
     if let Some(report) = report {
-        let _ = replies.send(Event::Stats(Box::new(report)));
+        let _ = replies.send(Event::SavedStats(Box::new(report)));
     }
     loop {
         let next = async {
@@ -321,7 +321,7 @@ async fn run(
                     Switch::Off => None,
                 };
                 if let Some(report) = report {
-                    let _ = replies.send(Event::Stats(Box::new(report)));
+                    let _ = replies.send(Event::SavedStats(Box::new(report)));
                 }
                 owed = Switch::On;
             }
@@ -342,7 +342,7 @@ async fn run(
                     }
                 };
                 if let Some(report) = report {
-                    let _ = replies.send(Event::Stats(Box::new(report)));
+                    let _ = replies.send(Event::SavedStats(Box::new(report)));
                 }
                 continue;
             }

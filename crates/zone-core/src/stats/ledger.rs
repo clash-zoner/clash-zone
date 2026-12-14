@@ -68,6 +68,19 @@ impl DayTotals {
         }
     }
 
+    /// Compact every breakdown to [`BREAKDOWN_KEYS`] keys, as a day on disk has them.
+    fn compact(&mut self) {
+        [
+            &mut self.process,
+            &mut self.host,
+            &mut self.source,
+            &mut self.proxy,
+            &mut self.rule,
+        ]
+        .into_iter()
+        .for_each(Breakdown::compact);
+    }
+
     pub(super) fn record(&mut self, folded: &Folded) {
         self.total = self.total.plus(folded.total);
         folded.moved.iter().for_each(|moved| {
@@ -113,8 +126,9 @@ pub struct Ledger {
     /// Oldest first.
     closed: VecDeque<Closed>,
     written: Written,
-    /// Finished days whose write failed, oldest first, written again with the next flush.
-    unsaved: Vec<(Day, DayTotals)>,
+    /// Finished days whose write failed, by day, each tried again with every flush until it is
+    /// written or no longer kept.
+    unsaved: BTreeMap<Day, DayTotals>,
 }
 
 impl Ledger {
@@ -130,25 +144,40 @@ impl Ledger {
             day: today,
             closed: VecDeque::new(),
             written: Written::Yes,
-            unsaved: Vec::new(),
+            unsaved: BTreeMap::new(),
         }
     }
 
-    /// Move on to `day`, if it is another: write the finished day, delete the days no longer kept,
-    /// and start the new one from its file where there is one. Called with every snapshot, and
-    /// now and then without, so days are deleted on time also when none arrive.
+    /// Move on to `day`, if it is another: write the finished day, or keep it to write later,
+    /// delete the days no longer kept, and start the new one from where it was left: a day still
+    /// waiting to be written, as when the clock went back, or its file. Called with every
+    /// snapshot, and now and then without, so days are deleted on time also when none arrive.
     pub fn turn(&mut self, day: Day) {
         if day != self.day {
             if let Err(error) = self.flush() {
-                tracing::warn!(%error, "could not write the day's traffic totals; trying again later");
-                self.unsaved.push((self.day, self.totals.clone()));
+                tracing::warn!(%error, "could not write the traffic totals; trying again later");
             }
-            files::prune(&self.dir, day, self.keep);
+            if self.written == Written::No {
+                // Compacted by the flush that failed, as a day on disk is.
+                self.unsaved.insert(self.day, self.totals.clone());
+            }
             self.day = day;
-            self.totals = files::read(&self.dir, day).unwrap_or_default();
-            // The new day is as its file has it, or empty: nothing of it to write yet.
-            self.written = Written::Yes;
+            self.prune();
+            (self.totals, self.written) = match self.unsaved.remove(&day) {
+                Some(totals) => (totals, Written::No),
+                None => (
+                    files::read(&self.dir, day).unwrap_or_default(),
+                    Written::Yes,
+                ),
+            };
         }
+    }
+
+    /// Delete the days no longer kept, on disk and waiting to be written.
+    fn prune(&mut self) {
+        files::prune(&self.dir, self.day, self.keep);
+        let first = files::first_kept(self.day, self.keep);
+        self.unsaved.retain(|day, _| first <= *day);
     }
 
     /// Count what moved on `day`, turning to it first ([`Ledger::turn`]).
@@ -174,30 +203,34 @@ impl Ledger {
         self.day
     }
 
-    /// Write today's totals, if they changed since.
+    /// Write the days waiting to be written and today's totals, if they changed since. Each is
+    /// tried on its own, so one that fails does not hold the others back; the first failure is
+    /// reported once all were tried.
     pub fn flush(&mut self) -> Result<(), StatsError> {
-        while let Some((day, totals)) = self.unsaved.first() {
-            files::write(&self.dir, *day, totals)?;
-            self.unsaved.remove(0);
-        }
+        let mut failed = None;
+        let dir = &self.dir;
+        self.unsaved
+            .retain(|day, totals| match files::write(dir, *day, totals) {
+                Ok(()) => false,
+                Err(error) => {
+                    failed.get_or_insert(error);
+                    true
+                }
+            });
         match self.written {
-            Written::Yes => Ok(()),
+            Written::Yes => {}
             Written::No => {
                 // A day on disk names at most BREAKDOWN_KEYS keys in each breakdown.
-                [
-                    &mut self.totals.process,
-                    &mut self.totals.host,
-                    &mut self.totals.source,
-                    &mut self.totals.proxy,
-                    &mut self.totals.rule,
-                ]
-                .into_iter()
-                .for_each(Breakdown::compact);
-                files::write(&self.dir, self.day, &self.totals)?;
-                self.written = Written::Yes;
-                Ok(())
+                self.totals.compact();
+                match files::write(&self.dir, self.day, &self.totals) {
+                    Ok(()) => self.written = Written::Yes,
+                    Err(error) => {
+                        failed.get_or_insert(error);
+                    }
+                }
             }
         }
+        failed.map_or(Ok(()), Err)
     }
 
     /// Forget everything: every day's file, today's totals and the closed connections.
@@ -217,16 +250,21 @@ impl Ledger {
     /// Keep the days of `keep` from now on, deleting older ones.
     pub fn keep(&mut self, keep: Keep) {
         self.keep = keep;
-        files::prune(&self.dir, self.day, keep);
+        self.prune();
     }
 
-    /// The days before today that are kept, read from their files, and those still to be written
-    /// as they stand in memory.
+    /// The days before today that are kept: those waiting to be written as they stand in
+    /// memory, the others as their files have them.
     pub fn history(&self) -> History {
         let mut days: Vec<(Day, DayTotals)> = files::history(&self.dir, self.day, self.keep)
             .into_iter()
-            .filter(|(day, _)| !self.unsaved.iter().any(|(unsaved, _)| unsaved == day))
-            .chain(self.unsaved.iter().cloned())
+            .filter(|(day, _)| !self.unsaved.contains_key(day))
+            .chain(
+                self.unsaved
+                    .iter()
+                    .filter(|(day, _)| **day < self.day)
+                    .map(|(day, totals)| (*day, totals.clone())),
+            )
             .collect();
         days.sort_by_key(|(day, _)| *day);
         Arc::new(days)
