@@ -357,6 +357,8 @@ mod tests {
                 ),
                 ("profiles/notes.txt", b"not a profile"),
                 ("core/runtime.yaml", b"not backed up"),
+                // Hosts, programs and devices: they stay on this computer.
+                ("stats/2026-12-14.json", br#"{"version":2}"#),
             ],
         );
         let archive = source.path().join("out/backup.zip");
@@ -375,7 +377,9 @@ mod tests {
         let manifest = import(&AppPaths::at(target.path()), &archive).unwrap();
 
         let mut expected = tree(source.path());
-        expected.retain(|name, _| !name.starts_with("out") && name != "profiles/notes.txt");
+        expected.retain(|name, _| {
+            !name.starts_with("out") && !name.starts_with("stats") && name != "profiles/notes.txt"
+        });
         expected.insert("core/runtime.yaml".to_owned(), b"keep me".to_vec());
         assert_eq!(
             (manifest.clone(), tree(target.path())),
