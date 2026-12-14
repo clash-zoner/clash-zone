@@ -62,20 +62,43 @@ pub(super) fn write(dir: &Path, day: Day, totals: &DayTotals) -> Result<(), Stat
     Ok(write_atomic(&path(dir, day), &text)?)
 }
 
+/// The day a file of the statistics is for, if it is one: exactly `<yyyy-mm-dd>.json`, the name
+/// [`write`] gives it, and not another spelling of the same day.
+fn day_of(name: &str) -> Option<Day> {
+    let day = name.strip_suffix(".json")?.parse::<Day>().ok()?;
+    (format!("{day}.json") == name).then_some(day)
+}
+
+/// Whether `name` is what an atomic write of a day stages before putting it in place,
+/// `.<yyyy-mm-dd>.json.<hex>.tmp`, left behind when the app stopped halfway.
+fn staged(name: &str) -> bool {
+    name.strip_prefix('.')
+        .and_then(|name| name.strip_suffix(".tmp"))
+        .and_then(|name| name.rsplit_once('.'))
+        .is_some_and(|(file, suffix)| {
+            day_of(file).is_some()
+                && !suffix.is_empty()
+                && suffix.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+}
+
+/// The names in `dir`, none for a directory that is not there.
+fn names(dir: &Path) -> io::Result<Vec<String>> {
+    match fs::read_dir(dir) {
+        Ok(listing) => listing
+            .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
+            .collect(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
+}
+
 /// The days that have a file, in no order.
 fn days(dir: &Path) -> Vec<Day> {
-    fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            entry
-                .file_name()
-                .to_str()?
-                .strip_suffix(".json")?
-                .parse::<Day>()
-                .ok()
-        })
+    names(dir)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|name| day_of(name))
         .collect()
 }
 
@@ -112,39 +135,21 @@ pub(super) fn history(dir: &Path, today: Day, first: Day) -> Vec<(Day, DayTotals
 }
 
 /// Delete what an atomic write left behind when the app stopped between staging a day and putting
-/// it in place (`.<day>.json.<suffix>.tmp`): a copy of a day no clear or retention would reach.
-pub(super) fn sweep(dir: &Path) {
-    fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter(|entry| {
-            entry
-                .file_name()
-                .to_str()
-                .is_some_and(|name| name.starts_with('.') && name.ends_with(".tmp"))
-        })
-        .for_each(|entry| {
-            if let Err(error) = fs::remove_file(entry.path()) {
-                tracing::warn!(%error, "could not delete a staged traffic totals file");
-            }
-        });
+/// it in place: a copy of a day no clear or retention would reach otherwise.
+pub(super) fn sweep(dir: &Path) -> io::Result<()> {
+    names(dir)?
+        .iter()
+        .filter(|name| staged(name))
+        .try_for_each(|name| fs::remove_file(dir.join(name)))
 }
 
-/// Delete every day's file. A directory that cannot be read is an error, so a clear never
-/// reports done while days are left.
+/// Delete every day's file, and what was staged for one. A directory that cannot be read, or a
+/// file that cannot be deleted, is an error, so a clear never reports done while days are left.
 pub(super) fn remove_all(dir: &Path) -> Result<(), StatsError> {
-    sweep(dir);
-    let listing = match fs::read_dir(dir) {
-        Ok(listing) => listing,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error.into()),
-    };
-    listing
-        .map(|entry| entry.map(|entry| entry.file_name()))
-        .collect::<io::Result<Vec<_>>>()?
-        .into_iter()
-        .filter_map(|name| name.to_str()?.strip_suffix(".json")?.parse::<Day>().ok())
-        .try_for_each(|day| fs::remove_file(path(dir, day)))
+    sweep(dir)?;
+    names(dir)?
+        .iter()
+        .filter(|name| day_of(name).is_some())
+        .try_for_each(|name| fs::remove_file(dir.join(name)))
         .map_err(StatsError::from)
 }

@@ -32,7 +32,7 @@ use crate::{
     overlay::OverlayError,
     profiles::{Profile, ProfileError, ProfileId, ProfileName, ProfileStore},
     runtime::{RuntimeError, ValidationError},
-    settings::{CoreSettings, CoreSource, Settings, SettingsError},
+    settings::{CoreSource, Settings, SettingsError},
     supervisor::{Supervisor, SupervisorError},
     sysproxy::{
         Claim, DesktopProxy, ManualProxy, ProxyOwner, Restoration, SysProxyError,
@@ -430,14 +430,9 @@ impl Session {
         let previous = std::mem::replace(&mut self.settings, next);
         // Where the proxy points follows the bypass list and what the core serves and who it
         // accepts: any change of the core's settings can move that, such as LAN access closing
-        // the address this machine reached it at. Whether statistics are kept moves nothing: the
-        // process lookup it asks of the core opens no listener.
+        // the address this machine reached it at.
         let proxy_may_move = previous.system_proxy.bypass != self.settings.system_proxy.bypass
-            || !CoreSettings {
-                stats: self.settings.core.stats,
-                ..previous.core.clone()
-            }
-            .runs_alike(&self.settings.core);
+            || !previous.core.runs_alike(&self.settings.core);
         let changed = match change {
             Change::Relaunch => self.relaunch(previous).await,
             Change::Reload => {

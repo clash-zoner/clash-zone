@@ -488,6 +488,9 @@ impl FakeCore {
         let log = Arc::<Mutex<Vec<String>>>::default();
         let delays = Arc::<Mutex<InFlight>>::default();
         let restarts = Arc::new(watch::Sender::new(0_u32));
+        // How far through its snapshots the core is: a new subscription gets the latest again, as
+        // a real core sends what it has now, and goes on from there rather than replaying them.
+        let sent = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let task = tokio::spawn({
             let (log, delays) = (Arc::clone(&log), Arc::clone(&delays));
             async move {
@@ -498,6 +501,7 @@ impl FakeCore {
                         Arc::clone(&log),
                         Arc::clone(&delays),
                         Arc::clone(&restarts),
+                        Arc::clone(&sent),
                     ));
                 }
             }
@@ -551,6 +555,7 @@ async fn answer(
     log: Arc<Mutex<Vec<String>>>,
     delays: Arc<Mutex<InFlight>>,
     restarts: Arc<watch::Sender<u32>>,
+    sent: Arc<std::sync::atomic::AtomicUsize>,
 ) {
     let mut request = Vec::new();
     let body_at = loop {
@@ -601,8 +606,20 @@ async fn answer(
         let mut restarted = restarts.subscribe();
         if stream.write_all(upgrade.as_bytes()).await.is_ok() {
             let mut socket = WebSocketStream::from_raw_socket(stream, Role::Server, None).await;
-            for snapshot in answers.snapshots {
+            let from = sent
+                .load(std::sync::atomic::Ordering::SeqCst)
+                .saturating_sub(1);
+            // The supervisor's hourly subscription of an attached core only watches the core is
+            // there: it gets what the core has now and moves the script on for no one.
+            let watching_only = target.ends_with("interval=3600000");
+            for (index, snapshot) in answers.snapshots.iter().enumerate().skip(from) {
                 let _ = socket.send(Message::text(*snapshot)).await;
+                match watching_only {
+                    true => break,
+                    false => {
+                        sent.fetch_max(index + 1, std::sync::atomic::Ordering::SeqCst);
+                    }
+                }
             }
             let _ = restarted.changed().await;
         }

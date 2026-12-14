@@ -167,15 +167,14 @@ impl Tap {
     /// running too.
     pub(super) fn watch(&self, feed: Feed, switch: Switch) {
         // With no task to send them, as when the core did not start, what is saved goes at once.
-        if let (None, Feed::Stats, Switch::On) = (&self.task, feed, switch)
-            && let Some(report) = {
-                let mut shared = lock(&self.shared);
-                // No task turns the day meanwhile.
-                shared.turn();
-                shared.report()
+        // Every report goes out under the lock, so none built before a clear arrives after it.
+        if let (None, Feed::Stats, Switch::On) = (&self.task, feed, switch) {
+            let mut shared = lock(&self.shared);
+            // No task turns the day meanwhile.
+            shared.turn();
+            if let Some(report) = shared.report() {
+                let _ = self.events.send(Event::SavedStats(Box::new(report)));
             }
-        {
-            let _ = self.events.send(Event::SavedStats(Box::new(report)));
         }
         self.wanted.send_if_modified(|wanted| {
             let before = *wanted;
@@ -242,8 +241,8 @@ impl Tap {
     }
 
     /// Forget every day's totals and the closed connections, also before the settings are known,
-    /// as when the core did not start. The report as it now stands, for the window.
-    pub(super) fn clear(&self) -> Result<Option<Report>, StatsError> {
+    /// as when the core did not start, and send the window the report as it now stands.
+    pub(super) fn clear(&self) -> Result<(), StatsError> {
         let mut shared = lock(&self.shared);
         let cleared = match shared.ledger.as_mut() {
             Some(ledger) => ledger.clear(),
@@ -254,7 +253,11 @@ impl Tap {
                 shared.history = Some(History::default());
                 // What the last snapshot showed is no baseline for after the clear.
                 shared.collector = Collector::default();
-                Ok(shared.report())
+                // Under the lock, as every report, so none built before the clear comes after.
+                if let Some(report) = shared.report() {
+                    let _ = self.events.send(Event::SavedStats(Box::new(report)));
+                }
+                Ok(())
             }
             // Some days may be gone and others not: they are read again when next needed.
             Err(error) => {
@@ -304,12 +307,11 @@ async fn run(
     // A window that already watches gets what is saved at once, whether or not the core answers;
     // the next snapshot brings it up to date.
     let mut owed = Switch::On;
-    let report = match wanted.borrow().stats {
-        Switch::On => lock(&shared).report(),
-        Switch::Off => None,
-    };
-    if let Some(report) = report {
-        let _ = replies.send(Event::SavedStats(Box::new(report)));
+    if wanted.borrow().stats == Switch::On {
+        let mut shared = lock(&shared);
+        if let Some(report) = shared.report() {
+            let _ = replies.send(Event::SavedStats(Box::new(report)));
+        }
     }
     loop {
         let next = async {
@@ -325,12 +327,11 @@ async fn run(
                 }
                 // A window that starts watching gets what is saved at once, whether or not the
                 // core answers; the next snapshot brings it up to date.
-                let report = match wanted.borrow().stats {
-                    Switch::On => lock(&shared).report(),
-                    Switch::Off => None,
-                };
-                if let Some(report) = report {
-                    let _ = replies.send(Event::SavedStats(Box::new(report)));
+                if wanted.borrow().stats == Switch::On {
+                    let mut shared = lock(&shared);
+                    if let Some(report) = shared.report() {
+                        let _ = replies.send(Event::SavedStats(Box::new(report)));
+                    }
                 }
                 owed = Switch::On;
             }
@@ -341,16 +342,12 @@ async fn run(
             }
             _ = flush.tick() => {
                 // A day that ended is Today no more for a window that watches.
-                let report = {
-                    let mut shared = lock(&shared);
-                    let turned = shared.turn();
-                    shared.flush();
-                    match (turned, wanted.borrow().stats) {
-                        (true, Switch::On) => shared.report(),
-                        (true, Switch::Off) | (false, _) => None,
-                    }
-                };
-                if let Some(report) = report {
+                let mut shared = lock(&shared);
+                let turned = shared.turn();
+                shared.flush();
+                if let (true, Switch::On) = (turned, wanted.borrow().stats)
+                    && let Some(report) = shared.report()
+                {
                     let _ = replies.send(Event::SavedStats(Box::new(report)));
                 }
                 continue;
@@ -434,8 +431,11 @@ fn take(
         if new_day {
             shared.history = None;
         }
+        // Sent under the lock, so a report built before a clear cannot arrive after it.
         match (watching.stats, moved || new_day, owed) {
-            (Switch::On, true, _) | (Switch::On, _, Switch::On) => shared.report(),
+            (Switch::On, true, _) | (Switch::On, _, Switch::On) => shared.report().map(|report| {
+                let _ = replies.send(Event::Stats(Box::new(report)));
+            }),
             (Switch::On, false, Switch::Off) | (Switch::Off, _, _) => None,
         }
     };
@@ -444,10 +444,7 @@ fn take(
         let _ = replies.send(Event::Connections(Box::new(snapshot)));
     }
     match report {
-        Some(report) => {
-            let _ = replies.send(Event::Stats(Box::new(report)));
-            Switch::Off
-        }
+        Some(()) => Switch::Off,
         None => owed,
     }
 }

@@ -3,7 +3,7 @@
 use rust_i18n::t;
 
 use super::{
-    protocol::{Command, Event, Severity},
+    protocol::{Command, Severity},
     worker::Worker,
 };
 
@@ -13,10 +13,7 @@ impl Worker {
         let Command::ClearStats = command else {
             return Some(command);
         };
-        if let Some(report) = self.report(self.feeds.tap.clear()) {
-            if let Some(report) = report {
-                self.send(Event::SavedStats(Box::new(report)));
-            }
+        if self.report(self.feeds.tap.clear()).is_some() {
             self.notice(Severity::Success, t!("notice.stats_cleared"));
         }
         None

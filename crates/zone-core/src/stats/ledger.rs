@@ -137,7 +137,9 @@ impl Ledger {
     pub fn open(paths: &AppPaths, today: Day, keep: Keep) -> Self {
         let dir = paths.stats_dir();
         files::prune(&dir, today, keep);
-        files::sweep(&dir);
+        if let Err(error) = files::sweep(&dir) {
+            tracing::warn!(%error, "could not delete staged traffic totals");
+        }
         Self {
             totals: files::read(&dir, today).unwrap_or_default(),
             dir,

@@ -136,7 +136,12 @@ async fn statistics_are_counted_and_written_while_the_window_watches() {
             .unwrap();
         let report = loop {
             match window.events.recv().await {
-                Some(Event::Stats(report)) if report.today == expected() => break report,
+                // Live or as saved: whichever brings the totals first.
+                Some(Event::Stats(report) | Event::SavedStats(report))
+                    if report.today == expected() =>
+                {
+                    break report;
+                }
                 Some(_) => {}
                 None => panic!("the worker stopped before the statistics added up"),
             }
@@ -259,7 +264,9 @@ async fn clearing_forgets_the_statistics_and_their_files() {
             .send(Command::Watch(Feed::Stats, Switch::On))
             .unwrap();
         window
-            .until(|event| matches!(event, Event::Stats(report) if report.today == expected()))
+            .until(|event| {
+                matches!(event, Event::Stats(report) | Event::SavedStats(report) if report.today == expected())
+            })
             .await;
         // Not watched any more, the clear is answered with its notice alone. Without the clear,
         // the totals would be written on the way out.
